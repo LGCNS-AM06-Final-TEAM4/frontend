@@ -3,6 +3,7 @@ import { Drawer } from 'vaul';
 import CloseIcon from '@/assets/icons/close.svg?react';
 import Button from '@/components/Button';
 import { useBackToClose } from '@/hooks/useBackToClose';
+import { useFocusReturn } from '@/hooks/useFocusReturn';
 import * as S from './BottomSheet.styles';
 
 interface BottomSheetProps {
@@ -23,12 +24,13 @@ export default function BottomSheet({
   children,
 }: BottomSheetProps) {
   useBackToClose(open, () => onOpenChange(false));
+  const focusReturn = useFocusReturn();
 
   return (
-    <Drawer.Root open={open} onOpenChange={onOpenChange}>
+    <Drawer.Root open={open} onOpenChange={onOpenChange} autoFocus>
       <Drawer.Portal>
         <S.Overlay />
-        <S.Content {...(!description && { 'aria-describedby': undefined })}>
+        <S.Content {...focusReturn} {...(!description && { 'aria-describedby': undefined })}>
           <S.Header>
             <S.Handle aria-hidden />
             <S.TitleRow>

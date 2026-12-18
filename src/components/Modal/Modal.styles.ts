@@ -12,8 +12,11 @@ export const Content = styled(Dialog.Content)`
   flex-direction: column;
   gap: ${({ theme }) => theme.spacing.s8};
   align-items: center;
-  width: min(18.75rem, calc(100% - 2rem));
+  width: 18.75rem;
+  max-width: 90%;
+  max-height: 90dvh;
   padding: 1.75rem ${({ theme }) => theme.spacing.s24} ${({ theme }) => theme.spacing.s24};
+  overflow-y: auto;
   text-align: center;
 `;
 

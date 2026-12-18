@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import Button from '@/components/Button';
 import MoleSticker, { type MolePose } from '@/components/MoleSticker';
 import { useBackToClose } from '@/hooks/useBackToClose';
+import { useFocusReturn } from '@/hooks/useFocusReturn';
 import * as S from './CenterSheet.styles';
 
 interface SheetAction {
@@ -36,6 +37,7 @@ export default function CenterSheet({
   children,
 }: CenterSheetProps) {
   useBackToClose(open, () => onOpenChange(false));
+  const focusReturn = useFocusReturn();
 
   const primary = (
     <Button size="L" fullWidth={actionLayout === 'stack'} onClick={primaryAction.onClick}>
@@ -57,7 +59,7 @@ export default function CenterSheet({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <S.Overlay />
-        <S.Content {...(!description && { 'aria-describedby': undefined })}>
+        <S.Content {...focusReturn} {...(!description && { 'aria-describedby': undefined })}>
           {pages && (
             <S.PageDots aria-label={`${pages.total}단계 중 ${pages.current}단계`}>
               {Array.from({ length: pages.total }, (_, i) => (
