@@ -6,6 +6,7 @@
     "length-zero-no-unit": null,
     "selector-class-pattern": null,
     "media-feature-range-notation": null,
-    "value-keyword-case": null
+    "value-keyword-case": null,
+    "custom-property-pattern": null
   }
 }

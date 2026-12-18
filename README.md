@@ -2,7 +2,7 @@
 
 LG CNS AM Inspire Camp 6기 최종 프로젝트 4조의 프론트엔드 레포입니다. 백엔드는 [backend](https://github.com/LGCNS-AM06-Final-TEAM4/backend) 레포에 있습니다.
 
-주제는 아직 정하는 중입니다. 팀이 확정하면 이 문서에 화면 구성과 실행 방법을 채웁니다.
+서비스명은 **요리조리**입니다. 화면 구성과 route는 화면명세서를 따릅니다.
 
 ## 기술 스택
 
