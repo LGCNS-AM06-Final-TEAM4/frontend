@@ -2,7 +2,6 @@ import { createGlobalStyle } from 'styled-components';
 import { fontFaces } from '@/styles/fonts';
 import { theme } from '@/styles/theme';
 
-// Figma 변수명 그대로 --grayScale-gy800
 const toCssVariables = (prefix: string, tokens: Record<string, string>) =>
   Object.entries(tokens).map(([name, value]) => `--${prefix}-${name}: ${value};`);
 
@@ -31,6 +30,7 @@ export const GlobalStyle = createGlobalStyle`
   html {
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
   }
 
   body {
@@ -39,7 +39,6 @@ export const GlobalStyle = createGlobalStyle`
     color: ${({ theme }) => theme.colors.grayScale.gy800};
     background-color: ${({ theme }) => theme.colors.grayScale.gy50};
     -webkit-font-smoothing: antialiased;
-    overscroll-behavior-y: none;
   }
 
   #root {
