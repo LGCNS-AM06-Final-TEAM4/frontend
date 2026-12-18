@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: ko-KR
+reviews:
+  profile: chill
+  poem: false
+  high_level_summary: true
+  collapse_walkthrough: true
+  review_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - develop
+      - main
+  path_filters:
+    - '!package-lock.json'
+    - '!dist/**'
+    - '!public/fonts/**'
+    - '!public/icons/**'
+  path_instructions:
+    - path: 'src/**/*.{ts,tsx}'
+      instructions: >-
+        React 19, TypeScript 5.9(strict, verbatimModuleSyntax), Vite 6, React Router 7,
+        TanStack Query 5, Axios, Zustand 5, styled-components 6 프로젝트입니다.
+        1) 버그, 타입 불일치, 보안, 하위 호환성, 엣지 케이스, 390px 모바일 UX(100dvh, safe-area, 44px 터치) 본질만 간결히 지적하세요.
+        2) 서버 상태를 useEffect+useState/Zustand로 복사하는 패턴, 스토어 전체 구조분해(atomic selector 미사용),
+           API/인터셉터 내부 숨은 UI 부수효과(전역 401 인증 처리 제외), 중첩 삼항 연산자, import type 누락, any 사용을 우선 확인하세요.
+        3) 스타일은 *.styles.ts 분리, $ transient props 사용, theme 토큰 사용 여부를 확인하고
+           ESLint/Prettier/Stylelint가 이미 잡는 단순 포매팅은 지적하지 마세요.
+chat:
+  auto_reply: true
