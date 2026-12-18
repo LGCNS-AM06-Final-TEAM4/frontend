@@ -1,10 +1,10 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import * as S from './Button.styles';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'dark' | 'danger';
 export type ButtonSize = 'L' | 'M';
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends ComponentProps<'button'> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   icon?: ReactNode;
