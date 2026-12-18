@@ -10,11 +10,11 @@ import TextButton from '@/components/TextButton';
 import TopBar from '@/components/TopBar';
 import { useCartStore } from '@/stores/useCartStore';
 import * as S from './ComponentTest.styles';
+import OverlaySection from './OverlaySection';
 
 const BUTTON_VARIANTS: ButtonVariant[] = ['primary', 'secondary', 'tertiary', 'dark', 'danger'];
 const CHIP_STATES: ChipState[] = ['default', 'selected', 'soft', 'locked', 'danger', 'assumed'];
 
-// 공통 컴포넌트 확인용 (개발 서버에서만 /test로 열림)
 export default function ComponentTest() {
   const cartCount = useCartStore((state) => state.count);
   const setCartCount = useCartStore((state) => state.setCount);
@@ -132,6 +132,8 @@ export default function ComponentTest() {
           </Button>
         </S.Row>
       </S.Section>
+
+      <OverlaySection />
 
       <S.Section>
         <S.SectionTitle>스크롤 · 아래로 내리면 하단 탭 숨김, 올리면 다시 보임</S.SectionTitle>

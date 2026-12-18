@@ -35,9 +35,14 @@ export const router = createBrowserRouter([
           { path: ROUTES.AI_CART, element: <AiCart /> },
           { path: ROUTES.CART, element: <Cart /> },
           { path: ROUTES.MYPAGE, element: <MyPage /> },
-          // 공통 컴포넌트 확인용, 배포 빌드에서는 제외
           ...(import.meta.env.DEV
-            ? [{ path: '/test', lazy: () => import('@/pages/test/route') }]
+            ? [
+                {
+                  path: '/test',
+                  lazy: () => import('@/pages/test/route'),
+                  HydrateFallback: () => null,
+                },
+              ]
             : []),
         ],
       },
