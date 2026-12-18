@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useToastStore } from '@/stores/useToastStore';
 import * as S from './Toaster.styles';
 
@@ -15,7 +16,7 @@ export default function Toaster() {
     return () => window.clearTimeout(timer);
   }, [current, hide]);
 
-  return (
+  return createPortal(
     <S.Region
       role="status"
       aria-live="polite"
@@ -46,6 +47,7 @@ export default function Toaster() {
           )}
         </S.Toast>
       )}
-    </S.Region>
+    </S.Region>,
+    document.body,
   );
 }

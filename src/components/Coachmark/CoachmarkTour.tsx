@@ -1,8 +1,9 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import { useLayoutEffect, useState, type RefObject } from 'react';
-import { createPortal } from 'react-dom';
 import Button from '@/components/Button';
 import TextButton from '@/components/TextButton';
 import { useBackToClose } from '@/hooks/useBackToClose';
+import { useFocusReturn } from '@/hooks/useFocusReturn';
 import * as S from './CoachmarkTour.styles';
 
 export interface CoachmarkStep {
@@ -31,17 +32,14 @@ export default function CoachmarkTour({
   const step = steps[index];
   const isLast = index === steps.length - 1;
 
-  useBackToClose(open, onClose);
+  const focusReturn = useFocusReturn();
 
-  useLayoutEffect(() => {
-    if (!open) return;
-    const root = document.documentElement;
-    const prev = root.style.overflow;
-    root.style.overflow = 'hidden';
-    return () => {
-      root.style.overflow = prev;
-    };
-  }, [open]);
+  const handleClose = () => {
+    setIndex(0);
+    onClose();
+  };
+
+  useBackToClose(open, handleClose);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -56,79 +54,71 @@ export default function CoachmarkTour({
     };
   }, [open, step]);
 
-  if (!open || !step) return null;
+  if (!step) return null;
 
-  const handleNext = () => {
-    if (isLast) {
-      setIndex(0);
-      onClose();
-    } else {
-      setIndex(index + 1);
-    }
-  };
-
-  const handleSkip = () => {
-    setIndex(0);
-    onClose();
-  };
+  const handleNext = () => (isLast ? handleClose() : setIndex(index + 1));
 
   const placement = step.placement ?? 'above';
   const align = step.align ?? 'center';
 
-  return createPortal(
-    <S.Root role="dialog" aria-modal aria-label={`${step.lead} ${step.keyword}`}>
-      {rect ? (
-        <>
-          <S.Hole
-            style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }}
-          />
-          <S.Ring
-            style={{
-              top: rect.top - 2,
-              left: rect.left - 2,
-              width: rect.width + 4,
-              height: rect.height + 4,
-            }}
-          />
-          <S.Label
-            $placement={placement}
-            $align={align}
-            style={{
-              left: rect.left + rect.width / 2,
-              ...(placement === 'above'
-                ? { bottom: window.innerHeight - rect.top + 8 }
-                : { top: rect.bottom + 8 }),
-            }}
-          >
-            {placement === 'below' && <S.Pointer $placement={placement} />}
-            <S.Text>
-              <S.Lead>{step.lead}</S.Lead>
-              <S.Keyword>{step.keyword}</S.Keyword>
-            </S.Text>
-            {placement === 'above' && <S.Pointer $placement={placement} />}
-          </S.Label>
-        </>
-      ) : (
-        <S.Dim />
-      )}
-      <S.Nav>
-        <S.Step>
-          {index + 1}/{steps.length}
-        </S.Step>
-        <S.Actions>
-          {!isLast && (
-            <TextButton tone="onDark" onClick={handleSkip}>
-              건너뛰기
-            </TextButton>
+  return (
+    <Dialog.Root open={open} onOpenChange={(next) => !next && handleClose()}>
+      <Dialog.Portal>
+        <S.Root {...focusReturn} aria-describedby={undefined}>
+          <S.HiddenTitle>{`${step.lead} ${step.keyword}`}</S.HiddenTitle>
+          {rect ? (
+            <>
+              <S.Hole
+                style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }}
+              />
+              <S.Ring
+                style={{
+                  top: rect.top - 2,
+                  left: rect.left - 2,
+                  width: rect.width + 4,
+                  height: rect.height + 4,
+                }}
+              />
+              <S.Label
+                $placement={placement}
+                $align={align}
+                style={{
+                  left: rect.left + rect.width / 2,
+                  ...(placement === 'above'
+                    ? { bottom: window.innerHeight - rect.top + 8 }
+                    : { top: rect.bottom + 8 }),
+                }}
+              >
+                {placement === 'below' && <S.Pointer $placement={placement} />}
+                <S.Text>
+                  <S.Lead>{step.lead}</S.Lead>
+                  <S.Keyword>{step.keyword}</S.Keyword>
+                </S.Text>
+                {placement === 'above' && <S.Pointer $placement={placement} />}
+              </S.Label>
+            </>
+          ) : (
+            <S.Dim />
           )}
-          <S.NextButton>
-            <Button size="M" fullWidth onClick={handleNext}>
-              {isLast ? finishLabel : '다음'}
-            </Button>
-          </S.NextButton>
-        </S.Actions>
-      </S.Nav>
-    </S.Root>,
-    document.body,
+          <S.Nav>
+            <S.Step>
+              {index + 1}/{steps.length}
+            </S.Step>
+            <S.Actions>
+              {!isLast && (
+                <TextButton tone="onDark" onClick={handleClose}>
+                  건너뛰기
+                </TextButton>
+              )}
+              <S.NextButton>
+                <Button size="M" fullWidth onClick={handleNext}>
+                  {isLast ? finishLabel : '다음'}
+                </Button>
+              </S.NextButton>
+            </S.Actions>
+          </S.Nav>
+        </S.Root>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

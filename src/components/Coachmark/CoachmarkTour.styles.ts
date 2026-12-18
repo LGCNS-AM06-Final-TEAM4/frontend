@@ -1,12 +1,26 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import styled, { css } from 'styled-components';
 
 type Placement = 'above' | 'below';
 type Align = 'start' | 'center' | 'end';
 
-export const Root = styled.div`
+export const Root = styled(Dialog.Content)`
   position: fixed;
   inset: 0;
   z-index: 300;
+
+  &:focus {
+    outline: none;
+  }
+`;
+
+export const HiddenTitle = styled(Dialog.Title)`
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 `;
 
 export const Dim = styled.div`
