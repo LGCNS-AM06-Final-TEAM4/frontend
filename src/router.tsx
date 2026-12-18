@@ -1,6 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router';
 import { ROUTES } from '@/constants/routes';
-import Layout from '@/layout';
+import Layout, { TabLayout } from '@/layout';
 import AiCart from '@/pages/ai-cart/AiCart';
 import AiCartCombo from '@/pages/ai-cart/AiCartCombo';
 import AiCartConfirm from '@/pages/ai-cart/AiCartConfirm';
@@ -8,10 +8,12 @@ import AiCartDone from '@/pages/ai-cart/AiCartDone';
 import AiCartEvents from '@/pages/ai-cart/AiCartEvents';
 import AiCartListening from '@/pages/ai-cart/AiCartListening';
 import Cart from '@/pages/cart/Cart';
+import Community from '@/pages/community/Community';
 import NotFound from '@/pages/error/NotFound';
 import Home from '@/pages/home/Home';
 import LoadingAnswer from '@/pages/loading-answer/LoadingAnswer';
 import Login from '@/pages/login/Login';
+import MyPage from '@/pages/mypage/MyPage';
 import Onboarding from '@/pages/onboarding/Onboarding';
 import OrderComplete from '@/pages/orders/OrderComplete';
 
@@ -25,15 +27,26 @@ export const router = createBrowserRouter([
       { path: ROUTES.LOGIN, element: <Login /> },
       // TODO: 온보딩 하위 경로는 화면 구현 시 분리
       { path: `${ROUTES.ONBOARDING}/*`, element: <Onboarding /> },
-      { path: ROUTES.HOME, element: <Home /> },
-      { path: ROUTES.AI_CART, element: <AiCart /> },
+      {
+        element: <TabLayout />,
+        children: [
+          { path: ROUTES.HOME, element: <Home /> },
+          { path: ROUTES.COMMUNITY, element: <Community /> },
+          { path: ROUTES.AI_CART, element: <AiCart /> },
+          { path: ROUTES.CART, element: <Cart /> },
+          { path: ROUTES.MYPAGE, element: <MyPage /> },
+          // 공통 컴포넌트 확인용, 배포 빌드에서는 제외
+          ...(import.meta.env.DEV
+            ? [{ path: '/test', lazy: () => import('@/pages/test/route') }]
+            : []),
+        ],
+      },
       { path: ROUTES.AI_CART_LISTENING, element: <AiCartListening /> },
       { path: ROUTES.AI_CART_CONFIRM, element: <AiCartConfirm /> },
       { path: ROUTES.AI_CART_EVENTS, element: <AiCartEvents /> },
       { path: ROUTES.AI_CART_COMBO, element: <AiCartCombo /> },
       { path: ROUTES.AI_CART_DONE, element: <AiCartDone /> },
       { path: ROUTES.LOADING_ANSWER, element: <LoadingAnswer /> },
-      { path: ROUTES.CART, element: <Cart /> },
       { path: ROUTES.ORDER_COMPLETE, element: <OrderComplete /> },
       { path: '*', element: <NotFound /> },
     ],
