@@ -74,6 +74,26 @@ src/
 
 텍스트 스타일 이름 끝의 숫자는 font-weight입니다(`body/m500` = 14px Medium).
 
+색상·간격·라운드·그림자는 `:root` CSS 변수로도 선언돼 있어 styled-components 밖(인라인 스타일, SVG 등)에서도 쓸 수 있습니다. 이름은 Figma 이름에서 `/`만 `-`로 바꿉니다.
+
+```css
+color: var(--grayScale-gy800);
+padding: var(--spacing-s16);
+```
+
+### transient props
+
+스타일에만 쓰는 props는 `$`를 붙여 DOM으로 넘어가지 않게 합니다.
+
+```tsx
+const Chip = styled.button<{ $selected: boolean }>`
+  color: ${({ $selected, theme }) =>
+    $selected ? theme.colors.primary.pp500 : theme.colors.grayScale.gy600};
+`;
+
+<Chip $selected={isSelected} onClick={toggle} />;
+```
+
 ## 커밋과 PR 검사
 
 - 커밋할 때 바뀐 파일에 ESLint, Prettier, Stylelint가 자동으로 돕니다.

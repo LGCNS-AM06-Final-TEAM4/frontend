@@ -1,8 +1,24 @@
 import { createGlobalStyle } from 'styled-components';
 import { fontFaces } from '@/styles/fonts';
+import { theme } from '@/styles/theme';
+
+// Figma 변수명 그대로 --grayScale-gy800
+const toCssVariables = (prefix: string, tokens: Record<string, string>) =>
+  Object.entries(tokens).map(([name, value]) => `--${prefix}-${name}: ${value};`);
+
+const rootVariables = [
+  ...Object.entries(theme.colors).flatMap(([group, tokens]) => toCssVariables(group, tokens)),
+  ...toCssVariables('spacing', theme.spacing),
+  ...toCssVariables('radius', theme.radius),
+  ...toCssVariables('dropShadow', theme.dropShadow),
+].join('\n');
 
 export const GlobalStyle = createGlobalStyle`
   ${fontFaces}
+
+  :root {
+    ${rootVariables}
+  }
 
   *,
   *::before,
