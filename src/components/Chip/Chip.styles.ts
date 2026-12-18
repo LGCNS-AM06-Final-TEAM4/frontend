@@ -23,7 +23,7 @@ const stateStyles = (theme: DefaultTheme) => ({
   danger: css`
     gap: ${theme.spacing.s8};
     color: ${theme.colors.grayScale.gy800};
-    background-color: color-mix(in srgb, ${theme.colors.status.rd} 8%, transparent);
+    background-color: ${theme.colors.transparency.rd8};
   `,
   assumed: css`
     color: ${theme.colors.grayScale.gy800};
