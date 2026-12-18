@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router';
+import { Toaster } from '@/components/Toast';
 import { MOBILE_MEDIA_QUERY } from '@/constants/layout';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import * as S from './Layout.styles';
@@ -12,6 +13,7 @@ export default function Layout() {
   return (
     <S.Container>
       <Outlet />
+      <Toaster />
     </S.Container>
   );
 }

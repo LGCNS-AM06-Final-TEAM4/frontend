@@ -1,7 +1,7 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ComponentProps } from 'react';
 import * as S from './TextButton.styles';
 
-interface TextButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface TextButtonProps extends ComponentProps<'button'> {
   tone?: 'onLight' | 'onDark';
 }
 
