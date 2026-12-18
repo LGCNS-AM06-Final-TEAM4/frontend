@@ -1,0 +1,32 @@
+export interface ProductListFilter {
+  feed?: 'popular' | 'taste';
+  category?: string;
+  keyword?: string;
+  sort?: string;
+}
+
+export const queryKeys = {
+  user: {
+    all: ['user'] as const,
+    me: () => [...queryKeys.user.all, 'me'] as const,
+    taste: () => [...queryKeys.user.all, 'taste'] as const,
+  },
+  products: {
+    all: ['products'] as const,
+    list: (filter: ProductListFilter = {}) => [...queryKeys.products.all, 'list', filter] as const,
+    detail: (productId: string) => [...queryKeys.products.all, 'detail', productId] as const,
+  },
+  combos: {
+    all: ['combos'] as const,
+    list: () => [...queryKeys.combos.all, 'list'] as const,
+    detail: (comboId: string) => [...queryKeys.combos.all, 'detail', comboId] as const,
+  },
+  cart: {
+    all: ['cart'] as const,
+  },
+  orders: {
+    all: ['orders'] as const,
+    list: () => [...queryKeys.orders.all, 'list'] as const,
+    detail: (orderId: string) => [...queryKeys.orders.all, 'detail', orderId] as const,
+  },
+};
