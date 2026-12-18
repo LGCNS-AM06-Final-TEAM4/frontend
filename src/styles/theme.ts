@@ -1,6 +1,5 @@
 import { css } from 'styled-components';
 
-// Figma 변수 Code syntax(Web) 경로와 동일
 const colors = {
   primary: {
     pp700: '#3730A3',
@@ -34,40 +33,39 @@ const colors = {
 } as const;
 
 const spacing = {
-  s4: '4px',
-  s8: '8px',
-  s16: '16px',
-  s24: '24px',
+  s4: '0.25rem',
+  s8: '0.5rem',
+  s16: '1rem',
+  s24: '1.5rem',
 } as const;
 
 const radius = {
-  r4: '4px',
-  r8: '8px',
-  r12: '12px',
-  r16: '16px',
-  r24: '24px',
-  full: '999px',
+  r4: '0.25rem',
+  r8: '0.5rem',
+  r12: '0.75rem',
+  r16: '1rem',
+  r24: '1.5rem',
+  full: '999rem',
 } as const;
 
 const dropShadow = {
-  ds100: '0 1px 4px 0 rgba(31, 26, 77, 0.1)',
-  ds200: '0 4px 16px 0 rgba(31, 26, 77, 0.06), 0 1px 3px 0 rgba(31, 26, 77, 0.04)',
-  ds300: '0 8px 24px 0 rgba(26, 18, 64, 0.08)',
-  ds400: '0 8px 20px 0 rgba(18, 18, 38, 0.22)',
-  dsBrand: '0 6px 16px 0 rgba(79, 69, 229, 0.25)',
-  dsFocus: '0 0 14px 0 rgba(79, 69, 229, 0.22)',
+  ds100: '0 0.0625rem 0.25rem 0 rgba(31, 26, 77, 0.1)',
+  ds200: '0 0.25rem 1rem 0 rgba(31, 26, 77, 0.06), 0 0.0625rem 0.1875rem 0 rgba(31, 26, 77, 0.04)',
+  ds300: '0 0.5rem 1.5rem 0 rgba(26, 18, 64, 0.08)',
+  ds400: '0 0.5rem 1.25rem 0 rgba(18, 18, 38, 0.22)',
+  dsBrand: '0 0.375rem 1rem 0 rgba(79, 69, 229, 0.25)',
+  dsFocus: '0 0 0.875rem 0 rgba(79, 69, 229, 0.22)',
 } as const;
 
 const weight = { regular: 400, medium: 500, semibold: 600 } as const;
 
 const createFontStyle = (size: number, lineHeight: number, fontWeight: number) => css`
-  font-size: ${size}px;
+  font-size: ${size / 16}rem;
   font-weight: ${fontWeight};
-  line-height: ${lineHeight}px;
+  line-height: ${lineHeight / 16}rem;
   letter-spacing: -0.01em;
 `;
 
-// 키 끝 숫자는 font-weight
 const typography = {
   header: {
     h1: createFontStyle(28, 36, weight.semibold),
@@ -91,17 +89,12 @@ const typography = {
   },
 } as const;
 
-const layout = {
-  maxWidth: '390px',
-} as const;
-
 export const theme = {
   colors,
   spacing,
   radius,
   dropShadow,
   typography,
-  layout,
 } as const;
 
 export type Theme = typeof theme;
