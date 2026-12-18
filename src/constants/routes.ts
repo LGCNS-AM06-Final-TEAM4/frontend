@@ -12,5 +12,7 @@ export const ROUTES = {
   AI_CART_DONE: '/ai-cart/done',
   LOADING_ANSWER: '/loading-answer',
   CART: '/cart',
+  COMMUNITY: '/community',
+  MYPAGE: '/mypage',
   ORDER_COMPLETE: '/orders/:orderId/complete',
 } as const;

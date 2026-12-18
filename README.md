@@ -46,7 +46,7 @@ src/
 ├── components/     여러 화면에서 쓰는 공통 컴포넌트
 ├── constants/      route 등 상수
 ├── hooks/          공통 훅
-├── layout/         모바일 화면 틀 (최대 너비 390px)
+├── layout/         화면 틀 (모바일 전용, 태블릿·데스크톱은 안내 화면)
 ├── lib/            axios 인스턴스, QueryClient
 ├── pages/          화면 단위 컴포넌트 (화면명세서 route 기준)
 ├── services/       API 호출 함수
@@ -73,6 +73,8 @@ src/
 | 이펙트 스타일 `dropShadow/ds200` | `theme.dropShadow.ds200`           |
 
 텍스트 스타일 이름 끝의 숫자는 font-weight입니다(`body/m500` = 14px Medium).
+
+길이는 모두 rem으로 씁니다. 토큰에 없는 값은 Figma px 값을 16으로 나눠 직접 적습니다(56px → `3.5rem`).
 
 색상·간격·라운드·그림자는 `:root` CSS 변수로도 선언돼 있어 styled-components 밖(인라인 스타일, SVG 등)에서도 쓸 수 있습니다. 이름은 Figma 이름에서 `/`만 `-`로 바꿉니다.
 
