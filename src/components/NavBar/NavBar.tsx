@@ -33,8 +33,14 @@ export default function NavBar() {
   const setToastInset = useToastStore((state) => state.setBottomInset);
 
   useEffect(() => {
-    setToastInset(wrapperRef.current?.offsetHeight ?? 0);
-    return () => setToastInset(0);
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const observer = new ResizeObserver(() => setToastInset(wrapper.offsetHeight));
+    observer.observe(wrapper);
+    return () => {
+      observer.disconnect();
+      setToastInset(0);
+    };
   }, [setToastInset]);
 
   const mounted = useRef(false);

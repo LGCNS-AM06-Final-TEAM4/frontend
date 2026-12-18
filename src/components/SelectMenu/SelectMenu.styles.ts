@@ -37,6 +37,10 @@ export const Item = styled(DropdownMenu.RadioItem)`
     color: ${({ theme }) => theme.colors.primary.pp500};
     background-color: ${({ theme }) => theme.colors.grayScale.gy100};
   }
+
+  &[data-state='checked'][data-highlighted] {
+    box-shadow: inset 0 0 0 0.125rem ${({ theme }) => theme.colors.primary.pp500};
+  }
 `;
 
 export const Check = styled.span`

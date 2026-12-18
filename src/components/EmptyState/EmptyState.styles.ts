@@ -23,8 +23,7 @@ export const Title = styled.p<{ $size: Size }>`
 export const Description = styled.p<{ $size: Size }>`
   ${({ theme, $size }) => ($size === 'page' ? theme.typography.body.m400 : theme.typography.body.s400)};
   margin-top: ${({ theme, $size }) => ($size === 'page' ? theme.spacing.s8 : theme.spacing.s4)};
-  color: ${({ theme, $size }) =>
-    $size === 'page' ? theme.colors.grayScale.gy600 : theme.colors.grayScale.gy400};
+  color: ${({ theme }) => theme.colors.grayScale.gy600};
 `;
 
 export const ActionBox = styled.div`
