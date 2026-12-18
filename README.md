@@ -58,6 +58,22 @@ src/
 
 컴포넌트 스타일은 같은 폴더의 `*.styles.ts`에 두고 `import * as S from './X.styles'`로 씁니다.
 
+## 디자인 토큰
+
+`src/styles/theme.ts`의 이름은 Figma와 같습니다. 색상·간격·라운드는 Figma 변수의 Code syntax(Web)에 적힌 경로를 그대로 씁니다.
+
+| Figma                           | 코드                               |
+| ------------------------------- | ---------------------------------- |
+| 변수 `grayScale/gy800`          | `theme.colors.grayScale.gy800`     |
+| 변수 `primary/pp500`            | `theme.colors.primary.pp500`       |
+| 변수 `spacing/s16`              | `theme.spacing.s16`                |
+| 변수 `radius/r12`               | `theme.radius.r12`                 |
+| 텍스트 스타일 `header/h2`       | `theme.typography.header.h2`       |
+| 텍스트 스타일 `body/xl500`      | `theme.typography.body.xl500`      |
+| 이펙트 스타일 `dropShadow/ds200` | `theme.dropShadow.ds200`           |
+
+텍스트 스타일 이름 끝의 숫자는 font-weight입니다(`body/m500` = 14px Medium).
+
 ## 커밋과 PR 검사
 
 - 커밋할 때 바뀐 파일에 ESLint, Prettier, Stylelint가 자동으로 돕니다.

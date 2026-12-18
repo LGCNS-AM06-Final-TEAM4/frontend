@@ -1,6 +1,9 @@
 import { createGlobalStyle } from 'styled-components';
+import { fontFaces } from '@/styles/fonts';
 
 export const GlobalStyle = createGlobalStyle`
+  ${fontFaces}
+
   *,
   *::before,
   *::after {
