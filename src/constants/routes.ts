@@ -1,4 +1,3 @@
-// 화면명세서 route 기준, 동적 경로는 generatePath로 채움
 export const ROUTES = {
   ROOT: '/',
   LOGIN: '/login',

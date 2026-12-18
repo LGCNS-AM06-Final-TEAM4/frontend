@@ -30,6 +30,8 @@ export const GlobalStyle = createGlobalStyle`
   html {
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
+
+    /* 페이지 스크롤은 html이 담당, body에 두면 적용 안 됨 */
     overscroll-behavior-y: none;
   }
 

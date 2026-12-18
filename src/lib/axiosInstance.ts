@@ -10,16 +10,12 @@ export const axiosInstance = axios.create({
 });
 
 axiosInstance.interceptors.request.use((config) => {
-  // TODO: 인증 방식 확정 후 헤더 추가
+  // TODO(2.8.5): 인증 방식 확정 후 헤더 추가
   return config;
 });
 
 axiosInstance.interceptors.response.use(
   (response) => response,
-  (error: AxiosError) => {
-    if (error.response?.status === 401) {
-      // TODO: 토큰 재발급 또는 로그인 이동
-    }
-    return Promise.reject(error);
-  },
+  // TODO(2.8.5): 401이면 토큰 재발급, 실패 시 로그인 이동
+  (error: AxiosError) => Promise.reject(error),
 );
