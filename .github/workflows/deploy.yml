@@ -1,0 +1,53 @@
+name: deploy
+
+# 아래 변수·시크릿 등록 전에는 배포 단계 건너뜀
+#   vars.AWS_REGION, vars.S3_BUCKET, vars.CLOUDFRONT_DISTRIBUTION_ID
+#   secrets.AWS_DEPLOY_ROLE_ARN (OIDC용 IAM 역할)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_API_BASE_URL: /api
+
+      - name: AWS 자격 증명
+        if: ${{ vars.S3_BUCKET != '' }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: S3 업로드
+        if: ${{ vars.S3_BUCKET != '' }}
+        run: |
+          # assets/만 해시 파일이라 장기 캐시, 나머지(index.html, manifest, 아이콘, 폰트)는 매번 재검증
+          aws s3 sync dist "s3://${{ vars.S3_BUCKET }}" --delete \
+            --exclude "*" --include "assets/*" --cache-control "public, max-age=31536000, immutable"
+          aws s3 sync dist "s3://${{ vars.S3_BUCKET }}" --delete \
+            --exclude "assets/*" --cache-control "no-cache"
+
+      - name: CloudFront 캐시 무효화
+        if: ${{ vars.S3_BUCKET != '' }}
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" --paths "/*"
