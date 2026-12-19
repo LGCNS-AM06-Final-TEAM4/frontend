@@ -32,7 +32,7 @@ export const Wrapper = styled.div`
     background: linear-gradient(
       to bottom,
       transparent,
-      color-mix(in srgb, ${({ theme }) => theme.colors.grayScale.white} 70%, transparent)
+      ${({ theme }) => theme.colors.transparency.wt70}
     );
     -webkit-backdrop-filter: blur(0.25rem);
     backdrop-filter: blur(0.25rem);
@@ -46,18 +46,13 @@ export const Pill = styled.nav`
   display: flex;
   align-items: center;
   padding: ${({ theme }) => theme.spacing.s8};
-  background-color: color-mix(
-    in srgb,
-    ${({ theme }) => theme.colors.grayScale.white} 72%,
-    transparent
-  );
+  background-color: ${({ theme }) => theme.colors.transparency.wt70};
   background-image: linear-gradient(
     180deg,
-    color-mix(in srgb, ${({ theme }) => theme.colors.grayScale.white} 40%, transparent),
+    ${({ theme }) => theme.colors.transparency.wt40},
     transparent 60%
   );
-  border: 0.0625rem solid
-    color-mix(in srgb, ${({ theme }) => theme.colors.grayScale.white} 70%, transparent);
+  border: 0.0625rem solid ${({ theme }) => theme.colors.transparency.wt70};
   border-radius: ${({ theme }) => theme.radius.full};
   box-shadow:
     0 0.5rem 1.75rem 0 rgb(26 18 64 / 12%),
@@ -92,7 +87,6 @@ export const Tab = styled(NavLink)`
     color: ${({ theme }) => theme.colors.grayScale.gy800};
   }
 
-  /* 누르는 동안 살짝 눌리는 반응 */
   &:active {
     transform: scale(0.94);
   }
@@ -152,7 +146,6 @@ export const IconBox = styled.span`
   }
 `;
 
-// Figma 위치값: 아이콘 기준 left 9.08 · top -5 (오른쪽 위에 걸침)
 export const Badge = styled(CountBadge)`
   position: absolute;
   top: -0.3125rem;

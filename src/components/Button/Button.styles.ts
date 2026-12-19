@@ -20,15 +20,13 @@ const variantStyles = (theme: DefaultTheme) => ({
     color: ${theme.colors.grayScale.white};
     background-color: ${theme.colors.grayScale.gy800};
   `,
-  // Figma에서 rd 8% 투명도
   danger: css`
     color: ${theme.colors.status.rd};
-    background-color: color-mix(in srgb, ${theme.colors.status.rd} 8%, transparent);
+    background-color: ${theme.colors.transparency.rd8};
   `,
 });
 
 const sizeStyles = (theme: DefaultTheme) => ({
-  // L 라운드 14px는 토큰 없음
   L: css`
     ${theme.typography.body.xl600};
     height: 3.5rem;

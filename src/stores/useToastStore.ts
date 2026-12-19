@@ -1,0 +1,31 @@
+import { create } from 'zustand';
+
+export type ToastType = 'info' | 'danger' | 'positive';
+
+export interface ToastItem {
+  id: number;
+  message: string;
+  type: ToastType;
+  action?: { label: string; onClick: () => void };
+}
+
+interface ToastState {
+  current: ToastItem | null;
+  bottomInset: number;
+  show: (toast: Omit<ToastItem, 'id'>) => void;
+  hide: (id: number) => void;
+  setBottomInset: (px: number) => void;
+}
+
+let nextId = 0;
+
+export const useToastStore = create<ToastState>((set) => ({
+  current: null,
+  bottomInset: 0,
+  show: (toast) => set({ current: { ...toast, id: ++nextId } }),
+  hide: (id) => set((state) => (state.current?.id === id ? { current: null } : state)),
+  setBottomInset: (px) => set({ bottomInset: px }),
+}));
+
+export const toast = (message: string, options: Partial<Omit<ToastItem, 'id' | 'message'>> = {}) =>
+  useToastStore.getState().show({ message, type: options.type ?? 'info', action: options.action });

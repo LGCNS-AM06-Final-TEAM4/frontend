@@ -1,6 +1,5 @@
 import { css } from 'styled-components';
 
-// Figma에서 400·500·600만 사용
 export const fontFaces = css`
   @font-face {
     font-family: Pretendard;

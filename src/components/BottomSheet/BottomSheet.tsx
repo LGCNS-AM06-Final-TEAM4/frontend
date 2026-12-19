@@ -1,0 +1,63 @@
+import type { ReactNode } from 'react';
+import { Drawer } from 'vaul';
+import CloseIcon from '@/assets/icons/close.svg?react';
+import Button from '@/components/Button';
+import { keepOpenOnToast } from '@/components/Toast';
+import { useBackToClose } from '@/hooks/useBackToClose';
+import { useFocusReturn } from '@/hooks/useFocusReturn';
+import * as S from './BottomSheet.styles';
+
+interface BottomSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description?: string;
+  action?: { label: string; onClick: () => void; disabled?: boolean };
+  children?: ReactNode;
+}
+
+export default function BottomSheet({
+  open,
+  onOpenChange,
+  title,
+  description,
+  action,
+  children,
+}: BottomSheetProps) {
+  useBackToClose(open, () => onOpenChange(false));
+  const focusReturn = useFocusReturn();
+
+  return (
+    <Drawer.Root open={open} onOpenChange={onOpenChange} autoFocus>
+      <Drawer.Portal>
+        <S.Overlay />
+        <S.Content
+          {...focusReturn}
+          onPointerDownOutside={keepOpenOnToast}
+          {...(!description && { 'aria-describedby': undefined })}
+        >
+          <S.Header>
+            <S.Handle aria-hidden />
+            <S.TitleRow>
+              <S.Title>{title}</S.Title>
+              <Drawer.Close asChild>
+                <S.CloseButton type="button" aria-label="닫기">
+                  <CloseIcon />
+                </S.CloseButton>
+              </Drawer.Close>
+            </S.TitleRow>
+          </S.Header>
+          <S.Body>
+            {description && <S.Description>{description}</S.Description>}
+            {children}
+            {action && (
+              <Button size="L" fullWidth disabled={action.disabled} onClick={action.onClick}>
+                {action.label}
+              </Button>
+            )}
+          </S.Body>
+        </S.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}

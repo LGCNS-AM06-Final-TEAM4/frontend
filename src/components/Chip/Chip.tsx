@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import LockIcon from '@/assets/icons/lock.svg?react';
 import SparkleIcon from '@/assets/icons/sparkle.svg?react';
 import * as S from './Chip.styles';
@@ -6,7 +6,7 @@ import * as S from './Chip.styles';
 export type ChipState = 'default' | 'selected' | 'soft' | 'locked' | 'danger' | 'assumed';
 export type ChipSize = 'M' | 'S';
 
-interface ChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ChipProps extends ComponentProps<'button'> {
   state?: ChipState;
   size?: ChipSize;
   leadingIcon?: ReactNode;

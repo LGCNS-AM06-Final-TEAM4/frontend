@@ -2,8 +2,6 @@ import { useEffect, useState, type CSSProperties, type RefObject } from 'react';
 
 type Edge = 'top' | 'bottom';
 
-// 아래로 스크롤하면 edge 방향으로 숨기고, 위로 스크롤하거나 resetKey가 바뀌면 다시 보임
-// 반환값 style은 스크롤마다 바뀌는 측정값(px)이라 styled-components 대신 style로 지정
 export function useHideOnScroll<T extends HTMLElement>(
   ref: RefObject<T | null>,
   edge: Edge,
