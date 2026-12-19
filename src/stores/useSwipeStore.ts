@@ -23,6 +23,8 @@ interface SwipeState {
   skipStreak: number;
   seenCount: number;
   lastSwipe: SwipeRecord | null;
+  // 되돌리기용, 마지막 스와이프 직전 카운트
+  beforeLastSwipe: { likeCount: number; skipStreak: number } | null;
   coachmarkSeen: { swipe: boolean; taste: boolean };
   setFeed: (feed: SwipeFeed) => void;
   setCategory: (category: string) => void;
@@ -43,6 +45,7 @@ export const useSwipeStore = create<SwipeState>()(
       skipStreak: 0,
       seenCount: 0,
       lastSwipe: null,
+      beforeLastSwipe: null,
       coachmarkSeen: { swipe: false, taste: false },
       setFeed: (feed) => set({ feed }),
       setCategory: (category) => set({ category }),
@@ -57,6 +60,7 @@ export const useSwipeStore = create<SwipeState>()(
           skipStreak: skipStreak >= SKIP_NOTICE_COUNT ? 0 : skipStreak,
           seenCount: state.seenCount + 1,
           lastSwipe: record,
+          beforeLastSwipe: { likeCount: state.likeCount, skipStreak: state.skipStreak },
         });
         return { unlockedNow, showSkipNotice: skipStreak >= SKIP_NOTICE_COUNT };
       },
@@ -67,18 +71,21 @@ export const useSwipeStore = create<SwipeState>()(
             : state,
         ),
       undo: () => {
-        const { lastSwipe, likeCount, seenCount, tasteUnlocked } = get();
-        if (!lastSwipe) return null;
+        const { lastSwipe, beforeLastSwipe, seenCount } = get();
+        if (!lastSwipe || !beforeLastSwipe) return null;
+        // 내 취향 열림은 이미 안내했으므로 되돌려도 유지
         set({
           lastSwipe: null,
-          likeCount: lastSwipe.direction === 'like' && !tasteUnlocked ? likeCount - 1 : likeCount,
+          beforeLastSwipe: null,
+          ...beforeLastSwipe,
           seenCount: Math.max(seenCount - 1, 0),
         });
         return lastSwipe;
       },
       markCoachmarkSeen: (key) =>
         set((state) => ({ coachmarkSeen: { ...state.coachmarkSeen, [key]: true } })),
-      resetSession: () => set({ skipStreak: 0, seenCount: 0, lastSwipe: null }),
+      resetSession: () =>
+        set({ skipStreak: 0, seenCount: 0, lastSwipe: null, beforeLastSwipe: null }),
     }),
     {
       name: 'swipe',
