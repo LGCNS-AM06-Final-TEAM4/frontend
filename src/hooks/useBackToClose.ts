@@ -1,7 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef } from 'react';
+import { UNSAFE_DataRouterContext } from 'react-router';
 
 export function useBackToClose(open: boolean, onClose: () => void) {
   const onCloseRef = useRef(onClose);
+  // React 상태(useNavigation)는 transition으로 늦게 반영돼서 router 상태를 직접 읽음
+  const router = useContext(UNSAFE_DataRouterContext)?.router;
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -20,6 +23,8 @@ export function useBackToClose(open: boolean, onClose: () => void) {
     }, 0);
 
     const handlePopState = () => {
+      // 위에 겹친 오버레이가 닫혀 내 기록으로 돌아온 경우는 무시
+      if (window.history.state?.__overlay === key) return;
       closedByBack = true;
       onCloseRef.current();
     };
@@ -28,9 +33,11 @@ export function useBackToClose(open: boolean, onClose: () => void) {
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('popstate', handlePopState);
-      if (pushed && !closedByBack && window.history.state?.__overlay === key) {
+      // 오버레이에서 다른 화면으로 이동 중이면 되돌리지 않음 (back이 이동을 취소함)
+      const navigating = (router?.state.navigation.state ?? 'idle') !== 'idle';
+      if (pushed && !closedByBack && !navigating && window.history.state?.__overlay === key) {
         window.history.back();
       }
     };
-  }, [open]);
+  }, [open, router]);
 }
