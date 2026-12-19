@@ -5,6 +5,7 @@ import {
   REVIEW_HEADER,
   REVIEW_MARKER,
   buildDiffContext,
+  buildSystemPrompt,
   buildUserPrompt,
   callOpenRouterWithFallback,
   extractJsonFromText,
@@ -16,6 +17,7 @@ import {
   runCodeReview,
   sanitizeOutputText,
   shouldExcludeFile,
+  validateReviewResult,
 } from './code-review.mjs';
 
 function makeJsonResponse(body, status = 200, headers = {}) {
@@ -615,5 +617,569 @@ describe('runCodeReview 통합 흐름', () => {
       (r) => r.method === 'POST' && r.url.includes('/issues/8/comments'),
     );
     assert.ok(postReq, '새 요약 코멘트를 POST해야 한다');
+  });
+
+  it('멀티라인 suggestion과 walkthrough가 GitHub API payload와 요약 코멘트에 정확히 반영된다', async () => {
+    const requests = [];
+    const fetchMock = async (url, init = {}) => {
+      const method = init.method ?? 'GET';
+      const body = init.body ? JSON.parse(init.body) : null;
+      requests.push({ method, url, body });
+
+      if (url.includes('openrouter.ai')) {
+        return makeJsonResponse({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  summary: '핵심 로직과 스타일을 점검했습니다.',
+                  risk: '보통',
+                  walkthrough: [
+                    {
+                      path: './src/App.tsx',
+                      summary: '버튼 클릭 핸들러 및 상태 업데이트 로직 추가',
+                    },
+                  ],
+                  findings: [
+                    {
+                      path: 'src/App.tsx',
+                      start_line: 2,
+                      line: 3,
+                      severity: 'Major',
+                      title: '상태 갱신 시 함수형 업데이터 사용',
+                      body: '이전 상태에 의존하는 업데이트는 함수형 업데이터가 안전합니다.',
+                      suggestion: 'setCount에 콜백 형태를 사용하세요.',
+                      suggested_code: '  setCount((prev) => prev + 1);\n  return true;',
+                    },
+                    {
+                      path: 'src/App.tsx',
+                      start_line: 1,
+                      line: 4,
+                      severity: 'Major',
+                      title: '범위 밖 멀티라인 제안 폴백 확인',
+                      body: '1번 줄이 diff에 없으므로 단일 줄 덮어쓰기를 방지해야 합니다.',
+                      suggested_code: 'const x = 1;\nconst y = 2;',
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        });
+      }
+
+      if (url.endsWith('/pulls/9')) {
+        return makeJsonResponse({
+          title: 'feat: 카운터 개선',
+          body: 'PR 본문',
+          head: { sha: 'sha999' },
+        });
+      }
+      if (url.includes('/pulls/9/files')) {
+        return makeJsonResponse([
+          {
+            filename: 'src/App.tsx',
+            status: 'modified',
+            patch: [
+              '@@ -2,3 +2,3 @@ function App() {',
+              '-  setCount(count + 1);',
+              '+  setCount(count + 1);',
+              '+  return false;',
+              ' }',
+            ].join('\n'),
+          },
+        ]);
+      }
+      if (url.includes('/issues/9/comments') && method === 'GET') {
+        return makeJsonResponse([]);
+      }
+      if (url.includes('/pulls/9/comments') && method === 'GET') {
+        return makeJsonResponse([]);
+      }
+      if (url.includes('/pulls/9/reviews') && method === 'POST') {
+        return makeJsonResponse({ id: 500 });
+      }
+      if (url.includes('/issues/9/comments') && method === 'POST') {
+        return makeJsonResponse({ id: 501 });
+      }
+
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    };
+
+    const result = await runCodeReview({
+      env: {
+        GITHUB_TOKEN: 'gh-token',
+        GITHUB_REPOSITORY: 'org/repo',
+        PR_NUMBER: '9',
+        OPENROUTER_API_KEY: 'or-key',
+      },
+      fetchImpl: fetchMock,
+      logger: silentLogger,
+    });
+
+    assert.equal(result.status, 'completed');
+    assert.equal(result.postedInlineCount, 2);
+
+    const reviewReq = requests.find(
+      (r) => r.method === 'POST' && r.url.includes('/pulls/9/reviews'),
+    );
+    assert.ok(reviewReq, '인라인 리뷰 요청이 전송되어야 한다');
+    assert.equal(reviewReq.body.comments.length, 2);
+
+    const [validMulti, fallbackMulti] = reviewReq.body.comments;
+    assert.equal(validMulti.start_line, 2);
+    assert.equal(validMulti.start_side, 'RIGHT');
+    assert.equal(validMulti.line, 3);
+    assert.equal(validMulti.side, 'RIGHT');
+    assert.ok(
+      validMulti.body.includes(
+        '```suggestion\n  setCount((prev) => prev + 1);\n  return true;\n```',
+      ),
+    );
+
+    assert.equal(fallbackMulti.start_line, undefined);
+    assert.equal(fallbackMulti.start_side, undefined);
+    assert.equal(fallbackMulti.line, 4);
+    assert.equal(fallbackMulti.side, 'RIGHT');
+    assert.equal(fallbackMulti.body.includes('```suggestion'), false);
+    assert.ok(fallbackMulti.body.includes('const x = 1;\nconst y = 2;'));
+
+    const summaryReq = requests.find(
+      (r) => r.method === 'POST' && r.url.includes('/issues/9/comments'),
+    );
+    assert.ok(summaryReq);
+    assert.ok(summaryReq.body.body.includes('<details open>'));
+    assert.ok(summaryReq.body.body.includes('<summary>변경 파일 요약 (1개)</summary>'));
+    assert.ok(
+      summaryReq.body.body.includes(
+        '| `src/App.tsx` | 버튼 클릭 핸들러 및 상태 업데이트 로직 추가 |',
+      ),
+    );
+  });
+});
+
+describe('CodeRabbit 폼 보강: Walkthrough 표', () => {
+  it('buildSystemPrompt에 walkthrough, start_line, suggested_code 스키마와 규칙을 포함한다', () => {
+    const prompt = buildSystemPrompt();
+    assert.ok(prompt.includes('"walkthrough"'));
+    assert.ok(prompt.includes('"start_line"'));
+    assert.ok(prompt.includes('"suggested_code"'));
+    assert.ok(prompt.includes('<untrusted_pr_data>'));
+  });
+
+  it('validateReviewResult는 walkthrough를 정규화하고 생략·비배열 시 빈 배열로 처리한다', () => {
+    const omitted = validateReviewResult({
+      summary: '요약',
+      risk: '낮음',
+      findings: [],
+    });
+    assert.deepEqual(omitted.walkthrough, []);
+
+    const invalidType = validateReviewResult({
+      summary: '요약',
+      risk: '낮음',
+      walkthrough: 'not-an-array',
+      findings: [],
+    });
+    assert.deepEqual(invalidType.walkthrough, []);
+
+    const normalized = validateReviewResult({
+      summary: '요약',
+      risk: '보통',
+      walkthrough: [
+        { path: ' ./src/a.ts ', summary: '  컴포넌트 분리  ' },
+        { path: 'b/src/b.ts', summary: '훅 추가' },
+        { path: '', summary: '경로 누락' },
+        { path: 'src/c.ts', summary: '   ' },
+        null,
+      ],
+      findings: [],
+    });
+    assert.deepEqual(normalized.walkthrough, [
+      { path: 'src/a.ts', summary: '컴포넌트 분리' },
+      { path: 'src/b.ts', summary: '훅 추가' },
+    ]);
+  });
+
+  it('renderSummaryComment는 walkthrough 표를 CodeRabbit 스타일 접기/펼치기 블록으로 렌더링한다', () => {
+    const summaryText = renderSummaryComment({
+      review: {
+        summary: '전체 변경 사항 요약입니다.',
+        risk: '낮음',
+        walkthrough: [
+          { path: 'src/pages/Home.tsx', summary: '홈 피드 스와이프 핸들러 추가' },
+          { path: 'src/styles/theme.ts', summary: '색상 토큰 정리' },
+        ],
+        findings: [],
+      },
+      generalFindings: [],
+      inlineCount: 0,
+      reviewedFileCount: 2,
+      truncated: false,
+      models: DEFAULT_MODELS,
+    });
+
+    assert.ok(
+      summaryText.includes(
+        [
+          '<details open>',
+          '<summary>변경 파일 요약 (2개)</summary>',
+          '',
+          '| 파일 | 변경 요약 |',
+          '| --- | --- |',
+          '| `src/pages/Home.tsx` | 홈 피드 스와이프 핸들러 추가 |',
+          '| `src/styles/theme.ts` | 색상 토큰 정리 |',
+          '',
+          '</details>',
+        ].join('\n'),
+      ),
+    );
+  });
+
+  it('walkthrough 표에서 파이프(|), 줄바꿈, 경로 백틱과 금지 문자열을 안전하게 정리한다', () => {
+    const emDash = '\u2014';
+    const summaryText = renderSummaryComment({
+      review: {
+        summary: '요약',
+        risk: '보통',
+        walkthrough: [
+          {
+            path: 'src/`weird`|file\nname.ts',
+            summary: `A | B 변경\r\n두 번째 줄 ${emDash} glm-5.3 \u{1F916}`,
+          },
+        ],
+        findings: [],
+      },
+      generalFindings: [],
+      inlineCount: 0,
+      reviewedFileCount: 1,
+      truncated: false,
+      models: DEFAULT_MODELS,
+    });
+
+    assert.ok(summaryText.includes('<summary>변경 파일 요약 (1개)</summary>'));
+    assert.ok(
+      summaryText.includes('| ``src/`weird`\\|file name.ts`` | A \\| B 변경 두 번째 줄 - |'),
+    );
+    assert.equal(summaryText.includes('glm-5.3'), false);
+    assert.equal(summaryText.includes('\u2014'), false);
+    assert.equal(summaryText.includes('\u{1F916}'), false);
+  });
+
+  it('walkthrough 표 셀의 HTML 태그(<, >)를 이스케이프해 details 블록 조기 종료와 태그 주입을 차단한다', () => {
+    const summaryText = renderSummaryComment({
+      review: {
+        summary: '요약',
+        risk: '보통',
+        walkthrough: [
+          {
+            path: 'src/<bad>/file.ts',
+            summary: '설명 </details><img src=x> 끝',
+          },
+        ],
+        findings: [],
+      },
+      generalFindings: [],
+      inlineCount: 0,
+      reviewedFileCount: 1,
+      truncated: false,
+      models: DEFAULT_MODELS,
+    });
+
+    assert.ok(
+      summaryText.includes(
+        '| `src/&lt;bad&gt;/file.ts` | 설명 &lt;/details&gt;&lt;img src=x&gt; 끝 |',
+      ),
+    );
+    assert.equal((summaryText.match(/<\/details>/g) ?? []).length, 1);
+    assert.equal(summaryText.includes('<img'), false);
+  });
+
+  it('walkthrough가 비어 있거나 생략되면 변경 파일 요약 표를 렌더링하지 않는다', () => {
+    const summaryText = renderSummaryComment({
+      review: {
+        summary: '하위 호환 요약',
+        risk: '낮음',
+        walkthrough: [],
+        findings: [],
+      },
+      generalFindings: [],
+      inlineCount: 0,
+      reviewedFileCount: 1,
+      truncated: false,
+      models: DEFAULT_MODELS,
+    });
+
+    assert.equal(summaryText.includes('<details'), false);
+    assert.equal(summaryText.includes('변경 파일 요약'), false);
+  });
+});
+
+describe('CodeRabbit 폼 보강: 원클릭 Commit suggestion', () => {
+  it('validateReviewResult는 start_line과 suggested_code를 정규화하고 불필요한 코드 펜스를 벗긴다', () => {
+    const validated = validateReviewResult({
+      summary: '요약',
+      risk: '보통',
+      findings: [
+        {
+          path: 'src/A.tsx',
+          start_line: 10,
+          line: 12,
+          severity: 'Major',
+          title: '멀티라인 수정',
+          body: '설명',
+          suggested_code: '```tsx\n  const a = 1;\n  const b = 2;\n```',
+        },
+        {
+          path: 'src/B.tsx',
+          start_line: 15,
+          line: 12,
+          severity: 'Major',
+          title: '잘못된 start_line (line보다 큼)',
+          body: '설명',
+          suggested_code: '```suggestion\n  return ok;\n```',
+        },
+        {
+          path: 'src/C.tsx',
+          start_line: 12,
+          line: 12,
+          severity: 'Major',
+          title: 'start_line === line',
+          body: '설명',
+          suggested_code: '   ',
+        },
+      ],
+    });
+
+    assert.equal(validated.findings[0].start_line, 10);
+    assert.equal(validated.findings[0].suggested_code, '  const a = 1;\n  const b = 2;');
+    assert.equal(validated.findings[1].start_line, null);
+    assert.equal(validated.findings[1].suggested_code, '  return ok;');
+    assert.equal(validated.findings[2].start_line, null);
+    assert.equal(validated.findings[2].suggested_code, undefined);
+  });
+
+  it('단일 줄 및 멀티라인 suggested_code를 GitHub suggestion 블록으로 렌더링한다', () => {
+    const single = renderInlineComment(
+      {
+        path: 'src/App.tsx',
+        line: 10,
+        start_line: null,
+        severity: 'Major',
+        title: 'null 체크 추가',
+        body: 'user가 undefined일 수 있습니다.',
+        suggestion: '옵셔널 체이닝을 사용하세요.',
+        suggested_code: '  const name = user?.name ?? "";',
+      },
+      DEFAULT_MODELS,
+    );
+
+    assert.ok(single.startsWith('**[Major] null 체크 추가**'));
+    assert.ok(single.includes('**제안**\n옵셔널 체이닝을 사용하세요.'));
+    assert.ok(single.includes('```suggestion\n  const name = user?.name ?? "";\n```'));
+
+    const multi = renderInlineComment(
+      {
+        path: 'src/App.tsx',
+        start_line: 10,
+        line: 12,
+        severity: 'Critical',
+        title: '에러 가드 추가',
+        body: '예외 처리가 누락되었습니다.',
+        suggested_code: '  if (!data) {\n    return null;\n  }',
+      },
+      DEFAULT_MODELS,
+    );
+
+    assert.ok(multi.includes('```suggestion\n  if (!data) {\n    return null;\n  }\n```'));
+  });
+
+  it('partitionFindings는 start_line~line 중 누락 라인이 있으면 start_line을 제거하고 멀티라인 오치환을 방지한다', () => {
+    // 11번 줄이 빠져 있는 비연속 헝크
+    const validLinesByPath = new Map([['src/App.tsx', new Set([10, 12, 13])]]);
+    const findings = [
+      {
+        path: 'src/App.tsx',
+        start_line: 10,
+        line: 12,
+        severity: 'Major',
+        title: '중간 라인 누락 케이스',
+        body: '11번 줄이 diff에 없습니다.',
+        suggested_code: 'const a = 1;\nconst b = 2;',
+      },
+      {
+        path: 'src/App.tsx',
+        start_line: 12,
+        line: 13,
+        severity: 'Major',
+        title: '연속 유효 범위 케이스',
+        body: '12~13번 줄 모두 유효합니다.',
+        suggested_code: 'const c = 3;\nconst d = 4;',
+      },
+    ];
+
+    const { inlineFindings } = partitionFindings(findings, validLinesByPath, [], DEFAULT_MODELS);
+    assert.equal(inlineFindings.length, 2);
+
+    assert.equal(inlineFindings[0].start_line, null);
+    const fallbackBody = renderInlineComment(inlineFindings[0], DEFAULT_MODELS);
+    assert.equal(fallbackBody.includes('```suggestion'), false);
+    assert.ok(fallbackBody.includes('const a = 1;\nconst b = 2;'));
+
+    assert.equal(inlineFindings[1].start_line, 12);
+    const validBody = renderInlineComment(inlineFindings[1], DEFAULT_MODELS);
+    assert.ok(validBody.includes('```suggestion\nconst c = 3;\nconst d = 4;\n```'));
+
+    const singleWithoutStart = renderInlineComment(
+      {
+        path: 'src/App.tsx',
+        line: 12,
+        start_line: null,
+        severity: 'Major',
+        title: 'start_line 없는 멀티라인 코드',
+        body: '단일 줄에 멀티라인 치환은 안전 폴백해야 합니다.',
+        suggested_code: 'const e = 5;\nconst f = 6;',
+      },
+      DEFAULT_MODELS,
+    );
+    assert.equal(singleWithoutStart.includes('```suggestion'), false);
+    assert.ok(singleWithoutStart.includes('```tsx\nconst e = 5;\nconst f = 6;\n```'));
+  });
+
+  it('suggested_code 내부에 백틱 3개 이상이 포함되면 suggestion 블록 깨짐 없이 안전 폴백한다', () => {
+    const body = renderInlineComment(
+      {
+        path: 'src/docs.ts',
+        line: 8,
+        start_line: null,
+        severity: 'Major',
+        title: '예제 문자열 이스케이프',
+        body: '마크다운 코드블록 문자열을 안전하게 구성하세요.',
+        suggested_code: "  const sample = '```ts\\nconst x = 1;\\n```';",
+      },
+      DEFAULT_MODELS,
+    );
+
+    assert.equal(body.includes('```suggestion'), false);
+    assert.ok(body.includes("````ts\n  const sample = '```ts\\nconst x = 1;\\n```';\n````"));
+  });
+
+  it('suggested_code는 들여쓰기와 코드 내 연속 공백을 보존하면서 AI 표시·엠 대시·모델명을 제거한다', () => {
+    const emDash = '\u2014';
+    const aiTrailer = ['Co', 'Authored', 'By'].join('-');
+    const aiGenerated = ['Generated', 'with'].join(' ');
+
+    const body = renderInlineComment(
+      {
+        path: 'src/format.ts',
+        start_line: 4,
+        line: 6,
+        severity: 'Major',
+        title: '포맷 보존 확인',
+        body: '코드 공백이 유지되어야 합니다.',
+        suggested_code: [
+          `  const sep   = '  |  '; // note ${emDash} glm-5.3`,
+          `    const tag = '${aiGenerated} ${aiTrailer} \u{1F916}';`,
+          '  return  sep + tag;',
+        ].join('\n'),
+      },
+      DEFAULT_MODELS,
+    );
+
+    assert.ok(body.includes("  const sep   = '  |  ';"));
+    assert.ok(body.includes('  return  sep + tag;'));
+    assert.equal(body.includes('```suggestion'), false);
+    assert.ok(body.includes('**제안 코드**\n```ts\n'));
+    assert.equal(/glm-5\.3/i.test(body), false);
+    assert.equal(/\u2014/u.test(body), false);
+    assert.equal(/\u{1F916}/u.test(body), false);
+    assert.equal(new RegExp(aiTrailer, 'i').test(body), false);
+    assert.equal(new RegExp(aiGenerated, 'i').test(body), false);
+  });
+
+  it('suggested_code에 모델명 토큰이나 엠 대시가 포함되어 정제 전후가 달라지면 원클릭 suggestion 대신 일반 코드 펜스로 폴백한다', () => {
+    const withModelToken = renderInlineComment(
+      {
+        path: 'src/config.ts',
+        line: 5,
+        start_line: null,
+        severity: 'Major',
+        title: '모델 상수 확인',
+        body: '모델 식별자 설정을 확인하세요.',
+        suggested_code: '  const model = "gpt-4o";',
+      },
+      ['openai/gpt-4o'],
+    );
+
+    assert.equal(withModelToken.includes('```suggestion'), false);
+    assert.ok(withModelToken.includes('**제안 코드**\n```ts\n  const model = "";\n```'));
+    assert.equal(/gpt-4o/i.test(withModelToken), false);
+
+    const withEmDash = renderInlineComment(
+      {
+        path: 'src/label.ts',
+        line: 8,
+        start_line: null,
+        severity: 'Major',
+        title: '문구 수정',
+        body: '문구 구분자를 확인하세요.',
+        suggested_code: '  const title = "A \u2014 B";',
+      },
+      DEFAULT_MODELS,
+    );
+
+    assert.equal(withEmDash.includes('```suggestion'), false);
+    assert.ok(withEmDash.includes('**제안 코드**\n```ts\n'));
+    assert.equal(/\u2014/u.test(withEmDash), false);
+
+    const cleanCode = renderInlineComment(
+      {
+        path: 'src/format.ts',
+        line: 10,
+        start_line: null,
+        severity: 'Major',
+        title: '정상 코드 공백 보존',
+        body: '변조 없는 정상 코드는 원클릭 suggestion으로 유지되어야 합니다.',
+        suggested_code: "  const sep   = '  |  ';",
+      },
+      DEFAULT_MODELS,
+    );
+
+    assert.ok(cleanCode.includes("```suggestion\n  const sep   = '  |  ';\n```"));
+  });
+
+  it('suggestion 블록이 포함된 기존 인라인 리뷰 코멘트도 중복 스킵이 정상 동작한다', () => {
+    const validLinesByPath = new Map([['src/App.tsx', new Set([20, 21])]]);
+    const finding = {
+      path: 'src/App.tsx',
+      start_line: 20,
+      line: 21,
+      severity: 'Major',
+      title: '중복 체크 대상 이슈',
+      body: '동일 이슈입니다.',
+      suggestion: '이렇게 고치세요.',
+      suggested_code: 'const fixed = 1;\nconst next = 2;',
+    };
+
+    const existingCommentBody = renderInlineComment(finding, DEFAULT_MODELS);
+    assert.ok(
+      existingCommentBody.includes('```suggestion\nconst fixed = 1;\nconst next = 2;\n```'),
+    );
+    const result = partitionFindings(
+      [finding],
+      validLinesByPath,
+      [
+        {
+          path: 'src/App.tsx',
+          start_line: 20,
+          line: 21,
+          body: existingCommentBody,
+        },
+      ],
+      DEFAULT_MODELS,
+    );
+
+    assert.equal(result.skippedDuplicateCount, 1);
+    assert.equal(result.inlineFindings.length, 0);
   });
 });

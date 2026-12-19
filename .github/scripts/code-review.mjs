@@ -186,6 +186,26 @@ export function extractJsonFromText(text) {
   throw new Error('No valid JSON object found in model response');
 }
 
+function normalizeSuggestedCode(raw) {
+  if (typeof raw !== 'string') return '';
+  let code = raw.replace(/\r\n?/g, '\n');
+  if (!code.trim()) return '';
+
+  const trimmed = code.trim();
+  const fenceMatch = /^(`{3,})[^\n]*\n([\s\S]*?)\n?\1$/.exec(trimmed);
+  if (fenceMatch) {
+    const fence = fenceMatch[1];
+    const inner = fenceMatch[2];
+    const hasInnerFence = new RegExp(`^\\s*${fence}\\s*$`, 'm').test(inner);
+    if (!hasInnerFence) {
+      code = inner;
+    }
+  }
+
+  code = code.replace(/^\n+/, '').replace(/\n+$/, '');
+  return code.trim() ? code : '';
+}
+
 export function validateReviewResult(parsed) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Review result must be a JSON object');
@@ -198,6 +218,17 @@ export function validateReviewResult(parsed) {
   }
 
   const risk = ALLOWED_RISKS.has(parsed.risk) ? parsed.risk : '보통';
+  const walkthrough = [];
+  if (Array.isArray(parsed.walkthrough)) {
+    for (const entry of parsed.walkthrough) {
+      if (!entry || typeof entry !== 'object') continue;
+      const path = normalizePath(entry.path);
+      const summary = typeof entry.summary === 'string' ? entry.summary.trim() : '';
+      if (!path || !summary) continue;
+      walkthrough.push({ path, summary });
+    }
+  }
+
   const findings = [];
 
   for (const item of parsed.findings) {
@@ -216,22 +247,34 @@ export function validateReviewResult(parsed) {
       typeof item.line === 'number' && Number.isInteger(item.line) && item.line > 0
         ? item.line
         : null;
+    const startLine =
+      line != null &&
+      typeof item.start_line === 'number' &&
+      Number.isInteger(item.start_line) &&
+      item.start_line > 0 &&
+      item.start_line < line
+        ? item.start_line
+        : null;
     const suggestion =
       typeof item.suggestion === 'string' && item.suggestion.trim() ? item.suggestion.trim() : '';
+    const suggestedCode = normalizeSuggestedCode(item.suggested_code);
 
     findings.push({
       path,
       line,
+      start_line: startLine,
       severity,
       title,
       body,
       ...(suggestion ? { suggestion } : {}),
+      ...(suggestedCode ? { suggested_code: suggestedCode } : {}),
     });
   }
 
   return {
     summary: parsed.summary.trim(),
     risk,
+    walkthrough,
     findings,
   };
 }
@@ -256,7 +299,7 @@ function buildModelMaskTokens(models) {
   return [...tokens].filter((t) => t.length >= 4).sort((a, b) => b.length - a.length);
 }
 
-export function sanitizeOutputText(text, models = DEFAULT_MODELS) {
+function stripForbiddenTokens(text, models = DEFAULT_MODELS) {
   let cleaned = String(text ?? '');
   cleaned = cleaned.replace(/\u2014/g, ' - ');
   cleaned = cleaned.replace(/\u{1F916}/gu, '');
@@ -267,14 +310,48 @@ export function sanitizeOutputText(text, models = DEFAULT_MODELS) {
   for (const token of modelTokens) {
     cleaned = cleaned.replace(new RegExp(escapeRegExp(token), 'gi'), '');
   }
+  return cleaned;
+}
 
-  return cleaned
+function normalizeCodeWhitespace(code) {
+  return String(code ?? '')
+    .replace(/\r\n?/g, '\n')
     .split('\n')
-    .map((line) =>
-      line
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .replace(/^\n+/, '')
+    .replace(/\n+$/, '');
+}
+
+function sanitizeCodeText(code, models = DEFAULT_MODELS) {
+  return normalizeCodeWhitespace(stripForbiddenTokens(code, models));
+}
+
+export function sanitizeOutputText(text, models = DEFAULT_MODELS) {
+  const cleaned = stripForbiddenTokens(text, models);
+  const lines = cleaned.split('\n');
+  let inSuggestionFence = null;
+
+  return lines
+    .map((line) => {
+      const trimmedLine = line.trim();
+      if (inSuggestionFence) {
+        if (trimmedLine === inSuggestionFence) {
+          inSuggestionFence = null;
+        }
+        return line.trimEnd();
+      }
+
+      const openMatch = /^(`{3,})suggestion\s*$/.exec(trimmedLine);
+      if (openMatch) {
+        inSuggestionFence = openMatch[1];
+        return line.trimEnd();
+      }
+
+      return line
         .replace(/^([ \t]*)(.*)$/, (_m, indent, rest) => indent + rest.replace(/[ \t]{2,}/g, ' '))
-        .trimEnd(),
-    )
+        .trimEnd();
+    })
     .join('\n')
     .trim();
 }
@@ -365,6 +442,16 @@ function makeFindingKey(path, line, title) {
   return `${normalizePath(path)}::${line}::${title.trim().toLowerCase()}`;
 }
 
+function isValidLineRange(validLines, startLine, endLine) {
+  if (!validLines || startLine == null || endLine == null) return false;
+  if (!Number.isInteger(startLine) || !Number.isInteger(endLine)) return false;
+  if (startLine <= 0 || startLine >= endLine) return false;
+  for (let current = startLine; current <= endLine; current += 1) {
+    if (!validLines.has(current)) return false;
+  }
+  return true;
+}
+
 export function partitionFindings(
   findings,
   validLinesByPath,
@@ -397,7 +484,23 @@ export function partitionFindings(
         continue;
       }
       existingKeys.add(key);
-      inlineFindings.push({ ...finding, path });
+
+      let normalizedStartLine = null;
+      let suggestionFallback = false;
+      if (finding.start_line != null) {
+        if (isValidLineRange(validLines, finding.start_line, finding.line)) {
+          normalizedStartLine = finding.start_line;
+        } else {
+          suggestionFallback = true;
+        }
+      }
+
+      inlineFindings.push({
+        ...finding,
+        path,
+        start_line: normalizedStartLine,
+        ...(suggestionFallback ? { suggestionFallback: true } : {}),
+      });
     } else {
       generalFindings.push({ ...finding, path });
     }
@@ -406,12 +509,91 @@ export function partitionFindings(
   return { inlineFindings, generalFindings, skippedDuplicateCount };
 }
 
+function getSafeCodeFence(code) {
+  const matches = code.match(/`{3,}/g);
+  const maxLen = matches ? Math.max(...matches.map((m) => m.length)) : 2;
+  return '`'.repeat(maxLen + 1);
+}
+
+function inferCodeFenceLang(filePath) {
+  const normalized = normalizePath(filePath).toLowerCase();
+  const ext = normalized.includes('.') ? normalized.split('.').pop() : '';
+  const langMap = {
+    ts: 'ts',
+    tsx: 'tsx',
+    js: 'js',
+    jsx: 'jsx',
+    mjs: 'js',
+    cjs: 'js',
+    css: 'css',
+    html: 'html',
+    json: 'json',
+    yml: 'yaml',
+    yaml: 'yaml',
+    md: 'markdown',
+    sh: 'sh',
+  };
+  return langMap[ext] ?? '';
+}
+
 export function renderInlineComment(finding, models = DEFAULT_MODELS) {
-  const parts = [`**[${finding.severity}] ${finding.title}**`, '', finding.body];
+  const proseParts = [`**[${finding.severity}] ${finding.title}**`, '', finding.body];
   if (finding.suggestion) {
-    parts.push('', '**제안**', finding.suggestion);
+    proseParts.push('', '**제안**', finding.suggestion);
   }
-  return sanitizeOutputText(parts.join('\n'), models);
+  const renderedProse = sanitizeOutputText(proseParts.join('\n'), models);
+
+  const rawSuggestedCode = normalizeSuggestedCode(finding.suggested_code);
+  const normalizedRawCode = rawSuggestedCode ? normalizeCodeWhitespace(rawSuggestedCode) : '';
+  const sanitizedCode = normalizedRawCode ? sanitizeCodeText(normalizedRawCode, models) : '';
+  if (!sanitizedCode.trim()) {
+    return renderedProse;
+  }
+
+  const wasModifiedBySanitize = sanitizedCode !== normalizedRawCode;
+  const hasValidRange =
+    typeof finding.start_line === 'number' &&
+    typeof finding.line === 'number' &&
+    Number.isInteger(finding.start_line) &&
+    Number.isInteger(finding.line) &&
+    finding.start_line > 0 &&
+    finding.start_line < finding.line;
+  const isMultilineWithoutRange = !hasValidRange && sanitizedCode.includes('\n');
+  const hasTripleBacktick = /`{3,}/.test(sanitizedCode);
+  const canUseSuggestionBlock =
+    !finding.suggestionFallback &&
+    !wasModifiedBySanitize &&
+    !isMultilineWithoutRange &&
+    !hasTripleBacktick;
+
+  if (canUseSuggestionBlock) {
+    return `${renderedProse}\n\n\`\`\`suggestion\n${sanitizedCode}\n\`\`\``;
+  }
+
+  const fence = getSafeCodeFence(sanitizedCode);
+  const lang = inferCodeFenceLang(finding.path);
+  return `${renderedProse}\n\n**제안 코드**\n${fence}${lang}\n${sanitizedCode}\n${fence}`;
+}
+
+function escapeMarkdownTablePipes(text) {
+  return String(text ?? '').replace(/((?:^|[^\\])(?:\\\\)*)\|/g, '$1\\|');
+}
+
+function formatInlineCode(text) {
+  const matches = text.match(/`+/g);
+  const maxRun = matches ? Math.max(...matches.map((m) => m.length)) : 0;
+  const fence = '`'.repeat(maxRun + 1);
+  const needsSpace = text.startsWith('`') || text.endsWith('`');
+  return needsSpace ? `${fence} ${text} ${fence}` : `${fence}${text}${fence}`;
+}
+
+function sanitizeTableCellText(text, models = DEFAULT_MODELS) {
+  const sanitized = sanitizeOutputText(text, models).replace(/[\r\n]+/g, ' ');
+  return escapeMarkdownTablePipes(sanitized)
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
 }
 
 export function renderSummaryComment({
@@ -432,6 +614,33 @@ export function renderSummaryComment({
     '',
     sanitizeOutputText(review.summary, models),
   ];
+
+  const rawWalkthrough = Array.isArray(review?.walkthrough) ? review.walkthrough : [];
+  const walkthroughRows = [];
+  for (const item of rawWalkthrough) {
+    if (!item || typeof item !== 'object') continue;
+    const pathText = sanitizeTableCellText(normalizePath(item.path), models);
+    const summaryText = sanitizeTableCellText(item.summary, models);
+    if (!pathText || !summaryText) continue;
+    walkthroughRows.push({
+      pathCell: formatInlineCode(pathText),
+      summaryCell: summaryText,
+    });
+  }
+
+  if (walkthroughRows.length > 0) {
+    lines.push(
+      '',
+      '<details open>',
+      `<summary>변경 파일 요약 (${walkthroughRows.length}개)</summary>`,
+      '',
+      '| 파일 | 변경 요약 |',
+      '| --- | --- |',
+      ...walkthroughRows.map(({ pathCell, summaryCell }) => `| ${pathCell} | ${summaryCell} |`),
+      '',
+      '</details>',
+    );
+  }
 
   if (truncated) {
     lines.push(
@@ -480,18 +689,29 @@ export function buildSystemPrompt() {
     '작성 규칙:',
     '- 한국어, 간결한 실무 톤으로 작성하세요.',
     '- 모델명, AI 도구 표시, 로봇 이모지, 긴 줄표(em dash)를 절대 사용하지 마세요.',
+    '- walkthrough에는 변경된 주요 파일별 핵심 변경 사항을 한국어 한 줄로 요약하세요.',
+    '- findings[].start_line은 여러 줄을 교체할 때만 양의 정수로 작성하고, 단일 줄 교체면 생략하거나 null로 두세요.',
+    '- findings[].suggested_code는 해당 줄(line 또는 start_line~line)을 그대로 대체할 정확한 코드가 안전하고 명확할 때만 마크다운 코드 펜스(```) 없이 순수 코드(들여쓰기 포함)만 작성하세요. 아키텍처·설계 제안처럼 단일 블록 치환이 불가능하면 빈 문자열로 두거나 생략하세요.',
     '- 반드시 아래 JSON 스키마 하나만 출력하세요.',
     '{',
     '  "summary": "PR 변경 사항 핵심 요약 (1~3문장)",',
     '  "risk": "낮음" | "보통" | "높음",',
+    '  "walkthrough": [',
+    '    {',
+    '      "path": "변경된 파일 경로 (diff 헤더와 정확히 일치)",',
+    '      "summary": "한 줄 핵심 변경 요약 (한국어)"',
+    '    }',
+    '  ],',
     '  "findings": [',
     '    {',
     '      "path": "변경된 파일 경로 (diff 헤더와 정확히 일치)",',
+    '      "start_line": 120,',
     '      "line": 123,',
     '      "severity": "Critical" | "Major",',
     '      "title": "짧은 이슈 제목",',
     '      "body": "문제 원인과 영향 설명",',
-    '      "suggestion": "선택적 개선 제안"',
+    '      "suggestion": "선택적 개선 제안 설명",',
+    '      "suggested_code": "해당 줄(line 또는 start_line~line)을 대체할 순수 코드 (선택)"',
     '    }',
     '  ]',
     '}',
@@ -661,6 +881,9 @@ export async function runCodeReview({
         event: 'COMMENT',
         comments: inlineFindings.map((finding) => ({
           path: finding.path,
+          ...(finding.start_line != null
+            ? { start_line: finding.start_line, start_side: 'RIGHT' }
+            : {}),
           line: finding.line,
           side: 'RIGHT',
           body: renderInlineComment(finding, models),
