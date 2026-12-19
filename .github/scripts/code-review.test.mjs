@@ -1,17 +1,26 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  COMPACT_DIFF_CHARS,
   DEFAULT_MODELS,
+  DEFAULT_ORCAROUTER_MODELS,
+  OPENROUTER_URL,
+  ORCAROUTER_URL,
   REVIEW_HEADER,
   REVIEW_MARKER,
   buildDiffContext,
   buildSystemPrompt,
   buildUserPrompt,
   callOpenRouterWithFallback,
+  callProvidersWithFallback,
   extractJsonFromText,
+  filterFreeModels,
+  isFreeModelId,
   parseModels,
+  parsePatchLines,
   parseValidLinesFromPatch,
   partitionFindings,
+  redactSecrets,
   renderInlineComment,
   renderSummaryComment,
   runCodeReview,
@@ -427,13 +436,14 @@ describe('partitionFindings', () => {
 describe('runCodeReview 통합 흐름', () => {
   const silentLogger = { log() {}, warn() {} };
 
-  it('OPENROUTER_API_KEY 미설정 시 네트워크 호출 없이 graceful skip한다', async () => {
+  it('ORCAROUTER_API_KEY와 OPENROUTER_API_KEY 모두 미설정 시 네트워크 호출 없이 graceful skip한다', async () => {
     let called = 0;
     const result = await runCodeReview({
       env: {
         GITHUB_TOKEN: 'gh-token',
         GITHUB_REPOSITORY: 'org/repo',
         PR_NUMBER: '42',
+        ORCAROUTER_API_KEY: '',
         OPENROUTER_API_KEY: '',
       },
       fetchImpl: async () => {
@@ -444,7 +454,7 @@ describe('runCodeReview 통합 흐름', () => {
     });
 
     assert.equal(result.status, 'skipped');
-    assert.equal(result.reason, 'missing_openrouter_api_key');
+    assert.equal(result.reason, 'missing_api_keys');
     assert.equal(called, 0);
   });
 
@@ -1181,5 +1191,615 @@ describe('CodeRabbit 폼 보강: 원클릭 Commit suggestion', () => {
 
     assert.equal(result.skippedDuplicateCount, 1);
     assert.equal(result.inlineFindings.length, 0);
+  });
+});
+
+describe('v2: [L<줄번호>] Diff 포맷 및 rightLinesByPath', () => {
+  it('parsePatchLines와 buildDiffContext가 [L숫자]/[DEL] 주석과 rightLinesByPath를 정확히 생성한다', () => {
+    const patch = [
+      '@@ -10,4 +10,5 @@ function demo() {',
+      ' const keep = 1;',
+      '-const oldVal = 2;',
+      '+const newVal = 20;',
+      '+const added = 30;',
+      ' return newVal + added;',
+      '\\ No newline at end of file',
+    ].join('\n');
+
+    const parsed = parsePatchLines(patch);
+    assert.deepEqual(
+      [...parsed.validLines].sort((a, b) => a - b),
+      [10, 11, 12, 13],
+    );
+    assert.equal(parsed.rightLines.get(10), 'const keep = 1;');
+    assert.equal(parsed.rightLines.get(11), 'const newVal = 20;');
+    assert.equal(parsed.rightLines.get(12), 'const added = 30;');
+    assert.equal(parsed.rightLines.get(13), 'return newVal + added;');
+    assert.equal(
+      parsed.annotatedPatch,
+      [
+        '@@ -10,4 +10,5 @@ function demo() {',
+        '[L10]  const keep = 1;',
+        '[DEL] -const oldVal = 2;',
+        '[L11] +const newVal = 20;',
+        '[L12] +const added = 30;',
+        '[L13]  return newVal + added;',
+        '\\ No newline at end of file',
+      ].join('\n'),
+    );
+
+    const diffContext = buildDiffContext([{ filename: 'src/demo.ts', status: 'modified', patch }]);
+    assert.ok(diffContext.diffText.includes('[L10]  const keep = 1;'));
+    assert.ok(diffContext.diffText.includes('[DEL] -const oldVal = 2;'));
+    assert.ok(diffContext.diffText.includes('[L11] +const newVal = 20;'));
+    assert.equal(diffContext.rightLinesByPath.get('src/demo.ts')?.get(11), 'const newVal = 20;');
+  });
+});
+
+describe('v2: 무료 모델 과금 차단 가드 (isFreeModelId & filterFreeModels)', () => {
+  it('무료 모델만 허용하고 유료·미허용 모델은 경고와 함께 차단한다', () => {
+    const allowed = [
+      'deepseek/deepseek-v4.1-flash-1214-free',
+      'orcarouter/free',
+      'openrouter/free',
+      'z-ai/glm-5.3:free',
+      'nvidia/nemotron-3-ultra-550b-a55b:free',
+      'google/gemma-4-31b-it:free',
+      'DEEPSEEK/DEEPSEEK-V4.1-FLASH-1214-FREE',
+    ];
+    for (const id of allowed) {
+      assert.equal(isFreeModelId(id), true, `${id} should be allowed`);
+    }
+
+    const rejected = [
+      'deepseek/deepseek-v4.1-flash',
+      'openai/gpt-4o',
+      'anthropic/claude-opus-4',
+      'openrouter/auto',
+      'custom/free',
+      '-free',
+      ':free',
+      'org/-free',
+      'org/:free',
+      'openai/gpt-4o:free-paid',
+      'openai/gpt-4o :free',
+      '',
+      null,
+      undefined,
+    ];
+    for (const id of rejected) {
+      assert.equal(isFreeModelId(id), false, `${String(id)} should be rejected`);
+    }
+
+    const warnings = [];
+    const filtered = filterFreeModels(
+      ['openai/gpt-4o', 'deepseek/deepseek-v4.1-flash-1214-free', 'anthropic/claude-sonnet-4'],
+      { warn: (msg) => warnings.push(msg) },
+    );
+    assert.deepEqual(filtered, ['deepseek/deepseek-v4.1-flash-1214-free']);
+    assert.equal(warnings.length, 2);
+  });
+
+  it('callProvidersWithFallback은 유료 모델이 전달돼도 절대 HTTP 호출하지 않는다', async () => {
+    const calls = [];
+    const warnings = [];
+    const result = await callProvidersWithFallback({
+      providers: [
+        {
+          name: 'orcarouter',
+          url: ORCAROUTER_URL,
+          apiKey: 'orca-secret-key',
+          models: ['openai/gpt-4o', 'anthropic/claude-opus-4'],
+        },
+      ],
+      systemPrompt: 'sys',
+      userPrompt: 'usr',
+      fetchImpl: async (url, init) => {
+        calls.push({ url, body: JSON.parse(init.body) });
+        return makeJsonResponse({});
+      },
+      logger: { log() {}, warn: (msg) => warnings.push(msg) },
+    });
+
+    assert.equal(result, null);
+    assert.equal(calls.length, 0);
+    assert.ok(warnings.some((w) => w.includes('openai/gpt-4o')));
+  });
+});
+
+describe('v2: OrcaRouter 1순위 -> 413 축약 재시도 -> 429 Retry-After -> OpenRouter 폴백', () => {
+  const validReviewJson = JSON.stringify({
+    summary: '핵심 로직을 검토했습니다.',
+    score: 9,
+    risk: '낮음',
+    verdict: '머지 가능',
+    highlights: ['명확한 상태 경계 분리'],
+    findings: [],
+  });
+  const silentLogger = { log() {}, warn() {} };
+
+  it('OrcaRouter 413 응답 시 축약 프롬프트로 1회 재시도해 성공한다', async () => {
+    const requests = [];
+    const result = await callProvidersWithFallback({
+      providers: [
+        {
+          name: 'orcarouter',
+          url: ORCAROUTER_URL,
+          apiKey: 'orca-key',
+          models: DEFAULT_ORCAROUTER_MODELS,
+        },
+        {
+          name: 'openrouter',
+          url: OPENROUTER_URL,
+          apiKey: 'open-key',
+          models: DEFAULT_MODELS,
+        },
+      ],
+      systemPrompt: 'sys',
+      userPrompt: 'LONG_PROMPT_CONTENT',
+      compactUserPrompt: 'COMPACT_PROMPT_CONTENT',
+      fetchImpl: async (url, init) => {
+        const body = JSON.parse(init.body);
+        requests.push({ url, model: body.model, userContent: body.messages[1].content });
+        if (requests.length === 1) {
+          return makeJsonResponse({ error: 'payload too large' }, 413);
+        }
+        return makeJsonResponse({
+          choices: [{ message: { content: validReviewJson } }],
+        });
+      },
+      sleepImpl: async () => {},
+      logger: silentLogger,
+    });
+
+    assert.ok(result);
+    assert.equal(result.provider, 'orcarouter');
+    assert.equal(result.model, DEFAULT_ORCAROUTER_MODELS[0]);
+    assert.equal(result.usedCompactDiff, true);
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0].url, ORCAROUTER_URL);
+    assert.equal(requests[0].userContent, 'LONG_PROMPT_CONTENT');
+    assert.equal(requests[1].url, ORCAROUTER_URL);
+    assert.equal(requests[1].userContent, 'COMPACT_PROMPT_CONTENT');
+  });
+
+  it('429 Retry-After가 1~5초이면 1회 대기 후 재시도하고, 5초 초과거나 미지정이면 즉시 폴백한다', async () => {
+    const requests = [];
+    const sleeps = [];
+
+    const result = await callProvidersWithFallback({
+      providers: [
+        {
+          name: 'orcarouter',
+          url: ORCAROUTER_URL,
+          apiKey: 'orca-key',
+          models: DEFAULT_ORCAROUTER_MODELS,
+        },
+        {
+          name: 'openrouter',
+          url: OPENROUTER_URL,
+          apiKey: 'open-key',
+          models: DEFAULT_MODELS,
+        },
+      ],
+      systemPrompt: 'sys',
+      userPrompt: 'FULL_PROMPT',
+      compactUserPrompt: 'COMPACT_PROMPT',
+      fetchImpl: async (url, init) => {
+        const body = JSON.parse(init.body);
+        requests.push({ url, model: body.model, userContent: body.messages[1].content });
+
+        // 1) OrcaRouter 1순위: 413 -> 축약 재시도 유도
+        if (requests.length === 1) {
+          return makeJsonResponse({ error: 'context length exceeded' }, 413);
+        }
+        // 2) OrcaRouter 1순위(축약): 429 Retry-After: 2 -> 2초 대기 후 1회 재시도
+        if (requests.length === 2) {
+          return makeJsonResponse({ error: 'rate limited' }, 429, { 'retry-after': '2' });
+        }
+        // 3) OrcaRouter 1순위(재시도): 또 429 -> 즉시 다음 모델(orcarouter/free)로 이동
+        if (requests.length === 3) {
+          return makeJsonResponse({ error: 'rate limited again' }, 429, { 'retry-after': '2' });
+        }
+        // 4) OrcaRouter 2순위(orcarouter/free): 429 Retry-After: 10 (>5초) -> 대기 없이 OpenRouter 폴백
+        if (requests.length === 4) {
+          return makeJsonResponse({ error: 'rate limited long' }, 429, { 'retry-after': '10' });
+        }
+        // 5) OpenRouter 1순위: 성공
+        return makeJsonResponse({
+          choices: [{ message: { content: validReviewJson } }],
+        });
+      },
+      sleepImpl: async (ms) => {
+        sleeps.push(ms);
+      },
+      logger: silentLogger,
+    });
+
+    assert.ok(result);
+    assert.equal(result.provider, 'openrouter');
+    assert.equal(result.model, DEFAULT_MODELS[0]);
+    assert.equal(result.usedCompactDiff, false);
+    assert.deepEqual(sleeps, [2000]);
+    assert.deepEqual(
+      requests.map((r) => `${r.url}::${r.model}`),
+      [
+        `${ORCAROUTER_URL}::${DEFAULT_ORCAROUTER_MODELS[0]}`,
+        `${ORCAROUTER_URL}::${DEFAULT_ORCAROUTER_MODELS[0]}`,
+        `${ORCAROUTER_URL}::${DEFAULT_ORCAROUTER_MODELS[0]}`,
+        `${ORCAROUTER_URL}::${DEFAULT_ORCAROUTER_MODELS[1]}`,
+        `${OPENROUTER_URL}::${DEFAULT_MODELS[0]}`,
+      ],
+    );
+    assert.equal(requests[1].userContent, 'COMPACT_PROMPT');
+    assert.equal(requests[2].userContent, 'COMPACT_PROMPT');
+    assert.equal(requests[4].userContent, 'FULL_PROMPT');
+  });
+
+  it('runCodeReview에서 OrcaRouter 1순위 -> 413 축약 재시도 -> 429 폴백 및 시크릿 마스킹이 통합 동작한다', async () => {
+    const providerCalls = [];
+    const warnings = [];
+    const largePatch = `@@ -1,1 +1,1 @@\n-const a = 1;\n+const a = "${'x'.repeat(COMPACT_DIFF_CHARS + 5000)}";`;
+
+    const fetchMock = async (url, init = {}) => {
+      const method = init.method ?? 'GET';
+      const body = init.body ? JSON.parse(init.body) : null;
+
+      if (url === ORCAROUTER_URL) {
+        providerCalls.push({
+          provider: 'orcarouter',
+          model: body.model,
+          promptLen: body.messages[1].content.length,
+        });
+        if (providerCalls.length === 1) {
+          return makeJsonResponse({ error: 'prompt too large' }, 413);
+        }
+        if (providerCalls.length === 2) {
+          return makeJsonResponse({ error: 'rate limit' }, 429);
+        }
+        throw new Error('upstream failed with orca-secret-9999 and open-secret-8888');
+      }
+
+      if (url === OPENROUTER_URL) {
+        providerCalls.push({
+          provider: 'openrouter',
+          model: body.model,
+          promptLen: body.messages[1].content.length,
+        });
+        return makeJsonResponse({
+          choices: [{ message: { content: validReviewJson } }],
+        });
+      }
+
+      if (url.endsWith('/pulls/12')) {
+        return makeJsonResponse({
+          title: 'feat: 통합 테스트 PR',
+          body: 'PR 본문',
+          head: { sha: 'sha12' },
+        });
+      }
+      if (url.includes('/pulls/12/files')) {
+        return makeJsonResponse([
+          {
+            filename: 'src/Big.tsx',
+            status: 'modified',
+            patch: largePatch,
+          },
+        ]);
+      }
+      if (url.includes('/issues/12/comments') && method === 'GET') {
+        return makeJsonResponse([]);
+      }
+      if (url.includes('/pulls/12/comments') && method === 'GET') {
+        return makeJsonResponse([]);
+      }
+      if (url.includes('/issues/12/comments') && method === 'POST') {
+        return makeJsonResponse({ id: 700 });
+      }
+
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    };
+
+    const result = await runCodeReview({
+      env: {
+        GITHUB_TOKEN: 'gh-token',
+        GITHUB_REPOSITORY: 'org/repo',
+        PR_NUMBER: '12',
+        ORCAROUTER_API_KEY: 'orca-secret-9999',
+        ORCAROUTER_MODELS: 'openai/gpt-4o, deepseek/deepseek-v4.1-flash-1214-free, orcarouter/free',
+        OPENROUTER_API_KEY: 'open-secret-8888',
+      },
+      fetchImpl: fetchMock,
+      sleepImpl: async () => {},
+      logger: { log() {}, warn: (msg) => warnings.push(msg) },
+    });
+
+    assert.equal(result.status, 'completed');
+    assert.equal(providerCalls.length, 4);
+    assert.equal(providerCalls[0].provider, 'orcarouter');
+    assert.equal(providerCalls[0].model, 'deepseek/deepseek-v4.1-flash-1214-free');
+    assert.equal(providerCalls[1].provider, 'orcarouter');
+    assert.ok(
+      providerCalls[1].promptLen < providerCalls[0].promptLen,
+      '413 재시도 시 축약된 diff를 전송해야 한다',
+    );
+    assert.equal(providerCalls[2].provider, 'orcarouter');
+    assert.equal(providerCalls[2].model, 'orcarouter/free');
+    assert.equal(providerCalls[3].provider, 'openrouter');
+    assert.equal(providerCalls[3].model, DEFAULT_MODELS[0]);
+
+    assert.equal(
+      providerCalls.some((c) => c.model === 'openai/gpt-4o'),
+      false,
+    );
+    for (const warning of warnings) {
+      assert.equal(warning.includes('orca-secret-9999'), false);
+      assert.equal(warning.includes('open-secret-8888'), false);
+    }
+    assert.equal(
+      redactSecrets('keys: orca-secret-9999 & open-secret-8888', [
+        'orca-secret-9999',
+        'open-secret-8888',
+      ]),
+      'keys: [REDACTED] & [REDACTED]',
+    );
+  });
+});
+
+describe('v2: 원클릭 suggestion 추가 안전 가드 (10줄 상한 · 생략 플레이스홀더 · 원본 동일)', () => {
+  it('start_line~line 범위가 10줄 이하이면 suggestion 허용, 10줄 초과이면 일반 코드 펜스로 폴백한다', () => {
+    const tenLinesCode = Array.from({ length: 10 }, (_, i) => `const a${i} = ${i};`).join('\n');
+    const allowed = renderInlineComment(
+      {
+        path: 'src/range.ts',
+        start_line: 1,
+        line: 10,
+        severity: 'Major',
+        title: '10줄 경계 허용',
+        body: '정확히 10줄 교체는 허용됩니다.',
+        suggested_code: tenLinesCode,
+      },
+      DEFAULT_MODELS,
+    );
+    assert.ok(allowed.includes('```suggestion\n'));
+
+    const elevenLinesCode = Array.from({ length: 11 }, (_, i) => `const b${i} = ${i};`).join('\n');
+    const blocked = renderInlineComment(
+      {
+        path: 'src/range.ts',
+        start_line: 1,
+        line: 11,
+        severity: 'Major',
+        title: '11줄 초과 차단',
+        body: '10줄을 초과하는 치환은 안전 폴백해야 합니다.',
+        suggested_code: elevenLinesCode,
+      },
+      DEFAULT_MODELS,
+    );
+    assert.equal(blocked.includes('```suggestion'), false);
+    assert.ok(blocked.includes('**제안 코드**\n```ts\n'));
+  });
+
+  it('생략 플레이스홀더가 포함되면 suggestion을 차단하고, 정상 스프레드 문법은 허용한다', () => {
+    const omissionSamples = [
+      'if (ok) {\n  // ...\n  return true;\n}',
+      'function run() {\n  /* ... */\n}',
+      'const View = () => (\n  <div>{/* ... */}</div>\n);',
+      'const next = () => {\n  // 기존 로직 유지\n  return 1;\n};',
+      'const next = () => {\n  // 나머지 동일\n};',
+      'const next = () => {\n  // 생략\n};',
+      '...기존 코드\nreturn true;',
+    ];
+
+    for (const sample of omissionSamples) {
+      const rendered = renderInlineComment(
+        {
+          path: 'src/omission.tsx',
+          start_line: 1,
+          line: 4,
+          severity: 'Major',
+          title: '생략 플레이스홀더 차단 테스트',
+          body: '불완전한 코드는 suggestion으로 제안하면 안 됩니다.',
+          suggested_code: sample,
+        },
+        DEFAULT_MODELS,
+      );
+      assert.equal(
+        rendered.includes('```suggestion'),
+        false,
+        `should block omission sample: ${sample}`,
+      );
+      assert.ok(rendered.includes('**제안 코드**\n```tsx\n'));
+    }
+
+    const validSpread = renderInlineComment(
+      {
+        path: 'src/spread.tsx',
+        start_line: 1,
+        line: 2,
+        severity: 'Major',
+        title: '정상 스프레드 문법 허용',
+        body: '객체 스프레드는 생략 플레이스홀더가 아닙니다.',
+        suggested_code: 'const next = { ...prev, count: prev.count + 1 };\nreturn next;',
+      },
+      DEFAULT_MODELS,
+    );
+    assert.ok(
+      validSpread.includes(
+        '```suggestion\nconst next = { ...prev, count: prev.count + 1 };\nreturn next;\n```',
+      ),
+    );
+  });
+
+  it('원본 코드와 trim/줄바꿈 정규화 기준 동일(no-op)하면 suggestion 블록 자체를 생략한다', () => {
+    const rightLinesByPath = new Map([
+      [
+        'src/noop.ts',
+        new Map([
+          [10, '  const total = price + fee;'],
+          [11, '  return total;'],
+        ]),
+      ],
+    ]);
+
+    const singleNoOp = renderInlineComment(
+      {
+        path: 'src/noop.ts',
+        start_line: null,
+        line: 10,
+        severity: 'Major',
+        title: '동일 단일 줄 제안',
+        body: '원본과 동일하면 코드 블록을 생략해야 합니다.',
+        suggested_code: 'const total = price + fee;\r\n',
+      },
+      DEFAULT_MODELS,
+      rightLinesByPath,
+    );
+    assert.equal(singleNoOp.includes('```suggestion'), false);
+    assert.equal(singleNoOp.includes('**제안 코드**'), false);
+
+    const multiNoOp = renderInlineComment(
+      {
+        path: 'src/noop.ts',
+        start_line: 10,
+        line: 11,
+        severity: 'Major',
+        title: '동일 멀티라인 제안',
+        body: '원본과 동일하면 코드 블록을 생략해야 합니다.',
+        suggested_code: '  const total = price + fee;  \r\n  return total;',
+      },
+      DEFAULT_MODELS,
+      rightLinesByPath,
+    );
+    assert.equal(multiNoOp.includes('```suggestion'), false);
+    assert.equal(multiNoOp.includes('**제안 코드**'), false);
+
+    const realChange = renderInlineComment(
+      {
+        path: 'src/noop.ts',
+        start_line: 10,
+        line: 11,
+        severity: 'Major',
+        title: '실제 수정 제안',
+        body: '값이 바뀌면 suggestion이 정상 출력됩니다.',
+        suggested_code: '  const total = Math.max(0, price + fee);\n  return total;',
+      },
+      DEFAULT_MODELS,
+      rightLinesByPath,
+    );
+    assert.ok(
+      realChange.includes(
+        '```suggestion\n  const total = Math.max(0, price + fee);\n  return total;\n```',
+      ),
+    );
+  });
+});
+
+describe('v2: 품질 점수(score) · 판정(verdict) · 잘한 점(highlights) 및 프롬프트 튜닝', () => {
+  it('validateReviewResult는 score(1~10 클램프), verdict, highlights(최대 2건)를 정제하고 하위 호환한다', () => {
+    const legacy = validateReviewResult({
+      summary: '기존 형식 요약',
+      risk: '낮음',
+      findings: [],
+    });
+    assert.equal(legacy.score, null);
+    assert.equal(legacy.verdict, null);
+    assert.deepEqual(legacy.highlights, []);
+
+    const clampedHigh = validateReviewResult({
+      summary: '점수 상한 테스트',
+      score: 15,
+      risk: '낮음',
+      verdict: '머지 가능',
+      highlights: ['  잘한 점 1  ', '', '잘한 점 2', '잘한 점 3(초과)'],
+      findings: [],
+    });
+    assert.equal(clampedHigh.score, 10);
+    assert.equal(clampedHigh.verdict, '머지 가능');
+    assert.deepEqual(clampedHigh.highlights, ['잘한 점 1', '잘한 점 2']);
+
+    const clampedLow = validateReviewResult({
+      summary: '점수 하한 및 미허용 판정 테스트',
+      score: 0,
+      risk: '높음',
+      verdict: '알 수 없는 판정',
+      highlights: [null, '   '],
+      findings: [],
+    });
+    assert.equal(clampedLow.score, 1);
+    assert.equal(clampedLow.verdict, null);
+    assert.deepEqual(clampedLow.highlights, []);
+  });
+
+  it('renderSummaryComment는 score·verdict·highlights를 렌더링하고, 없으면 기존 폼을 유지한다', () => {
+    const full = renderSummaryComment({
+      review: {
+        summary: '전반적으로 깔끔합니다.',
+        score: 8,
+        risk: '보통',
+        verdict: '수정 후 머지 권장',
+        highlights: [
+          '모달 포커스 복귀 처리가 명확합니다.',
+          'DeepSeek deepseek-v4.1-flash-1214-free 기준 우수',
+        ],
+        walkthrough: [{ path: 'src/Modal.tsx', summary: '포커스 트랩 보강' }],
+        findings: [],
+      },
+      generalFindings: [],
+      inlineCount: 1,
+      reviewedFileCount: 2,
+      truncated: false,
+      models: [...DEFAULT_ORCAROUTER_MODELS, ...DEFAULT_MODELS],
+    });
+
+    assert.ok(
+      full.includes(
+        '- 품질 점수: **8/10** | 위험도: **보통** | 판정: **수정 후 머지 권장** | 검토 파일: 2개 | 지적 사항: 1건',
+      ),
+    );
+    assert.ok(full.includes('**잘한 점**\n- 모달 포커스 복귀 처리가 명확합니다.'));
+    assert.equal(/deepseek/i.test(full), false);
+    assert.ok(full.includes('<details open>'));
+
+    const legacy = renderSummaryComment({
+      review: {
+        summary: '하위 호환 요약',
+        risk: '낮음',
+        findings: [],
+      },
+      generalFindings: [],
+      inlineCount: 0,
+      reviewedFileCount: 1,
+      truncated: false,
+      models: DEFAULT_MODELS,
+    });
+    assert.ok(legacy.includes('- 위험도: **낮음** | 검토 파일: 1개 | 지적 사항: 0건'));
+    assert.equal(legacy.includes('품질 점수'), false);
+    assert.equal(legacy.includes('판정:'), false);
+    assert.equal(legacy.includes('**잘한 점**'), false);
+  });
+
+  it('buildSystemPrompt에 [L숫자] 규칙, 확장 스키마, 오탐 금지 규칙 7건이 모두 포함된다', () => {
+    const prompt = buildSystemPrompt();
+    const expectedSnippets = [
+      '"score"',
+      '"verdict"',
+      '"highlights"',
+      '[L숫자]',
+      '[DEL]',
+      'aria-describedby={undefined}',
+      'hashKey',
+      'async/await',
+      'Vite SPA',
+      '// TODO',
+      '알려진 한계',
+      '포커스 트랩',
+      '390px',
+      'undo',
+    ];
+
+    for (const snippet of expectedSnippets) {
+      assert.ok(prompt.includes(snippet), `system prompt should include: ${snippet}`);
+    }
   });
 });
