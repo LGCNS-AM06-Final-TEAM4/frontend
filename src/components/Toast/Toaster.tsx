@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useToastStore } from '@/stores/useToastStore';
+import { TOAST_REGION_ATTR } from './keepOpenOnToast';
 import * as S from './Toaster.styles';
 
 const DURATION = 3000;
@@ -20,6 +21,7 @@ export default function Toaster() {
     <S.Region
       role="status"
       aria-live="polite"
+      {...{ [TOAST_REGION_ATTR]: '' }}
       style={{
         bottom: bottomInset
           ? `calc(${bottomInset}px + 0.5rem)`

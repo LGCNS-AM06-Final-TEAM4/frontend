@@ -2,6 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useLayoutEffect, useState, type RefObject } from 'react';
 import Button from '@/components/Button';
 import TextButton from '@/components/TextButton';
+import { keepOpenOnToast } from '@/components/Toast';
 import { useBackToClose } from '@/hooks/useBackToClose';
 import { useFocusReturn } from '@/hooks/useFocusReturn';
 import * as S from './CoachmarkTour.styles';
@@ -64,7 +65,11 @@ export default function CoachmarkTour({
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && handleClose()}>
       <Dialog.Portal>
-        <S.Root {...focusReturn} aria-describedby={undefined}>
+        <S.Root
+          {...focusReturn}
+          onPointerDownOutside={keepOpenOnToast}
+          aria-describedby={undefined}
+        >
           <S.HiddenTitle>{`${step.lead} ${step.keyword}`}</S.HiddenTitle>
           {rect ? (
             <>

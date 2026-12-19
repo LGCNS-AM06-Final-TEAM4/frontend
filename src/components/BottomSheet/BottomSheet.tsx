@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Drawer } from 'vaul';
 import CloseIcon from '@/assets/icons/close.svg?react';
 import Button from '@/components/Button';
+import { keepOpenOnToast } from '@/components/Toast';
 import { useBackToClose } from '@/hooks/useBackToClose';
 import { useFocusReturn } from '@/hooks/useFocusReturn';
 import * as S from './BottomSheet.styles';
@@ -30,7 +31,11 @@ export default function BottomSheet({
     <Drawer.Root open={open} onOpenChange={onOpenChange} autoFocus>
       <Drawer.Portal>
         <S.Overlay />
-        <S.Content {...focusReturn} {...(!description && { 'aria-describedby': undefined })}>
+        <S.Content
+          {...focusReturn}
+          onPointerDownOutside={keepOpenOnToast}
+          {...(!description && { 'aria-describedby': undefined })}
+        >
           <S.Header>
             <S.Handle aria-hidden />
             <S.TitleRow>

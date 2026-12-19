@@ -2,6 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import type { ReactNode } from 'react';
 import Button from '@/components/Button';
 import MoleSticker, { type MolePose } from '@/components/MoleSticker';
+import { keepOpenOnToast } from '@/components/Toast';
 import { useBackToClose } from '@/hooks/useBackToClose';
 import { useFocusReturn } from '@/hooks/useFocusReturn';
 import * as S from './CenterSheet.styles';
@@ -59,7 +60,11 @@ export default function CenterSheet({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <S.Overlay />
-        <S.Content {...focusReturn} {...(!description && { 'aria-describedby': undefined })}>
+        <S.Content
+          {...focusReturn}
+          onPointerDownOutside={keepOpenOnToast}
+          {...(!description && { 'aria-describedby': undefined })}
+        >
           {pages && (
             <S.PageDots aria-label={`${pages.total}단계 중 ${pages.current}단계`}>
               {Array.from({ length: pages.total }, (_, i) => (
