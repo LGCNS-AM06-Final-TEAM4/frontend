@@ -19,7 +19,7 @@ export const REVIEW_HEADER = '### 요리조리 코드 리뷰';
 export const MAX_DIFF_CHARS = 100_000;
 export const COMPACT_DIFF_CHARS = 35_000;
 export const MAX_SUGGESTION_LINES = 10;
-export const REQUEST_TIMEOUT_MS = 90_000;
+export const REQUEST_TIMEOUT_MS = 180_000;
 
 const GITHUB_API_BASE = 'https://api.github.com';
 const MAX_GITHUB_PAGES = 30;
