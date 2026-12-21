@@ -316,8 +316,11 @@ export async function notifyDiscordReview({
   const models = reviewMeta.models ?? DEFAULT_MODELS;
   const payload = buildReviewDiscordPayload(reviewMeta);
 
+  const reviewWebhookUrl =
+    env.DISCORD_WEBHOOK_FE_FEED?.trim() || env.DISCORD_WEBHOOK_PR_REVIEW?.trim() || '';
+
   const reviewResult = await sendDiscordEmbed({
-    webhookUrl: env.DISCORD_WEBHOOK_PR_REVIEW,
+    webhookUrl: reviewWebhookUrl,
     username: payload.username,
     embeds: payload.embeds,
     fetchImpl,

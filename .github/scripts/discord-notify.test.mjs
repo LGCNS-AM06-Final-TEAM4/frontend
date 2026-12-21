@@ -239,7 +239,7 @@ describe('buildReviewDiscordPayload & notifyDiscordReview', () => {
     assert.equal(redPayload.embeds[0].color, DISCORD_COLORS.RED);
   });
 
-  it('Critical 1건 이상 또는 필수 수정 필요 판정 시 PR_REVIEW와 CI_ALERT로 이중 발송한다', async () => {
+  it('FE_FEED 우선(미설정 시 PR_REVIEW 폴백) 전송 및 Critical 시 CI_ALERT 이중 발송을 처리한다', async () => {
     const sentCalls = [];
     const fetchImpl = async (url, init) => {
       sentCalls.push({ url, body: JSON.parse(init.body) });
@@ -248,6 +248,7 @@ describe('buildReviewDiscordPayload & notifyDiscordReview', () => {
 
     const urgentResult = await notifyDiscordReview({
       env: {
+        DISCORD_WEBHOOK_FE_FEED: VALID_FEED_WEBHOOK,
         DISCORD_WEBHOOK_PR_REVIEW: VALID_REVIEW_WEBHOOK,
         DISCORD_WEBHOOK_CI_ALERT: VALID_ALERT_WEBHOOK,
       },
@@ -268,13 +269,14 @@ describe('buildReviewDiscordPayload & notifyDiscordReview', () => {
     assert.equal(urgentResult.review.sent, true);
     assert.equal(urgentResult.alert.sent, true);
     assert.equal(sentCalls.length, 2);
-    assert.equal(sentCalls[0].url, VALID_REVIEW_WEBHOOK);
+    assert.equal(sentCalls[0].url, VALID_FEED_WEBHOOK);
     assert.equal(sentCalls[1].url, VALID_ALERT_WEBHOOK);
     assert.equal(sentCalls[1].body.embeds[0].color, DISCORD_COLORS.RED);
 
     sentCalls.length = 0;
     const normalResult = await notifyDiscordReview({
       env: {
+        DISCORD_WEBHOOK_FE_FEED: VALID_FEED_WEBHOOK,
         DISCORD_WEBHOOK_PR_REVIEW: VALID_REVIEW_WEBHOOK,
         DISCORD_WEBHOOK_CI_ALERT: VALID_ALERT_WEBHOOK,
       },
@@ -295,6 +297,31 @@ describe('buildReviewDiscordPayload & notifyDiscordReview', () => {
     assert.equal(normalResult.review.sent, true);
     assert.equal(normalResult.alert.sent, false);
     assert.equal(sentCalls.length, 1);
+    assert.equal(sentCalls[0].url, VALID_FEED_WEBHOOK);
+
+    sentCalls.length = 0;
+    const fallbackResult = await notifyDiscordReview({
+      env: {
+        DISCORD_WEBHOOK_PR_REVIEW: VALID_REVIEW_WEBHOOK,
+        DISCORD_WEBHOOK_CI_ALERT: VALID_ALERT_WEBHOOK,
+      },
+      fetchImpl,
+      logger: createMemoryLogger(),
+      prNumber: 44,
+      prTitle: '폴백 확인',
+      prUrl: 'https://github.com/LGCNS-AM06-Final-TEAM4/frontend/pull/44',
+      author: 'junseo',
+      score: 8,
+      risk: '낮음',
+      verdict: '머지 가능',
+      reviewedFileCount: 1,
+      findings: [],
+      summary: 'FE_FEED 미설정 시 PR_REVIEW로 폴백합니다.',
+    });
+
+    assert.equal(fallbackResult.review.sent, true);
+    assert.equal(fallbackResult.alert.sent, false);
+    assert.equal(sentCalls.length, 1);
     assert.equal(sentCalls[0].url, VALID_REVIEW_WEBHOOK);
   });
 });
@@ -304,9 +331,9 @@ describe('code-review.mjs Discord best-effort 연동', () => {
     const discordUrls = [];
     const fetchImpl = async (url, init = {}) => {
       const target = String(url);
-      if (target === VALID_REVIEW_WEBHOOK) {
+      if (target === VALID_FEED_WEBHOOK) {
         discordUrls.push({ url: target, body: JSON.parse(init.body) });
-        throw new Error(`network down for ${VALID_REVIEW_WEBHOOK}`);
+        throw new Error(`network down for ${VALID_FEED_WEBHOOK}`);
       }
       if (target.endsWith('/pulls/77')) {
         return makeJsonResponse({
@@ -370,6 +397,7 @@ describe('code-review.mjs Discord best-effort 연동', () => {
         GITHUB_TOKEN: 'ghs-test-token',
         GITHUB_REPOSITORY: 'org/frontend',
         PR_NUMBER: '77',
+        DISCORD_WEBHOOK_FE_FEED: VALID_FEED_WEBHOOK,
         DISCORD_WEBHOOK_PR_REVIEW: VALID_REVIEW_WEBHOOK,
       },
       fetchImpl,
@@ -380,8 +408,9 @@ describe('code-review.mjs Discord best-effort 연동', () => {
 
     assert.equal(result.status, 'completed');
     assert.equal(discordUrls.length, 1);
+    assert.equal(discordUrls[0].url, VALID_FEED_WEBHOOK);
     assert.equal(discordUrls[0].body.embeds[0].title, '[FE] PR #77 코드 리뷰 완료');
-    assert.equal(logger.warns.join('\n').includes(VALID_REVIEW_WEBHOOK), false);
+    assert.equal(logger.warns.join('\n').includes(VALID_FEED_WEBHOOK), false);
   });
 });
 
@@ -392,7 +421,7 @@ describe('discord-notify.mjs 4종 이벤트 필터링 및 알림 구성', () => 
     DISCORD_WEBHOOK_FE_FEED: VALID_FEED_WEBHOOK,
   };
 
-  it('pull_request: draft는 무시하고 일반 오픈/준비는 파랑, 머지는 보라로 PR_REVIEW에 전송한다', async () => {
+  it('pull_request: draft는 무시하고 일반 오픈/준비는 파랑, 머지는 보라로 FE_FEED와 PR_REVIEW 둘 다 전송하며 중복 URL은 1회만 전송한다', async () => {
     const calls = [];
     const fetchImpl = async (url, init) => {
       calls.push({ url, body: JSON.parse(init.body) });
@@ -425,31 +454,39 @@ describe('discord-notify.mjs 4종 이벤트 필터링 및 알림 구성', () => 
     });
     assert.deepEqual(closedWithoutMerge, { status: 'skipped', reason: 'closed_without_merge' });
 
+    const openedEvent = {
+      action: 'opened',
+      pull_request: {
+        number: 21,
+        title: '온보딩 단계 구현',
+        html_url: 'https://github.com/org/frontend/pull/21',
+        draft: false,
+        merged: false,
+        user: { login: 'junseo' },
+        base: { ref: 'develop' },
+        head: { ref: 'feat/2.1-onboarding' },
+        additions: 120,
+        deletions: 15,
+        changed_files: 4,
+        requested_reviewers: [{ login: 'minseo' }],
+      },
+    };
+
     const opened = await runDiscordNotify({
       eventName: 'pull_request',
-      event: {
-        action: 'opened',
-        pull_request: {
-          number: 21,
-          title: '온보딩 단계 구현',
-          html_url: 'https://github.com/org/frontend/pull/21',
-          draft: false,
-          merged: false,
-          user: { login: 'junseo' },
-          base: { ref: 'develop' },
-          head: { ref: 'feat/2.1-onboarding' },
-          additions: 120,
-          deletions: 15,
-          changed_files: 4,
-          requested_reviewers: [{ login: 'minseo' }],
-        },
-      },
+      event: openedEvent,
       env: baseEnv,
       fetchImpl,
       logger,
     });
     assert.equal(opened.status, 'sent');
-    assert.equal(calls[0].url, VALID_REVIEW_WEBHOOK);
+    assert.deepEqual(opened.webhookEnvKeys, [
+      'DISCORD_WEBHOOK_FE_FEED',
+      'DISCORD_WEBHOOK_PR_REVIEW',
+    ]);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].url, VALID_FEED_WEBHOOK);
+    assert.equal(calls[1].url, VALID_REVIEW_WEBHOOK);
     const openEmbed = calls[0].body.embeds[0];
     assert.equal(openEmbed.color, DISCORD_COLORS.BLUE);
     assert.equal(
@@ -462,6 +499,22 @@ describe('discord-notify.mjs 4종 이벤트 필터링 및 알림 구성', () => 
     );
     assert.equal(openEmbed.fields.find((f) => f.name === '요청된 리뷰어')?.value, 'minseo');
 
+    calls.length = 0;
+    const deduped = await runDiscordNotify({
+      eventName: 'pull_request',
+      event: openedEvent,
+      env: {
+        DISCORD_WEBHOOK_FE_FEED: VALID_FEED_WEBHOOK,
+        DISCORD_WEBHOOK_PR_REVIEW: VALID_FEED_WEBHOOK,
+      },
+      fetchImpl,
+      logger,
+    });
+    assert.equal(deduped.status, 'sent');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, VALID_FEED_WEBHOOK);
+
+    calls.length = 0;
     const merged = await runDiscordNotify({
       eventName: 'pull_request',
       event: {
@@ -486,11 +539,14 @@ describe('discord-notify.mjs 4종 이벤트 필터링 및 알림 구성', () => 
       logger,
     });
     assert.equal(merged.status, 'sent');
-    assert.equal(calls[1].body.embeds[0].color, DISCORD_COLORS.PURPLE);
-    assert.equal(calls[1].body.embeds[0].title, '[FE] PR #21 머지 완료');
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].url, VALID_FEED_WEBHOOK);
+    assert.equal(calls[1].url, VALID_REVIEW_WEBHOOK);
+    assert.equal(calls[0].body.embeds[0].color, DISCORD_COLORS.PURPLE);
+    assert.equal(calls[0].body.embeds[0].title, '[FE] PR #21 머지 완료');
   });
 
-  it('pull_request_review: Bot 리뷰와 commented는 무시하고 approved/changes_requested만 전송한다', async () => {
+  it('pull_request_review: Bot 리뷰와 commented는 무시하고 approved/changes_requested만 FE_FEED로 전송한다', async () => {
     const calls = [];
     const fetchImpl = async (url, init) => {
       calls.push({ url, body: JSON.parse(init.body) });
@@ -547,7 +603,8 @@ describe('discord-notify.mjs 4종 이벤트 필터링 및 알림 구성', () => 
       logger,
     });
     assert.equal(approved.status, 'sent');
-    assert.equal(calls[0].url, VALID_REVIEW_WEBHOOK);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, VALID_FEED_WEBHOOK);
     assert.equal(calls[0].body.embeds[0].color, DISCORD_COLORS.GREEN);
 
     const changesReq = await runDiscordNotify({
@@ -572,6 +629,8 @@ describe('discord-notify.mjs 4종 이벤트 필터링 및 알림 구성', () => 
       logger,
     });
     assert.equal(changesReq.status, 'sent');
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].url, VALID_FEED_WEBHOOK);
     assert.equal(calls[1].body.embeds[0].color, DISCORD_COLORS.ORANGE);
   });
 
@@ -714,11 +773,34 @@ describe('discord-notify.mjs 4종 이벤트 필터링 및 알림 구성', () => 
       logger,
     });
     assert.equal(prRulesFailure.status, 'sent');
-    assert.equal(prRulesFailure.webhookEnvKey, 'DISCORD_WEBHOOK_PR_REVIEW');
+    assert.equal(prRulesFailure.webhookEnvKey, 'DISCORD_WEBHOOK_FE_FEED');
     assert.equal(calls.length, 2);
-    assert.equal(calls[1].url, VALID_REVIEW_WEBHOOK);
+    assert.equal(calls[1].url, VALID_FEED_WEBHOOK);
     assert.deepEqual(calls[1].body.allowed_mentions, { parse: [] });
     assert.equal(calls[1].body.embeds[0].title, '[FE] 워크플로 실패: pr-rules');
+
+    const deployFailure = await runDiscordNotify({
+      eventName: 'workflow_run',
+      event: {
+        action: 'completed',
+        workflow_run: {
+          name: 'deploy',
+          path: '.github/workflows/deploy.yml',
+          conclusion: 'failure',
+          head_branch: 'main',
+          html_url: 'https://github.com/org/frontend/actions/runs/557',
+          triggering_actor: { login: 'junseo' },
+        },
+      },
+      env: baseEnv,
+      fetchImpl,
+      logger,
+    });
+    assert.equal(deployFailure.status, 'sent');
+    assert.equal(deployFailure.webhookEnvKey, 'DISCORD_WEBHOOK_CI_ALERT');
+    assert.equal(calls.length, 3);
+    assert.equal(calls[2].url, VALID_ALERT_WEBHOOK);
+    assert.equal(calls[2].body.embeds[0].title, '[FE] 워크플로 실패: deploy');
   });
 
   it('모든 이벤트 알림 출력에 AI 표시·로봇 이모지·엠 대시가 포함되지 않는다', async () => {
@@ -790,7 +872,7 @@ describe('discord-notify.mjs 4종 이벤트 필터링 및 알림 구성', () => 
       });
     }
 
-    assert.equal(sentBodies.length, 4);
+    assert.equal(sentBodies.length, 5);
     for (const body of sentBodies) {
       const text = collectPayloadText(body);
       assert.equal(FORBIDDEN_HYGIENE_REGEX.test(text), false, `hygiene violation in: ${text}`);

@@ -747,6 +747,7 @@ export async function runCodeReview({
     orcaRouterApiKey,
     openRouterApiKey,
     githubToken,
+    env.DISCORD_WEBHOOK_FE_FEED?.trim(),
     env.DISCORD_WEBHOOK_PR_REVIEW?.trim(),
     env.DISCORD_WEBHOOK_CI_ALERT?.trim(),
   ].filter(Boolean);

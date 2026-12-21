@@ -46,7 +46,7 @@ function buildPullRequestNotification(event) {
   const changedFiles = Number.isFinite(pr.changed_files) ? pr.changed_files : 0;
 
   return {
-    webhookEnvKey: 'DISCORD_WEBHOOK_PR_REVIEW',
+    webhookEnvKeys: ['DISCORD_WEBHOOK_FE_FEED', 'DISCORD_WEBHOOK_PR_REVIEW'],
     username: '요리조리 PR 알림',
     embeds: [
       {
@@ -104,7 +104,7 @@ function buildPullRequestReviewNotification(event) {
   if (reviewBody) descriptionParts.push(reviewBody);
 
   return {
-    webhookEnvKey: 'DISCORD_WEBHOOK_PR_REVIEW',
+    webhookEnvKeys: ['DISCORD_WEBHOOK_FE_FEED'],
     username: '요리조리 PR 알림',
     embeds: [
       {
@@ -163,7 +163,7 @@ function buildPushNotification(event) {
   }
 
   return {
-    webhookEnvKey: 'DISCORD_WEBHOOK_FE_FEED',
+    webhookEnvKeys: ['DISCORD_WEBHOOK_FE_FEED'],
     username: '요리조리 FE 피드',
     embeds: [
       {
@@ -203,7 +203,7 @@ function buildWorkflowRunNotification(event) {
   const runUrl = run.html_url || '';
 
   return {
-    webhookEnvKey: isPrRules ? 'DISCORD_WEBHOOK_PR_REVIEW' : 'DISCORD_WEBHOOK_CI_ALERT',
+    webhookEnvKeys: [isPrRules ? 'DISCORD_WEBHOOK_FE_FEED' : 'DISCORD_WEBHOOK_CI_ALERT'],
     username: isPrRules ? '요리조리 PR 알림' : '요리조리 CI 장애 알림',
     embeds: [
       {
@@ -253,27 +253,59 @@ export async function runDiscordNotify({
     return { status: 'skipped', reason: notification.skipReason };
   }
 
-  const webhookUrl = env[notification.webhookEnvKey];
-  const result = await sendDiscordEmbed({
-    webhookUrl,
-    username: notification.username,
-    embeds: notification.embeds,
-    fetchImpl,
-    timeoutMs,
-    logger,
-  });
+  const targetKeys = Array.isArray(notification.webhookEnvKeys)
+    ? notification.webhookEnvKeys
+    : notification.webhookEnvKey
+      ? [notification.webhookEnvKey]
+      : [];
 
-  if (!result.sent) {
+  const targets = [];
+  const seenUrls = new Set();
+  for (const key of targetKeys) {
+    const url = typeof env[key] === 'string' ? env[key].trim() : '';
+    if (!url || seenUrls.has(url)) continue;
+    seenUrls.add(url);
+    targets.push({ key, url });
+  }
+
+  if (targets.length === 0) {
     return {
       status: 'failed_gracefully',
-      reason: result.reason,
-      webhookEnvKey: notification.webhookEnvKey,
+      reason: 'missing_webhook_url',
+      webhookEnvKeys: targetKeys,
+      webhookEnvKey: targetKeys[0],
+    };
+  }
+
+  const results = [];
+  for (const { key, url } of targets) {
+    const result = await sendDiscordEmbed({
+      webhookUrl: url,
+      username: notification.username,
+      embeds: notification.embeds,
+      fetchImpl,
+      timeoutMs,
+      logger,
+    });
+    results.push({ webhookEnvKey: key, ...result });
+  }
+
+  const sentKeys = results.filter((r) => r.sent).map((r) => r.webhookEnvKey);
+  if (sentKeys.length === 0) {
+    return {
+      status: 'failed_gracefully',
+      reason: results[0]?.reason ?? 'send_failed',
+      webhookEnvKeys: targetKeys,
+      webhookEnvKey: targetKeys[0],
+      results,
     };
   }
 
   return {
     status: 'sent',
-    webhookEnvKey: notification.webhookEnvKey,
+    webhookEnvKeys: sentKeys,
+    webhookEnvKey: sentKeys[0],
+    results,
   };
 }
 

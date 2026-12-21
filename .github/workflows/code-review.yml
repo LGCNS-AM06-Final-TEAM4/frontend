@@ -38,6 +38,7 @@ jobs:
           ALLOW_FALLBACK_PROVIDER: ${{ vars.ALLOW_FALLBACK_PROVIDER }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          DISCORD_WEBHOOK_FE_FEED: ${{ secrets.DISCORD_WEBHOOK_FE_FEED }}
           DISCORD_WEBHOOK_PR_REVIEW: ${{ secrets.DISCORD_WEBHOOK_PR_REVIEW }}
           DISCORD_WEBHOOK_CI_ALERT: ${{ secrets.DISCORD_WEBHOOK_CI_ALERT }}
         run: node .github/scripts/code-review.mjs
