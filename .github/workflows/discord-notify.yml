@@ -1,0 +1,47 @@
+name: discord-notify
+
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, reopened, ready_for_review, closed]
+  pull_request_review:
+    types: [submitted]
+  push:
+    branches: [develop, main]
+  workflow_run:
+    workflows: ['ci', 'pr-rules', 'deploy']
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  notify:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Discord 알림 전송
+        env:
+          DISCORD_WEBHOOK_PR_REVIEW: ${{ secrets.DISCORD_WEBHOOK_PR_REVIEW }}
+          DISCORD_WEBHOOK_CI_ALERT: ${{ secrets.DISCORD_WEBHOOK_CI_ALERT }}
+          DISCORD_WEBHOOK_FE_FEED: ${{ secrets.DISCORD_WEBHOOK_FE_FEED }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ -f .github/scripts/discord-notify.mjs ]; then
+            node .github/scripts/discord-notify.mjs
+          else
+            echo "discord-notify.mjs not on develop yet, skipping"
+          fi

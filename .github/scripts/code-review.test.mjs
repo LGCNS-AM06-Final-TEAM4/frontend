@@ -466,6 +466,29 @@ describe('runCodeReview 통합 흐름', () => {
       requests.push({ method, url, body });
 
       if (url.includes('openrouter.ai')) {
+        const isVerifier = body?.messages?.[0]?.content?.includes('Fact-Checker');
+        if (isVerifier) {
+          return makeJsonResponse({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    verdicts: [
+                      {
+                        index: 0,
+                        decision: 'KEEP',
+                        confidence: 0.95,
+                        adjusted_severity: 'Major',
+                        keep_suggested_code: true,
+                        reason: '코드에서 직접 확인됨',
+                      },
+                    ],
+                  }),
+                },
+              },
+            ],
+          });
+        }
         return makeJsonResponse({
           choices: [
             {
@@ -478,6 +501,8 @@ describe('runCodeReview 통합 흐름', () => {
                       path: 'src/App.tsx',
                       line: 2,
                       severity: 'Major',
+                      confidence: 0.95,
+                      verification_basis: 'code_only',
                       title: '422 폴백 테스트 항목',
                       body: '유효 라인이지만 GitHub가 422를 반환하는 상황입니다.',
                     },
@@ -529,6 +554,7 @@ describe('runCodeReview 통합 흐름', () => {
         GITHUB_REPOSITORY: 'org/repo',
         PR_NUMBER: '7',
         OPENROUTER_API_KEY: 'or-key',
+        ALLOW_FALLBACK_PROVIDER: 'true',
       },
       fetchImpl: fetchMock,
       logger: silentLogger,
@@ -615,6 +641,7 @@ describe('runCodeReview 통합 흐름', () => {
         GITHUB_REPOSITORY: 'org/repo',
         PR_NUMBER: '8',
         OPENROUTER_API_KEY: 'or-key',
+        ALLOW_FALLBACK_PROVIDER: 'true',
       },
       fetchImpl: fetchMock,
       logger: silentLogger,
@@ -637,6 +664,37 @@ describe('runCodeReview 통합 흐름', () => {
       requests.push({ method, url, body });
 
       if (url.includes('openrouter.ai')) {
+        const isVerifier = body?.messages?.[0]?.content?.includes('Fact-Checker');
+        if (isVerifier) {
+          return makeJsonResponse({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    verdicts: [
+                      {
+                        index: 0,
+                        decision: 'KEEP',
+                        confidence: 0.92,
+                        adjusted_severity: 'Major',
+                        keep_suggested_code: true,
+                        reason: '함수형 업데이터 필요',
+                      },
+                      {
+                        index: 1,
+                        decision: 'KEEP',
+                        confidence: 0.9,
+                        adjusted_severity: 'Major',
+                        keep_suggested_code: true,
+                        reason: '범위 검증 테스트 항목',
+                      },
+                    ],
+                  }),
+                },
+              },
+            ],
+          });
+        }
         return makeJsonResponse({
           choices: [
             {
@@ -656,6 +714,8 @@ describe('runCodeReview 통합 흐름', () => {
                       start_line: 2,
                       line: 3,
                       severity: 'Major',
+                      confidence: 0.92,
+                      verification_basis: 'code_only',
                       title: '상태 갱신 시 함수형 업데이터 사용',
                       body: '이전 상태에 의존하는 업데이트는 함수형 업데이터가 안전합니다.',
                       suggestion: 'setCount에 콜백 형태를 사용하세요.',
@@ -666,6 +726,8 @@ describe('runCodeReview 통합 흐름', () => {
                       start_line: 1,
                       line: 4,
                       severity: 'Major',
+                      confidence: 0.9,
+                      verification_basis: 'code_only',
                       title: '범위 밖 멀티라인 제안 폴백 확인',
                       body: '1번 줄이 diff에 없으므로 단일 줄 덮어쓰기를 방지해야 합니다.',
                       suggested_code: 'const x = 1;\nconst y = 2;',
@@ -722,6 +784,7 @@ describe('runCodeReview 통합 흐름', () => {
         GITHUB_REPOSITORY: 'org/repo',
         PR_NUMBER: '9',
         OPENROUTER_API_KEY: 'or-key',
+        ALLOW_FALLBACK_PROVIDER: 'true',
       },
       fetchImpl: fetchMock,
       logger: silentLogger,
@@ -1508,6 +1571,7 @@ describe('v2: OrcaRouter 1순위 -> 413 축약 재시도 -> 429 Retry-After -> O
         ORCAROUTER_API_KEY: 'orca-secret-9999',
         ORCAROUTER_MODELS: 'openai/gpt-4o, deepseek/deepseek-v4.1-flash-1214-free, orcarouter/free',
         OPENROUTER_API_KEY: 'open-secret-8888',
+        ALLOW_FALLBACK_PROVIDER: 'true',
       },
       fetchImpl: fetchMock,
       sleepImpl: async () => {},
