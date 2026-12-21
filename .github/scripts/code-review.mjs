@@ -55,6 +55,7 @@ import {
   verifyFindings,
 } from './review/verifier.mjs';
 import { loadTeamMemory } from './review/memory.mjs';
+import { notifyDiscordReview } from './review/discord.mjs';
 
 export {
   COMPACT_DIFF_CHARS,
@@ -742,7 +743,13 @@ export async function runCodeReview({
     return { status: 'skipped', reason: 'fallback_provider_disabled' };
   }
   const allModels = [...new Set(providers.flatMap((provider) => provider.models))];
-  const secrets = [orcaRouterApiKey, openRouterApiKey, githubToken].filter(Boolean);
+  const secrets = [
+    orcaRouterApiKey,
+    openRouterApiKey,
+    githubToken,
+    env.DISCORD_WEBHOOK_PR_REVIEW?.trim(),
+    env.DISCORD_WEBHOOK_CI_ALERT?.trim(),
+  ].filter(Boolean);
   const deadline = createDeadline(deadlineMs, nowImpl);
 
   try {
@@ -1015,6 +1022,34 @@ export async function runCodeReview({
     if (!summaryResponse.ok) {
       logger.warn(`[code-review] 요약 코멘트 등록 실패: HTTP ${summaryResponse.status}`);
       return { status: 'failed_gracefully', reason: 'summary_post_failed' };
+    }
+
+    try {
+      await notifyDiscordReview({
+        env,
+        fetchImpl,
+        logger,
+        repoLabel: 'FE',
+        prNumber: Number(prNumber) || prNumber,
+        prTitle: pr.title ?? '',
+        prUrl: pr.html_url || `https://github.com/${repository}/pull/${prNumber}`,
+        author: pr.user?.login ?? '',
+        score: reconciledReview.score,
+        risk: reconciledReview.risk,
+        verdict: reconciledReview.verdict,
+        reviewedFileCount: fullDiffContext.reviewedFileCount,
+        findings: verified.findings,
+        summary: reconciledReview.summary ?? '',
+        models: allModels,
+      });
+    } catch (discordError) {
+      const discordMessage = redactSecrets(
+        discordError instanceof Error
+          ? `${discordError.name}: ${discordError.message}`
+          : String(discordError),
+        secrets,
+      );
+      logger.warn(`[code-review] Discord 알림 전송을 건너뜁니다: ${discordMessage}`);
     }
 
     return {
