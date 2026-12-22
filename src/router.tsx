@@ -17,6 +17,9 @@ import MyPage from '@/pages/mypage/MyPage';
 import Onboarding from '@/pages/onboarding/Onboarding';
 import OnboardingAllergy from '@/pages/onboarding/steps/OnboardingAllergy';
 import OnboardingDislike from '@/pages/onboarding/steps/OnboardingDislike';
+import OnboardingDone from '@/pages/onboarding/steps/OnboardingDone';
+import OnboardingHousehold from '@/pages/onboarding/steps/OnboardingHousehold';
+import OnboardingTaste from '@/pages/onboarding/steps/OnboardingTaste';
 import OnboardingType from '@/pages/onboarding/steps/OnboardingType';
 import OrderComplete from '@/pages/orders/OrderComplete';
 
@@ -35,6 +38,9 @@ export const router = createBrowserRouter([
           { path: 'type', element: <OnboardingType /> },
           { path: 'allergy', element: <OnboardingAllergy /> },
           { path: 'dislike', element: <OnboardingDislike /> },
+          { path: 'household', element: <OnboardingHousehold /> },
+          { path: 'taste', element: <OnboardingTaste /> },
+          { path: 'done', element: <OnboardingDone /> },
           { path: '*', element: <Onboarding /> },
         ],
       },
