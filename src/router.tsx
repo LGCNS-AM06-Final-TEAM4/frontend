@@ -15,6 +15,7 @@ import LoadingAnswer from '@/pages/loading-answer/LoadingAnswer';
 import Login from '@/pages/login/Login';
 import MyPage from '@/pages/mypage/MyPage';
 import Onboarding from '@/pages/onboarding/Onboarding';
+import OnboardingType from '@/pages/onboarding/steps/OnboardingType';
 import OrderComplete from '@/pages/orders/OrderComplete';
 
 export const router = createBrowserRouter([
@@ -25,8 +26,14 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to={ROUTES.HOME} replace /> },
       { path: ROUTES.LOGIN, element: <Login /> },
-      // TODO: 온보딩 하위 경로는 화면 구현 시 분리
-      { path: `${ROUTES.ONBOARDING}/*`, element: <Onboarding /> },
+      {
+        path: ROUTES.ONBOARDING,
+        children: [
+          { index: true, element: <Navigate to={ROUTES.ONBOARDING_TYPE} replace /> },
+          { path: 'type', element: <OnboardingType /> },
+          { path: '*', element: <Onboarding /> },
+        ],
+      },
       {
         element: <TabLayout />,
         children: [
