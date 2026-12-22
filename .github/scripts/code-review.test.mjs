@@ -376,7 +376,7 @@ describe('렌더링 브랜딩 및 위생 검증', () => {
     const closingMatches = prompt.match(/<\/\s*untrusted_pr_data\s*>/gi) ?? [];
     assert.equal(closingMatches.length, 1);
     assert.equal(prompt.endsWith('</untrusted_pr_data>'), true);
-    assert.equal((prompt.match(/<\\\/untrusted_pr_data>/g) ?? []).length, 4);
+    assert.equal((prompt.match(/&lt;\/\s*untrusted_pr_data\s*&gt;/gi) ?? []).length, 4);
   });
 });
 
@@ -1436,7 +1436,7 @@ describe('v2: OrcaRouter 1순위 -> 413 축약 재시도 -> 429 Retry-After -> O
           name: 'orcarouter',
           url: ORCAROUTER_URL,
           apiKey: 'orca-key',
-          models: DEFAULT_ORCAROUTER_MODELS,
+          models: [...DEFAULT_ORCAROUTER_MODELS, 'orcarouter/free'],
         },
         {
           name: 'openrouter',
@@ -1490,7 +1490,7 @@ describe('v2: OrcaRouter 1순위 -> 413 축약 재시도 -> 429 Retry-After -> O
         `${ORCAROUTER_URL}::${DEFAULT_ORCAROUTER_MODELS[0]}`,
         `${ORCAROUTER_URL}::${DEFAULT_ORCAROUTER_MODELS[0]}`,
         `${ORCAROUTER_URL}::${DEFAULT_ORCAROUTER_MODELS[0]}`,
-        `${ORCAROUTER_URL}::${DEFAULT_ORCAROUTER_MODELS[1]}`,
+        `${ORCAROUTER_URL}::orcarouter/free`,
         `${OPENROUTER_URL}::${DEFAULT_MODELS[0]}`,
       ],
     );
