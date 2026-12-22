@@ -16,6 +16,7 @@ import Login from '@/pages/login/Login';
 import MyPage from '@/pages/mypage/MyPage';
 import Onboarding from '@/pages/onboarding/Onboarding';
 import OnboardingAllergy from '@/pages/onboarding/steps/OnboardingAllergy';
+import OnboardingDislike from '@/pages/onboarding/steps/OnboardingDislike';
 import OnboardingType from '@/pages/onboarding/steps/OnboardingType';
 import OrderComplete from '@/pages/orders/OrderComplete';
 
@@ -33,6 +34,7 @@ export const router = createBrowserRouter([
           { index: true, element: <Navigate to={ROUTES.ONBOARDING_TYPE} replace /> },
           { path: 'type', element: <OnboardingType /> },
           { path: 'allergy', element: <OnboardingAllergy /> },
+          { path: 'dislike', element: <OnboardingDislike /> },
           { path: '*', element: <Onboarding /> },
         ],
       },
