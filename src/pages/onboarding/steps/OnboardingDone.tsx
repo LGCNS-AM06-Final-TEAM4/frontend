@@ -1,36 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router';
-import dislikeCilantro from '@/assets/onboarding/dislike-cilantro.svg';
-import dislikeCucumber from '@/assets/onboarding/dislike-cucumber.svg';
-import dislikeEggplant from '@/assets/onboarding/dislike-eggplant.svg';
-import dislikeFish from '@/assets/onboarding/dislike-fish.svg';
-import dislikeMushroom from '@/assets/onboarding/dislike-mushroom.svg';
-import dislikeSpicy from '@/assets/onboarding/dislike-spicy.svg';
+import BackIcon from '@/assets/icons/back.svg?react';
 import EditIcon from '@/assets/onboarding/icon-edit.svg?react';
 import Button from '@/components/Button';
-import Modal from '@/components/Modal';
 import MoleSticker from '@/components/MoleSticker';
-import {
-  COOKING_FREQUENCIES,
-  HOUSEHOLD_SIZES,
-  SHOPPING_TYPES,
-  TASTES,
-} from '@/constants/onboarding';
+import { HOUSEHOLD_SIZES } from '@/constants/onboarding';
 import { ROUTES } from '@/constants/routes';
+import { queryKeys } from '@/lib/queryKeys';
+import { DISLIKE_ICONS } from '@/pages/onboarding/constants/assets';
+import { useOnboardingEditMode } from '@/pages/onboarding/hooks/useOnboardingEditMode';
+import { useOnboardingOptions } from '@/pages/onboarding/hooks/useOnboardingOptions';
 import { onboardingService, type SaveOnboardingPayload } from '@/services/onboardingService';
 import {
   selectStepComplete,
   useOnboardingStore,
   type OnboardingAnswers,
 } from '@/stores/useOnboardingStore';
-import { useToastStore } from '@/stores/useToastStore';
+import { toast, useToastStore } from '@/stores/useToastStore';
 import * as S from './OnboardingDone.styles';
 
 type OnboardingEditTarget =
   'type' | 'household' | 'cookingFrequency' | 'allergy' | 'dislike' | 'taste';
-
-const RETRY_POPSTATE_TIMEOUT_MS = 1500;
 
 const EDIT_ROUTE_BY_TARGET: Record<OnboardingEditTarget, string> = {
   type: ROUTES.ONBOARDING_TYPE,
@@ -41,21 +32,19 @@ const EDIT_ROUTE_BY_TARGET: Record<OnboardingEditTarget, string> = {
   taste: ROUTES.ONBOARDING_TASTE,
 };
 
-const DISLIKE_ICONS: Record<string, string> = {
-  오이: dislikeCucumber,
-  고수: dislikeCilantro,
-  '매운 것': dislikeSpicy,
-  가지: dislikeEggplant,
-  버섯: dislikeMushroom,
-  생선: dislikeFish,
-};
+const SAVE_FAILED_MESSAGE = '저장하지 못했어요. 다시 시도해 주세요';
 
-function findLabel<T extends readonly { value: string; label: string }[]>(
+function findLabelByCode<T extends readonly { code: string; label: string }[]>(
   items: T,
-  value: string | null,
+  code: string | null,
 ): string {
+  if (!code) return '미선택';
+  return items.find((item) => item.code === code)?.label ?? '미선택';
+}
+
+function findHouseholdLabel(value: string | null): string {
   if (!value) return '미선택';
-  return items.find((item) => item.value === value)?.label ?? '미선택';
+  return HOUSEHOLD_SIZES.find((item) => item.value === value)?.label ?? '미선택';
 }
 
 function getFirstIncompleteStepRoute(answers: OnboardingAnswers): string | null {
@@ -66,20 +55,17 @@ function getFirstIncompleteStepRoute(answers: OnboardingAnswers): string | null 
   return null;
 }
 
-function getOverlayHistoryKey(): unknown {
-  return (window.history.state as { __overlay?: unknown } | null)?.__overlay;
-}
-
 export default function OnboardingDone() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
+  const { navigateBack } = useOnboardingEditMode();
+  const { data: options } = useOnboardingOptions();
   const footerRef = useRef<HTMLElement>(null);
+  const isMountedRef = useRef(true);
   const isSavedRef = useRef(false);
-  const closingOverlayKeyRef = useRef<unknown>(undefined);
-  const retryPendingRef = useRef(false);
-  const retryCleanupRef = useRef<(() => void) | null>(null);
-  const [isErrorModalOpen, setIsErrorModalOpen] = useState(false);
-  const [isWaitingRetry, setIsWaitingRetry] = useState(false);
+  const isSubmittingRef = useRef(false);
+  const errorToastIdRef = useRef<number | null>(null);
 
   const shoppingType = useOnboardingStore((s) => s.shoppingType);
   const situations = useOnboardingStore((s) => s.situations);
@@ -91,6 +77,12 @@ export default function OnboardingDone() {
   const tastes = useOnboardingStore((s) => s.tastes);
   const reset = useOnboardingStore((s) => s.reset);
   const setToastInset = useToastStore((s) => s.setBottomInset);
+
+  const cachedUser = queryClient.getQueryData<{ nickname?: string }>(queryKeys.user.me());
+  const nickname = cachedUser?.nickname?.trim();
+  const subtitle = nickname
+    ? `${nickname}님에게 맞춘 첫 카드를 골라뒀어요`
+    : '취향에 맞춘 첫 카드를 골라뒀어요';
 
   const firstIncompleteRoute = getFirstIncompleteStepRoute({
     shoppingType,
@@ -126,40 +118,63 @@ export default function OnboardingDone() {
     };
   }, [setToastInset]);
 
-  useEffect(() => {
-    return () => {
-      retryCleanupRef.current?.();
-      retryCleanupRef.current = null;
-      retryPendingRef.current = false;
-    };
-  }, []);
+  const executeSaveRef = useRef<() => void>(() => {});
 
   const saveMutation = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       payload,
       idempotencyKey,
     }: {
       payload: SaveOnboardingPayload;
       idempotencyKey: string;
-    }) => onboardingService.saveOnboarding(payload, idempotencyKey, { mockError }),
+    }) => {
+      const allergenCatalog =
+        !payload.noAllergy && payload.allergies.length > 0
+          ? await queryClient
+              .ensureQueryData({
+                queryKey: queryKeys.onboarding.allergens(''),
+                queryFn: () => onboardingService.getAllergens(''),
+              })
+              .catch(() => undefined)
+          : undefined;
+      return onboardingService.saveOnboarding(payload, idempotencyKey, {
+        mockError,
+        allergenCatalog,
+        dislikeOptions: options.cannotEatIngredients,
+      });
+    },
     onSuccess: () => {
       isSavedRef.current = true;
-      setIsErrorModalOpen(false);
+      if (errorToastIdRef.current !== null) {
+        useToastStore.getState().hide(errorToastIdRef.current);
+        errorToastIdRef.current = null;
+      }
       reset();
       navigate(ROUTES.HOME, { replace: true });
     },
     onError: () => {
-      setIsErrorModalOpen(true);
+      isSubmittingRef.current = false;
+      if (!isMountedRef.current) return;
+      errorToastIdRef.current = toast(SAVE_FAILED_MESSAGE, {
+        type: 'danger',
+        action: {
+          label: '다시 시도',
+          onClick: () => executeSaveRef.current(),
+        },
+      });
     },
   });
 
+  const { mutate: saveOnboardingMutate } = saveMutation;
+
   const executeSave = useCallback(() => {
-    if (saveMutation.isPending) return;
+    if (isSubmittingRef.current) return;
     const state = useOnboardingStore.getState();
     if (getFirstIncompleteStepRoute(state) !== null) return;
 
+    isSubmittingRef.current = true;
     const idempotencyKey = state.ensureIdempotencyKey();
-    saveMutation.mutate({
+    saveOnboardingMutate({
       payload: {
         shoppingType: state.shoppingType,
         situations: state.situations,
@@ -172,14 +187,33 @@ export default function OnboardingDone() {
       },
       idempotencyKey,
     });
-  }, [saveMutation]);
+  }, [saveOnboardingMutate]);
 
-  const executeSaveRef = useRef(executeSave);
   useEffect(() => {
     executeSaveRef.current = executeSave;
-  });
+    return () => {
+      executeSaveRef.current = () => {};
+    };
+  }, [executeSave]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (errorToastIdRef.current !== null) {
+        useToastStore.getState().hide(errorToastIdRef.current);
+        errorToastIdRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleBack = () => {
+    if (saveMutation.isPending || isSubmittingRef.current) return;
+    navigateBack(ROUTES.ONBOARDING_TASTE);
+  };
 
   const handleEdit = (target: OnboardingEditTarget) => {
+    if (saveMutation.isPending || isSubmittingRef.current) return;
     navigate(`${EDIT_ROUTE_BY_TARGET[target]}?mode=edit`, {
       state: {
         fromOnboarding: true,
@@ -189,125 +223,26 @@ export default function OnboardingDone() {
     });
   };
 
-  const handleErrorModalOpenChange = (open: boolean) => {
-    if (!open) {
-      const currentOverlayKey = getOverlayHistoryKey();
-      if (currentOverlayKey !== undefined) {
-        closingOverlayKeyRef.current = currentOverlayKey;
-      }
-    }
-    setIsErrorModalOpen(open);
-  };
-
-  const requestSave = (deferWhenNoOverlay = false) => {
-    if (saveMutation.isPending || retryPendingRef.current || !isAllRequiredComplete) return;
-
-    const closingOverlayKey = closingOverlayKeyRef.current;
-    if (closingOverlayKey !== undefined && getOverlayHistoryKey() === closingOverlayKey) {
-      retryPendingRef.current = true;
-      setIsWaitingRetry(true);
-
-      let settled = false;
-
-      const clearPendingWait = () => {
-        window.removeEventListener('popstate', handlePopState);
-        window.clearTimeout(timeoutTimer);
-        retryCleanupRef.current = null;
-      };
-
-      const finishAndSave = () => {
-        if (settled) return;
-        settled = true;
-        clearPendingWait();
-        closingOverlayKeyRef.current = undefined;
-        retryPendingRef.current = false;
-        setIsWaitingRetry(false);
-        executeSaveRef.current();
-      };
-
-      const abortWithoutSave = () => {
-        if (settled) return;
-        settled = true;
-        clearPendingWait();
-        retryPendingRef.current = false;
-        setIsWaitingRetry(false);
-      };
-
-      const handlePopState = () => {
-        if (getOverlayHistoryKey() !== closingOverlayKey) {
-          finishAndSave();
-        }
-      };
-
-      window.addEventListener('popstate', handlePopState);
-      const timeoutTimer = window.setTimeout(() => {
-        if (getOverlayHistoryKey() !== closingOverlayKey) {
-          finishAndSave();
-        } else {
-          abortWithoutSave();
-        }
-      }, RETRY_POPSTATE_TIMEOUT_MS);
-
-      retryCleanupRef.current = () => {
-        settled = true;
-        clearPendingWait();
-      };
-      return;
-    }
-
-    closingOverlayKeyRef.current = undefined;
-
-    if (deferWhenNoOverlay) {
-      retryPendingRef.current = true;
-      setIsWaitingRetry(true);
-
-      let settled = false;
-      const nextTickTimer = window.setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        retryCleanupRef.current = null;
-        retryPendingRef.current = false;
-        setIsWaitingRetry(false);
-        executeSaveRef.current();
-      }, 0);
-
-      retryCleanupRef.current = () => {
-        settled = true;
-        window.clearTimeout(nextTickTimer);
-        retryCleanupRef.current = null;
-      };
-      return;
-    }
-
-    executeSave();
-  };
-
-  const handleSave = () => {
-    requestSave();
-  };
-
-  const handleRetry = () => {
-    if (saveMutation.isPending || retryPendingRef.current || !isAllRequiredComplete) return;
-
-    const currentOverlayKey = getOverlayHistoryKey();
-    if (currentOverlayKey !== undefined) {
-      closingOverlayKeyRef.current = currentOverlayKey;
-    }
-
-    setIsErrorModalOpen(false);
-    requestSave(currentOverlayKey === undefined);
-  };
-
-  const isSaving = saveMutation.isPending || isWaitingRetry;
-  const shoppingTypeLabel = findLabel(SHOPPING_TYPES, shoppingType);
-  const householdSizeLabel = findLabel(HOUSEHOLD_SIZES, householdSize);
-  const cookingFrequencyLabel = findLabel(COOKING_FREQUENCIES, cookingFrequency);
+  const shoppingTypeLabel = findLabelByCode(options.shoppingTypes, shoppingType);
+  const householdSizeLabel = findHouseholdLabel(householdSize);
+  const cookingFrequencyLabel = findLabelByCode(options.cookingFrequencies, cookingFrequency);
   const tasteLabels = tastes
-    .map((taste) => TASTES.find((item) => item.value === taste)?.label)
-    .filter((label) => label !== undefined);
+    .map((taste) => options.foodCards.find((item) => item.foodId === taste)?.name)
+    .filter((label): label is string => label !== undefined);
 
   return (
     <S.Page>
+      <S.Header>
+        <S.BackButton
+          type="button"
+          aria-label="이전 단계로 이동"
+          disabled={saveMutation.isPending}
+          onClick={handleBack}
+        >
+          <BackIcon />
+        </S.BackButton>
+      </S.Header>
+
       <S.Content>
         <S.Hero>
           <S.Halo>
@@ -315,7 +250,7 @@ export default function OnboardingDone() {
           </S.Halo>
           <S.TitleGroup>
             <S.Title>준비 끝!</S.Title>
-            <S.Subtitle>취향에 맞춘 첫 카드를 골라뒀어요</S.Subtitle>
+            <S.Subtitle>{subtitle}</S.Subtitle>
           </S.TitleGroup>
         </S.Hero>
 
@@ -329,6 +264,7 @@ export default function OnboardingDone() {
                 <S.EditButton
                   type="button"
                   aria-label="장보기 유형 수정"
+                  disabled={saveMutation.isPending}
                   onClick={() => handleEdit('type')}
                 >
                   <EditIcon />
@@ -341,6 +277,7 @@ export default function OnboardingDone() {
                 <S.EditButton
                   type="button"
                   aria-label="우리 집 인원 수정"
+                  disabled={saveMutation.isPending}
                   onClick={() => handleEdit('household')}
                 >
                   <EditIcon />
@@ -353,6 +290,7 @@ export default function OnboardingDone() {
                 <S.EditButton
                   type="button"
                   aria-label="요리 빈도 수정"
+                  disabled={saveMutation.isPending}
                   onClick={() => handleEdit('cookingFrequency')}
                 >
                   <EditIcon />
@@ -370,6 +308,7 @@ export default function OnboardingDone() {
                   <S.EditButton
                     type="button"
                     aria-label="알레르기 수정"
+                    disabled={saveMutation.isPending}
                     onClick={() => handleEdit('allergy')}
                   >
                     <EditIcon />
@@ -395,6 +334,7 @@ export default function OnboardingDone() {
                   <S.EditButton
                     type="button"
                     aria-label="못 먹는 재료 수정"
+                    disabled={saveMutation.isPending}
                     onClick={() => handleEdit('dislike')}
                   >
                     <EditIcon />
@@ -428,6 +368,7 @@ export default function OnboardingDone() {
               <S.EditButton
                 type="button"
                 aria-label="좋아하는 음식 수정"
+                disabled={saveMutation.isPending}
                 onClick={() => handleEdit('taste')}
               >
                 <EditIcon />
@@ -442,20 +383,14 @@ export default function OnboardingDone() {
       </S.Content>
 
       <S.Footer ref={footerRef}>
-        <Button fullWidth disabled={!isAllRequiredComplete || isSaving} onClick={handleSave}>
-          {isSaving ? '저장 중...' : '시작하기'}
+        <Button
+          fullWidth
+          disabled={!isAllRequiredComplete || saveMutation.isPending}
+          onClick={executeSave}
+        >
+          {saveMutation.isPending ? '저장 중...' : '시작하기'}
         </Button>
       </S.Footer>
-
-      <Modal
-        open={isErrorModalOpen}
-        onOpenChange={handleErrorModalOpenChange}
-        title="설정을 저장하지 못했어요"
-        description="잠시 후 다시 시도해 주세요"
-        cancelLabel="닫기"
-        confirmLabel="다시 시도"
-        onConfirm={handleRetry}
-      />
     </S.Page>
   );
 }
