@@ -29,6 +29,7 @@ export default function OnboardingAllergy() {
 
   const [keyword, setKeyword] = useState('');
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [hasUserCollapsed, setHasUserCollapsed] = useState(false);
   const [prevHasHiddenAllergen, setPrevHasHiddenAllergen] = useState(false);
   const [customDraft, setCustomDraft] = useState<string | null>(null);
 
@@ -69,7 +70,7 @@ export default function OnboardingAllergy() {
 
   if (hasSelectedHiddenAllergen !== prevHasHiddenAllergen) {
     setPrevHasHiddenAllergen(hasSelectedHiddenAllergen);
-    if (hasSelectedHiddenAllergen) {
+    if (hasSelectedHiddenAllergen && !hasUserCollapsed) {
       setIsMoreOpen(true);
     }
   }
@@ -124,6 +125,12 @@ export default function OnboardingAllergy() {
       return;
     }
     navigate(ROUTES.ONBOARDING_DISLIKE, { state: { fromOnboarding: true } });
+  };
+
+  const handleToggleMore = () => {
+    const nextOpen = !isMoreOpen;
+    setIsMoreOpen(nextOpen);
+    setHasUserCollapsed(!nextOpen);
   };
 
   const handleSearchChange = (value: string) => {
@@ -246,11 +253,7 @@ export default function OnboardingAllergy() {
 
         {extraAllergens.length > 0 && (
           <>
-            <S.AccordionButton
-              type="button"
-              aria-expanded={isMoreOpen}
-              onClick={() => setIsMoreOpen((prev) => !prev)}
-            >
+            <S.AccordionButton type="button" aria-expanded={isMoreOpen} onClick={handleToggleMore}>
               <span>
                 {isMoreOpen ? '다른 식품 접기' : `다른 식품 더 보기 (${extraAllergens.length})`}
               </span>

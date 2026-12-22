@@ -41,7 +41,12 @@ export const BackButton = styled.button`
     height: 1.5rem;
   }
 
-  &:active {
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  &:active:not(:disabled) {
     opacity: 0.65;
     transform: scale(0.94);
   }
@@ -205,13 +210,18 @@ export const EditButton = styled.button`
     height: 0.875rem;
   }
 
-  &:active {
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  &:active:not(:disabled) {
     opacity: 0.65;
     transform: scale(0.92);
   }
 
   @media (hover: hover) and (pointer: fine) {
-    &:hover {
+    &:hover:not(:disabled) {
       color: ${({ theme }) => theme.colors.grayScale.gy800};
     }
   }

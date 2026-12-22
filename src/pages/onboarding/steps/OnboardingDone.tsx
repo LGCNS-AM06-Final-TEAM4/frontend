@@ -44,7 +44,7 @@ function findLabelByCode<T extends readonly { code: string; label: string }[]>(
 
 function findHouseholdLabel(value: string | null): string {
   if (!value) return '미선택';
-  return HOUSEHOLD_SIZES.find((item) => item.value === value)?.label ?? '미선택';
+  return HOUSEHOLD_SIZES.find((item) => item.value === value)?.label ?? value;
 }
 
 function getFirstIncompleteStepRoute(answers: OnboardingAnswers): string | null {
@@ -76,6 +76,7 @@ export default function OnboardingDone() {
   const cookingFrequency = useOnboardingStore((s) => s.cookingFrequency);
   const tastes = useOnboardingStore((s) => s.tastes);
   const reset = useOnboardingStore((s) => s.reset);
+  const hideToast = useToastStore((s) => s.hide);
   const setToastInset = useToastStore((s) => s.setBottomInset);
 
   const cachedUser = queryClient.getQueryData<{ nickname?: string }>(queryKeys.user.me());
@@ -146,14 +147,14 @@ export default function OnboardingDone() {
     onSuccess: () => {
       isSavedRef.current = true;
       if (errorToastIdRef.current !== null) {
-        useToastStore.getState().hide(errorToastIdRef.current);
+        hideToast(errorToastIdRef.current);
         errorToastIdRef.current = null;
       }
       reset();
+      if (!isMountedRef.current) return;
       navigate(ROUTES.HOME, { replace: true });
     },
     onError: () => {
-      isSubmittingRef.current = false;
       if (!isMountedRef.current) return;
       errorToastIdRef.current = toast(SAVE_FAILED_MESSAGE, {
         type: 'danger',
@@ -163,6 +164,9 @@ export default function OnboardingDone() {
         },
       });
     },
+    onSettled: () => {
+      isSubmittingRef.current = false;
+    },
   });
 
   const { mutate: saveOnboardingMutate } = saveMutation;
@@ -171,6 +175,11 @@ export default function OnboardingDone() {
     if (isSubmittingRef.current) return;
     const state = useOnboardingStore.getState();
     if (getFirstIncompleteStepRoute(state) !== null) return;
+
+    if (errorToastIdRef.current !== null) {
+      hideToast(errorToastIdRef.current);
+      errorToastIdRef.current = null;
+    }
 
     isSubmittingRef.current = true;
     const idempotencyKey = state.ensureIdempotencyKey();
@@ -187,7 +196,7 @@ export default function OnboardingDone() {
       },
       idempotencyKey,
     });
-  }, [saveOnboardingMutate]);
+  }, [hideToast, saveOnboardingMutate]);
 
   useEffect(() => {
     executeSaveRef.current = executeSave;
@@ -201,11 +210,11 @@ export default function OnboardingDone() {
     return () => {
       isMountedRef.current = false;
       if (errorToastIdRef.current !== null) {
-        useToastStore.getState().hide(errorToastIdRef.current);
+        hideToast(errorToastIdRef.current);
         errorToastIdRef.current = null;
       }
     };
-  }, []);
+  }, [hideToast]);
 
   const handleBack = () => {
     if (saveMutation.isPending || isSubmittingRef.current) return;

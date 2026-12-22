@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import CheckIcon from '@/assets/icons/check.svg?react';
 import type { Taste } from '@/constants/onboarding';
@@ -17,6 +18,7 @@ export default function OnboardingTaste() {
   const navigate = useNavigate();
   const { isEditMode, navigateBack, exitEditMode } = useOnboardingEditMode();
   const { data: options } = useOnboardingOptions();
+  const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(() => new Set());
   const storeTastes = useOnboardingStore((s) => s.tastes);
   const toggleTaste = useOnboardingStore((s) => s.toggleTaste);
   const commitAnswers = useOnboardingStore((s) => s.commitAnswers);
@@ -65,7 +67,9 @@ export default function OnboardingTaste() {
         {options.foodCards.map((item) => {
           const isSelected = tastes.includes(item.foodId);
           const fallbackImage = TASTE_IMAGES[item.foodId];
-          const imageSrc = item.imageUrl ?? fallbackImage;
+          const imageKey = item.imageUrl ? `${item.foodId}:${item.imageUrl}` : null;
+          const isImageFailed = imageKey !== null && failedUrls.has(imageKey);
+          const imageSrc = !isImageFailed && item.imageUrl ? item.imageUrl : fallbackImage;
           return (
             <S.TasteCard
               key={item.foodId}
@@ -75,16 +79,22 @@ export default function OnboardingTaste() {
               onClick={() => handleToggleTaste(item.foodId)}
             >
               <S.ImageBox>
-                <S.FoodImage
-                  src={imageSrc}
-                  alt=""
-                  aria-hidden
-                  onError={(event) => {
-                    if (event.currentTarget.dataset.fallbackApplied === 'true') return;
-                    event.currentTarget.dataset.fallbackApplied = 'true';
-                    event.currentTarget.src = fallbackImage;
-                  }}
-                />
+                {imageSrc && (
+                  <S.FoodImage
+                    src={imageSrc}
+                    alt=""
+                    aria-hidden
+                    onError={() => {
+                      if (!imageKey || isImageFailed) return;
+                      setFailedUrls((prev) => {
+                        if (prev.has(imageKey)) return prev;
+                        const next = new Set(prev);
+                        next.add(imageKey);
+                        return next;
+                      });
+                    }}
+                  />
+                )}
                 <S.CheckBadge $selected={isSelected} aria-hidden>
                   {isSelected && <CheckIcon />}
                 </S.CheckBadge>

@@ -51,7 +51,11 @@ export default function OnboardingDislike() {
       step={3}
       mode={isEditMode ? 'edit' : 'onboarding'}
       title={'그 밖에 피하는 게\n있나요?'}
-      subtitle="못 먹는 재료를 골라요. 해당 없으면 그냥 다음을 눌러요"
+      subtitle={
+        isEditMode
+          ? '못 먹는 재료를 골라요. 해당 없으면 그대로 수정 완료를 눌러요'
+          : '못 먹는 재료를 골라요. 해당 없으면 그냥 다음을 눌러요'
+      }
       molePose="surprised"
       onBack={handleBack}
       onCtaClick={handleNext}

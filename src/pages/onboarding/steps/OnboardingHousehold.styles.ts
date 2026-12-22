@@ -17,7 +17,12 @@ export const QuestionCard = styled(Card)<{ $highlighted?: boolean }>`
     $highlighted ? theme.dropShadow.dsFocus : theme.dropShadow.ds200};
   transition: box-shadow 220ms cubic-bezier(0.23, 1, 0.32, 1);
 
-  &:focus {
+  &:focus-visible {
+    outline: 0.125rem solid ${({ theme }) => theme.colors.primary.pp500};
+    outline-offset: 0.125rem;
+  }
+
+  &:focus:not(:focus-visible) {
     outline: none;
   }
 

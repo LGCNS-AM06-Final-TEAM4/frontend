@@ -15,6 +15,13 @@ function resolveReturnTo(returnTo: unknown): string {
   return ROUTES.ONBOARDING_DONE;
 }
 
+function resolveFocusTarget(value: string | null): 'household' | 'cookingFrequency' | undefined {
+  if (value === 'household' || value === 'cookingFrequency') {
+    return value;
+  }
+  return undefined;
+}
+
 function canGoBackInAppHistory(): boolean {
   const historyState = window.history.state as { idx?: unknown } | null;
   return typeof historyState?.idx === 'number' && historyState.idx > 0;
@@ -32,6 +39,7 @@ export function useOnboardingEditMode() {
   const isEditMode = searchParams.get('mode') === 'edit';
   const navState = location.state as OnboardingNavState | null;
   const returnTo = resolveReturnTo(navState?.returnTo);
+  const editTarget = resolveFocusTarget(searchParams.get('focus')) ?? navState?.editTarget;
 
   const exitEditMode = () => {
     if (
@@ -60,7 +68,7 @@ export function useOnboardingEditMode() {
 
   return {
     isEditMode,
-    editTarget: navState?.editTarget,
+    editTarget,
     navigateBack,
     exitEditMode,
   };

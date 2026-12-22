@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import Chip from '@/components/Chip';
 import { HOUSEHOLD_SIZES, type CookingFrequency, type HouseholdSize } from '@/constants/onboarding';
@@ -12,25 +12,40 @@ import { useOnboardingOptions } from '@/pages/onboarding/hooks/useOnboardingOpti
 import { selectStepComplete, useOnboardingStore } from '@/stores/useOnboardingStore';
 import * as S from './OnboardingHousehold.styles';
 
-const HOUSEHOLD_SIZE_LABEL: Record<HouseholdSize, string> = Object.fromEntries(
+const HOUSEHOLD_SIZE_LABEL: Record<string, string | undefined> = Object.fromEntries(
   HOUSEHOLD_SIZES.map((item) => [item.value, item.label]),
-) as Record<HouseholdSize, string>;
+);
 
 const HIGHLIGHT_DURATION_MS = 1800;
 
+type HouseholdSection = 'household' | 'cookingFrequency';
+
+function resolveHouseholdTarget(
+  isEditMode: boolean,
+  editTarget: string | undefined,
+): HouseholdSection | null {
+  if (!isEditMode) return null;
+  return editTarget === 'household' || editTarget === 'cookingFrequency' ? editTarget : null;
+}
+
 export default function OnboardingHousehold() {
   const navigate = useNavigate();
+  const householdTitleId = useId();
+  const cookingTitleId = useId();
   const { isEditMode, editTarget, navigateBack, exitEditMode } = useOnboardingEditMode();
   const { data: options } = useOnboardingOptions();
   const householdCardRef = useRef<HTMLDivElement>(null);
   const cookingCardRef = useRef<HTMLDivElement>(null);
-  const [highlightedSection, setHighlightedSection] = useState<
-    'household' | 'cookingFrequency' | null
-  >(() =>
-    isEditMode && (editTarget === 'household' || editTarget === 'cookingFrequency')
-      ? editTarget
-      : null,
+  const activeTarget = resolveHouseholdTarget(isEditMode, editTarget);
+  const [highlightedSection, setHighlightedSection] = useState<HouseholdSection | null>(
+    activeTarget,
   );
+  const [prevTarget, setPrevTarget] = useState<HouseholdSection | null>(activeTarget);
+
+  if (activeTarget !== prevTarget) {
+    setPrevTarget(activeTarget);
+    setHighlightedSection(activeTarget);
+  }
   const storeHouseholdSize = useOnboardingStore((s) => s.householdSize);
   const storeCookingFrequency = useOnboardingStore((s) => s.cookingFrequency);
   const setHouseholdSize = useOnboardingStore((s) => s.setHouseholdSize);
@@ -114,12 +129,14 @@ export default function OnboardingHousehold() {
       <S.Questions>
         <S.QuestionCard
           ref={householdCardRef}
+          role="region"
+          aria-labelledby={householdTitleId}
           tabIndex={-1}
           $radius={24}
           $highlighted={highlightedSection === 'household'}
         >
           <S.LabelRow>
-            <S.QuestionTitle>집에서 몇 명이 먹나요?</S.QuestionTitle>
+            <S.QuestionTitle id={householdTitleId}>집에서 몇 명이 먹나요?</S.QuestionTitle>
             <S.RequiredBadge>필수</S.RequiredBadge>
           </S.LabelRow>
           <S.ChipGroup role="radiogroup" aria-label="가구 인원 선택">
@@ -134,7 +151,7 @@ export default function OnboardingHousehold() {
                   state={isSelected ? 'selected' : 'default'}
                   onClick={() => handleSelectHouseholdSize(size)}
                 >
-                  {HOUSEHOLD_SIZE_LABEL[size]}
+                  {HOUSEHOLD_SIZE_LABEL[size] ?? size}
                 </Chip>
               );
             })}
@@ -144,12 +161,14 @@ export default function OnboardingHousehold() {
 
         <S.QuestionCard
           ref={cookingCardRef}
+          role="region"
+          aria-labelledby={cookingTitleId}
           tabIndex={-1}
           $radius={24}
           $highlighted={highlightedSection === 'cookingFrequency'}
         >
           <S.LabelRow>
-            <S.QuestionTitle>얼마나 자주 요리해요?</S.QuestionTitle>
+            <S.QuestionTitle id={cookingTitleId}>얼마나 자주 요리해요?</S.QuestionTitle>
             <S.RequiredBadge>필수</S.RequiredBadge>
           </S.LabelRow>
           <S.ChipGroup role="radiogroup" aria-label="요리 빈도 선택">
