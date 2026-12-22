@@ -31,6 +31,7 @@ interface OnboardingState extends OnboardingAnswers {
   setHouseholdSize: (size: HouseholdSize) => void;
   setCookingFrequency: (frequency: CookingFrequency) => void;
   toggleTaste: (taste: Taste) => void;
+  commitAnswers: (patch: Partial<OnboardingAnswers>) => void;
   ensureIdempotencyKey: () => string;
   clearIdempotencyKey: () => void;
   load: (answers: OnboardingAnswers) => void;
@@ -41,7 +42,7 @@ const initialAnswers: OnboardingAnswers = {
   shoppingType: null,
   situations: [],
   allergies: [],
-  noAllergy: false,
+  noAllergy: true,
   dislikes: [],
   householdSize: null,
   cookingFrequency: null,
@@ -50,6 +51,16 @@ const initialAnswers: OnboardingAnswers = {
 
 const toggle = <T>(list: T[], item: T) =>
   list.includes(item) ? list.filter((value) => value !== item) : [...list, item];
+
+const hasSameMembers = <T>(a: readonly T[], b: readonly T[]): boolean => {
+  const setA = new Set(a);
+  const setB = new Set(b);
+  if (setA.size !== setB.size) return false;
+  for (const item of setA) {
+    if (!setB.has(item)) return false;
+  }
+  return true;
+};
 
 export const useOnboardingStore = create<OnboardingState>()(
   persist(
@@ -108,6 +119,73 @@ export const useOnboardingStore = create<OnboardingState>()(
           tastes: toggle(state.tastes, taste),
           pendingIdempotencyKey: null,
         })),
+      commitAnswers: (patch) =>
+        set((state) => {
+          const nextPatch: Partial<OnboardingAnswers> = {};
+          let hasChanges = false;
+
+          if (patch.shoppingType !== undefined && patch.shoppingType !== state.shoppingType) {
+            nextPatch.shoppingType = patch.shoppingType;
+            hasChanges = true;
+          }
+
+          if (
+            patch.situations !== undefined &&
+            !hasSameMembers(patch.situations, state.situations)
+          ) {
+            nextPatch.situations = [...patch.situations];
+            hasChanges = true;
+          }
+
+          if (patch.allergies !== undefined || patch.noAllergy !== undefined) {
+            const normalizedNoAllergy =
+              patch.noAllergy !== undefined
+                ? patch.noAllergy
+                : patch.allergies && patch.allergies.length > 0
+                  ? false
+                  : state.noAllergy;
+            const normalizedAllergies = normalizedNoAllergy
+              ? []
+              : patch.allergies !== undefined
+                ? [...patch.allergies]
+                : state.allergies;
+
+            if (normalizedNoAllergy !== state.noAllergy) {
+              nextPatch.noAllergy = normalizedNoAllergy;
+              hasChanges = true;
+            }
+            if (!hasSameMembers(normalizedAllergies, state.allergies)) {
+              nextPatch.allergies = normalizedAllergies;
+              hasChanges = true;
+            }
+          }
+
+          if (patch.dislikes !== undefined && !hasSameMembers(patch.dislikes, state.dislikes)) {
+            nextPatch.dislikes = [...patch.dislikes];
+            hasChanges = true;
+          }
+
+          if (patch.householdSize !== undefined && patch.householdSize !== state.householdSize) {
+            nextPatch.householdSize = patch.householdSize;
+            hasChanges = true;
+          }
+
+          if (
+            patch.cookingFrequency !== undefined &&
+            patch.cookingFrequency !== state.cookingFrequency
+          ) {
+            nextPatch.cookingFrequency = patch.cookingFrequency;
+            hasChanges = true;
+          }
+
+          if (patch.tastes !== undefined && !hasSameMembers(patch.tastes, state.tastes)) {
+            nextPatch.tastes = [...patch.tastes];
+            hasChanges = true;
+          }
+
+          if (!hasChanges) return state;
+          return { ...nextPatch, pendingIdempotencyKey: null };
+        }),
       ensureIdempotencyKey: () => {
         const existing = get().pendingIdempotencyKey;
         if (existing) return existing;
@@ -127,10 +205,12 @@ export const useOnboardingStore = create<OnboardingState>()(
 );
 
 export const selectStepComplete = {
-  type: (state: OnboardingAnswers) => state.shoppingType !== null && state.situations.length > 0,
-  allergy: (state: OnboardingAnswers) => state.noAllergy || state.allergies.length > 0,
+  type: (state: Pick<OnboardingAnswers, 'shoppingType' | 'situations'>) =>
+    state.shoppingType !== null && state.situations.length > 0,
+  allergy: (state: Pick<OnboardingAnswers, 'noAllergy' | 'allergies'>) =>
+    state.noAllergy || state.allergies.length > 0,
   dislike: () => true,
-  household: (state: OnboardingAnswers) =>
+  household: (state: Pick<OnboardingAnswers, 'householdSize' | 'cookingFrequency'>) =>
     state.householdSize !== null && state.cookingFrequency !== null,
-  taste: (state: OnboardingAnswers) => state.tastes.length > 0,
+  taste: (state: Pick<OnboardingAnswers, 'tastes'>) => state.tastes.length > 0,
 };

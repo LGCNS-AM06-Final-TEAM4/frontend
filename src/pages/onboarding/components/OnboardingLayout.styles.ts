@@ -36,17 +36,17 @@ export const BackButton = styled.button`
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  margin-left: -0.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-left: -0.625rem;
   color: ${({ theme }) => theme.colors.grayScale.gy800};
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   border-radius: ${({ theme }) => theme.radius.full};
   transition:
-    transform 120ms ease-out,
-    opacity 120ms ease-out;
+    transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1);
 
   svg {
     width: 1.5rem;
@@ -65,8 +65,9 @@ export const BackButton = styled.button`
 
 export const BackSpacer = styled.span`
   display: inline-block;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-left: -0.625rem;
 `;
 
 export const StepCounter = styled.p`
@@ -143,6 +144,7 @@ export const Footer = styled.footer`
   bottom: 0;
   z-index: 10;
   padding: ${({ theme }) => theme.spacing.s24};
+  padding-bottom: calc(${({ theme }) => theme.spacing.s24} + env(safe-area-inset-bottom));
   margin-top: auto;
   background: linear-gradient(
     to bottom,
