@@ -219,7 +219,7 @@ function resolveReviewColor({ verdict, criticalCount, majorCount }) {
   if (verdict === '수정 후 머지 권장' || majorCount >= 1) {
     return DISCORD_COLORS.YELLOW;
   }
-  return DISCORD_COLORS.GREEN;
+  return verdict === null ? DISCORD_COLORS.ORANGE : DISCORD_COLORS.GREEN;
 }
 
 function formatBadgePrefix(repoLabel, serviceBadges = []) {
@@ -358,4 +358,71 @@ export async function notifyDiscordReview({
   });
 
   return { review: reviewResult, alert: alertResult };
+}
+
+export function buildReviewFailureDiscordPayload({
+  repoLabel = 'FE',
+  prNumber,
+  prTitle = '',
+  prUrl = '',
+  reason = 'all_models_failed',
+  failureSummary = '',
+  models = DEFAULT_MODELS,
+} = {}) {
+  const prefix = formatBadgePrefix(repoLabel);
+  const title = `${prefix ? `${prefix} ` : ''}PR #${prNumber} 코드 리뷰 실패`;
+
+  const cleanPrTitle = sanitizeOutputText(prTitle, models);
+  const descriptionParts = [];
+  if (cleanPrTitle) descriptionParts.push(`**${cleanPrTitle}**`);
+  descriptionParts.push(
+    '코드 리뷰를 등록하지 못했습니다. 머지는 막지 않으며, PR에 `/review` 댓글을 남기면 다시 검토합니다.',
+  );
+
+  const fields = [
+    { name: 'PR', value: `#${prNumber}`, inline: true },
+    { name: '실패 코드', value: reason || 'all_models_failed', inline: true },
+  ];
+
+  const cleanFailureSummary = truncateText(failureSummary, MAX_FIELD_VALUE_LEN, models);
+  if (cleanFailureSummary) {
+    fields.push({ name: '실패 사유', value: cleanFailureSummary, inline: false });
+  }
+
+  const embed = sanitizeDiscordEmbed(
+    {
+      title,
+      url: prUrl,
+      description: descriptionParts.join('\n\n'),
+      color: DISCORD_COLORS.RED,
+      fields,
+      timestamp: new Date().toISOString(),
+    },
+    models,
+  );
+
+  return {
+    username: '요리조리 CI 장애 알림',
+    embeds: embed ? [embed] : [],
+  };
+}
+
+export async function notifyDiscordReviewFailure({
+  env = process.env,
+  fetchImpl = fetch,
+  logger = console,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  ...failureMeta
+} = {}) {
+  const models = failureMeta.models ?? DEFAULT_MODELS;
+  const payload = buildReviewFailureDiscordPayload(failureMeta);
+  return sendDiscordEmbed({
+    webhookUrl: env.DISCORD_WEBHOOK_CI_ALERT,
+    username: payload.username,
+    embeds: payload.embeds,
+    fetchImpl,
+    timeoutMs,
+    logger,
+    models,
+  });
 }

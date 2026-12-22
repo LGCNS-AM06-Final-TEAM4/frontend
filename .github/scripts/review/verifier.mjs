@@ -1,3 +1,4 @@
+import { assessReview, reconcileSummary } from './text.mjs';
 import {
   ALLOWED_RISKS,
   ALLOWED_VERDICTS,
@@ -251,10 +252,8 @@ export function buildVerifierUserPrompt({
     '<untrusted_pr_data>',
     `PR Title: ${escapeUntrustedTag(prTitle)}`,
     `PR Body:\n${escapeUntrustedTag(prBody || '(empty)')}`,
-    '',
-    'Candidates JSON:',
-    escapeUntrustedTag(JSON.stringify(candidatePayload, null, 2)),
   ];
+  parts.push('', 'Candidates JSON:', escapeUntrustedTag(JSON.stringify(candidatePayload, null, 2)));
 
   if (relevantFiles.length > 0) {
     parts.push('', 'Referenced File Sources:', escapeUntrustedTag(relevantFiles.join('\n\n')));
@@ -349,6 +348,7 @@ export async function verifyFindings({
   timeoutMs = REQUEST_TIMEOUT_MS,
   deadline = null,
   logger = console,
+  budget = undefined,
 }) {
   const baseNotes = (existingNotes ?? []).slice(0, MAX_MINOR_NOTES);
   if (!Array.isArray(candidates) || candidates.length === 0) {
@@ -382,6 +382,7 @@ export async function verifyFindings({
     temperature: 0.1,
     logger,
     logTag: 'code-review:verify',
+    budget,
   });
 
   if (!result) {
@@ -391,7 +392,7 @@ export async function verifyFindings({
     const { findings, downgradedNotes } = applyDeterministicFallback(candidates);
     return {
       findings,
-      notes: [...baseNotes, ...downgradedNotes].slice(0, MAX_MINOR_NOTES),
+      notes: [...downgradedNotes, ...baseNotes].slice(0, MAX_MINOR_NOTES),
       verifierCalled: true,
       verifierFallback: true,
     };
@@ -440,40 +441,27 @@ export async function verifyFindings({
   };
 }
 
-export function reconcileReviewAssessment(review, finalFindings = []) {
-  let criticalCount = 0;
-  let majorCount = 0;
-  for (const finding of finalFindings) {
-    if (finding?.severity === 'Critical') criticalCount += 1;
-    else if (finding?.severity === 'Major') majorCount += 1;
-  }
-
-  const hasNumericScore = typeof review?.score === 'number' && Number.isFinite(review.score);
-  const rawScore = hasNumericScore ? Math.round(review.score) : null;
-
-  let score;
-  let risk;
-  let verdict;
-
-  if (criticalCount >= 1) {
-    score = rawScore != null ? Math.min(5, Math.max(1, rawScore)) : 4;
-    risk = '높음';
-    verdict = '필수 수정 필요';
-  } else if (majorCount >= 1) {
-    score = rawScore != null ? Math.min(8, Math.max(6, rawScore)) : 7;
-    risk =
-      review?.risk === '높음' ? '보통' : ALLOWED_RISKS.has(review?.risk) ? review.risk : '보통';
-    verdict = '수정 후 머지 권장';
-  } else {
-    score = rawScore != null ? Math.min(10, Math.max(9, rawScore)) : 9;
-    risk = '낮음';
-    verdict = '머지 가능';
-  }
-
+export function reconcileReviewAssessment(
+  review,
+  finalFindings = [],
+  { incomplete = false, reviewedFileCount = 0, unseenFileCount = 0 } = {},
+) {
   return {
     ...review,
-    score,
-    risk,
-    verdict: ALLOWED_VERDICTS.has(verdict) ? verdict : (review?.verdict ?? null),
+    ...assessReview({
+      score: review?.score,
+      risk: ALLOWED_RISKS.has(review?.risk) ? review.risk : '보통',
+      kept: finalFindings,
+      incomplete,
+    }),
+    summary: reconcileSummary({
+      summary: review?.summary,
+      judgements: review?.judgements ?? [review ?? {}],
+      kept: finalFindings,
+      candidates: review?.findings ?? [],
+      incomplete,
+      reviewedFileCount,
+      unseenFileCount,
+    }),
   };
 }
