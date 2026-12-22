@@ -23,7 +23,7 @@ export const TasteCard = styled.button<{ $selected: boolean }>`
   background-color: ${({ theme }) => theme.colors.grayScale.white};
   border-radius: ${({ theme }) => theme.radius.r24};
   box-shadow: ${({ theme }) => theme.dropShadow.ds200};
-  transition: transform 120ms ease-out;
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
 
   &::after {
     position: absolute;
@@ -34,7 +34,7 @@ export const TasteCard = styled.button<{ $selected: boolean }>`
     border: ${({ theme, $selected }) =>
       $selected ? `0.125rem solid ${theme.colors.primary.pp500}` : '0.125rem solid transparent'};
     border-radius: inherit;
-    transition: border-color 150ms ease-out;
+    transition: border-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
   }
 
   &:active {
@@ -81,7 +81,7 @@ export const CheckBadge = styled.span<{ $selected: boolean }>`
     $selected ? theme.colors.primary.pp500 : theme.colors.grayScale.white};
   border-radius: ${({ theme }) => theme.radius.full};
   box-shadow: ${({ theme }) => theme.dropShadow.ds100};
-  transition: background-color 150ms ease-out;
+  transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
 
   svg {
     width: 0.875rem;

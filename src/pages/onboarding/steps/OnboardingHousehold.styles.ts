@@ -8,11 +8,22 @@ export const Questions = styled.div`
   width: 100%;
 `;
 
-export const QuestionCard = styled(Card)`
+export const QuestionCard = styled(Card)<{ $highlighted?: boolean }>`
   display: flex;
   flex-direction: column;
   gap: ${({ theme }) => theme.spacing.s8};
   width: 100%;
+  box-shadow: ${({ theme, $highlighted }) =>
+    $highlighted ? theme.dropShadow.dsFocus : theme.dropShadow.ds200};
+  transition: box-shadow 220ms cubic-bezier(0.23, 1, 0.32, 1);
+
+  &:focus {
+    outline: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 `;
 
 export const LabelRow = styled.div`

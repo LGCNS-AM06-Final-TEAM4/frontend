@@ -1,80 +1,95 @@
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import CheckIcon from '@/assets/icons/check.svg?react';
-import tasteBunsik from '@/assets/onboarding/taste-bunsik.webp';
-import tasteDumplingEasy from '@/assets/onboarding/taste-dumpling-easy.webp';
-import tasteKorean from '@/assets/onboarding/taste-korean.webp';
-import tasteLunchbox from '@/assets/onboarding/taste-lunchbox.webp';
-import tasteParty from '@/assets/onboarding/taste-party.webp';
-import tasteSnackDessert from '@/assets/onboarding/taste-snack-dessert.webp';
-import { TASTES, type Taste } from '@/constants/onboarding';
+import type { Taste } from '@/constants/onboarding';
 import { ROUTES } from '@/constants/routes';
 import OnboardingLayout from '@/pages/onboarding/components/OnboardingLayout';
+import { TASTE_IMAGES } from '@/pages/onboarding/constants/assets';
+import {
+  toggleListItem,
+  useEditDraft,
+  useOnboardingEditMode,
+} from '@/pages/onboarding/hooks/useOnboardingEditMode';
+import { useOnboardingOptions } from '@/pages/onboarding/hooks/useOnboardingOptions';
 import { selectStepComplete, useOnboardingStore } from '@/stores/useOnboardingStore';
 import * as S from './OnboardingTaste.styles';
 
-interface OnboardingNavState {
-  fromOnboarding?: boolean;
-}
-
-const TASTE_IMAGES: Record<Taste, string> = {
-  KOREAN: tasteKorean,
-  BUNSIK: tasteBunsik,
-  DUMPLING_EASY: tasteDumplingEasy,
-  PARTY: tasteParty,
-  SNACK_DESSERT: tasteSnackDessert,
-  LUNCHBOX: tasteLunchbox,
-};
-
 export default function OnboardingTaste() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const tastes = useOnboardingStore((s) => s.tastes);
+  const { isEditMode, navigateBack, exitEditMode } = useOnboardingEditMode();
+  const { data: options } = useOnboardingOptions();
+  const storeTastes = useOnboardingStore((s) => s.tastes);
   const toggleTaste = useOnboardingStore((s) => s.toggleTaste);
-  const isComplete = useOnboardingStore(selectStepComplete.taste);
+  const commitAnswers = useOnboardingStore((s) => s.commitAnswers);
 
-  const handleBack = () => {
-    const state = location.state as OnboardingNavState | null;
-    if (state?.fromOnboarding) {
-      navigate(-1);
+  const draft = useEditDraft(isEditMode, storeTastes);
+  const tastes = draft.value;
+  const isComplete = selectStepComplete.taste({ tastes });
+
+  const handleToggleTaste = (taste: Taste) => {
+    if (isEditMode) {
+      draft.updateDraft((current) => toggleListItem(current, taste));
       return;
     }
-    navigate(ROUTES.ONBOARDING_HOUSEHOLD);
+    toggleTaste(taste);
+  };
+
+  const handleBack = () => {
+    navigateBack(ROUTES.ONBOARDING_HOUSEHOLD);
   };
 
   const handleNext = () => {
     if (!isComplete) return;
+    if (isEditMode) {
+      if (draft.hasDraft) {
+        commitAnswers({ tastes: draft.value });
+      }
+      exitEditMode();
+      return;
+    }
     navigate(ROUTES.ONBOARDING_DONE, { state: { fromOnboarding: true } });
   };
 
   return (
     <OnboardingLayout
       step={5}
+      mode={isEditMode ? 'edit' : 'onboarding'}
       title={'끌리는 음식을\n눌러주세요'}
       subtitle="좋아하는 걸 모두 골라주세요 (여러 개 가능)"
       molePose="love"
       onBack={handleBack}
-      ctaLabel="완료"
+      ctaLabel={isEditMode ? '수정 완료' : '완료'}
       ctaDisabled={!isComplete}
       onCtaClick={handleNext}
     >
       <S.TasteGrid role="group" aria-label="좋아하는 음식 선택">
-        {TASTES.map((item) => {
-          const isSelected = tastes.includes(item.value);
+        {options.foodCards.map((item) => {
+          const isSelected = tastes.includes(item.foodId);
+          const fallbackImage = TASTE_IMAGES[item.foodId];
+          const imageSrc = item.imageUrl ?? fallbackImage;
           return (
             <S.TasteCard
-              key={item.value}
+              key={item.foodId}
               type="button"
               aria-pressed={isSelected}
               $selected={isSelected}
-              onClick={() => toggleTaste(item.value)}
+              onClick={() => handleToggleTaste(item.foodId)}
             >
               <S.ImageBox>
-                <S.FoodImage src={TASTE_IMAGES[item.value]} alt="" aria-hidden />
+                <S.FoodImage
+                  src={imageSrc}
+                  alt=""
+                  aria-hidden
+                  onError={(event) => {
+                    if (event.currentTarget.dataset.fallbackApplied === 'true') return;
+                    event.currentTarget.dataset.fallbackApplied = 'true';
+                    event.currentTarget.src = fallbackImage;
+                  }}
+                />
                 <S.CheckBadge $selected={isSelected} aria-hidden>
                   {isSelected && <CheckIcon />}
                 </S.CheckBadge>
               </S.ImageBox>
-              <S.TasteLabel $selected={isSelected}>{item.label}</S.TasteLabel>
+              <S.TasteLabel $selected={isSelected}>{item.name}</S.TasteLabel>
             </S.TasteCard>
           );
         })}
