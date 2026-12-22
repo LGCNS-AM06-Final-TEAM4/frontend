@@ -1,54 +1,55 @@
-import { useLocation, useNavigate } from 'react-router';
-import dislikeCilantro from '@/assets/onboarding/dislike-cilantro.svg';
-import dislikeCucumber from '@/assets/onboarding/dislike-cucumber.svg';
-import dislikeEggplant from '@/assets/onboarding/dislike-eggplant.svg';
-import dislikeFish from '@/assets/onboarding/dislike-fish.svg';
-import dislikeMushroom from '@/assets/onboarding/dislike-mushroom.svg';
-import dislikeSpicy from '@/assets/onboarding/dislike-spicy.svg';
+import { useNavigate } from 'react-router';
 import Chip from '@/components/Chip';
-import { DISLIKED_INGREDIENTS } from '@/constants/onboarding';
 import { ROUTES } from '@/constants/routes';
 import OnboardingLayout from '@/pages/onboarding/components/OnboardingLayout';
+import { DISLIKE_ICONS } from '@/pages/onboarding/constants/assets';
+import {
+  toggleListItem,
+  useEditDraft,
+  useOnboardingEditMode,
+} from '@/pages/onboarding/hooks/useOnboardingEditMode';
+import { useOnboardingOptions } from '@/pages/onboarding/hooks/useOnboardingOptions';
 import { useOnboardingStore } from '@/stores/useOnboardingStore';
 import * as S from './OnboardingDislike.styles';
 
-type DislikedIngredient = (typeof DISLIKED_INGREDIENTS)[number];
-
-interface OnboardingNavState {
-  fromOnboarding?: boolean;
-}
-
-const DISLIKE_ICONS: Record<DislikedIngredient, string> = {
-  오이: dislikeCucumber,
-  고수: dislikeCilantro,
-  '매운 것': dislikeSpicy,
-  가지: dislikeEggplant,
-  버섯: dislikeMushroom,
-  생선: dislikeFish,
-};
-
 export default function OnboardingDislike() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const dislikes = useOnboardingStore((s) => s.dislikes);
+  const { isEditMode, navigateBack, exitEditMode } = useOnboardingEditMode();
+  const { data: options } = useOnboardingOptions();
+  const storeDislikes = useOnboardingStore((s) => s.dislikes);
   const toggleDislike = useOnboardingStore((s) => s.toggleDislike);
+  const commitAnswers = useOnboardingStore((s) => s.commitAnswers);
 
-  const handleBack = () => {
-    const state = location.state as OnboardingNavState | null;
-    if (state?.fromOnboarding) {
-      navigate(-1);
+  const draft = useEditDraft(isEditMode, storeDislikes);
+  const dislikes = draft.value;
+
+  const handleToggleDislike = (ingredient: string) => {
+    if (isEditMode) {
+      draft.updateDraft((current) => toggleListItem(current, ingredient));
       return;
     }
-    navigate(ROUTES.ONBOARDING_ALLERGY);
+    toggleDislike(ingredient);
+  };
+
+  const handleBack = () => {
+    navigateBack(ROUTES.ONBOARDING_ALLERGY);
   };
 
   const handleNext = () => {
+    if (isEditMode) {
+      if (draft.hasDraft) {
+        commitAnswers({ dislikes: draft.value });
+      }
+      exitEditMode();
+      return;
+    }
     navigate(ROUTES.ONBOARDING_HOUSEHOLD, { state: { fromOnboarding: true } });
   };
 
   return (
     <OnboardingLayout
       step={3}
+      mode={isEditMode ? 'edit' : 'onboarding'}
       title={'그 밖에 피하는 게\n있나요?'}
       subtitle="못 먹는 재료를 골라요. 해당 없으면 그냥 다음을 눌러요"
       molePose="surprised"
@@ -61,18 +62,19 @@ export default function OnboardingDislike() {
           <S.OptionalBadge>선택</S.OptionalBadge>
         </S.LabelRow>
         <S.ChipGroup role="group" aria-label="못 먹는 재료 선택">
-          {DISLIKED_INGREDIENTS.map((ingredient) => {
-            const isSelected = dislikes.includes(ingredient);
+          {options.cannotEatIngredients.map((ingredient) => {
+            const isSelected = dislikes.includes(ingredient.name);
+            const iconSrc = DISLIKE_ICONS[ingredient.name];
             return (
               <Chip
-                key={ingredient}
+                key={ingredient.semanticId}
                 state={isSelected ? 'selected' : 'default'}
                 leadingIcon={
-                  <S.IngredientIcon src={DISLIKE_ICONS[ingredient]} alt="" aria-hidden />
+                  iconSrc ? <S.IngredientIcon src={iconSrc} alt="" aria-hidden /> : undefined
                 }
-                onClick={() => toggleDislike(ingredient)}
+                onClick={() => handleToggleDislike(ingredient.name)}
               >
-                {ingredient}
+                {ingredient.name}
               </Chip>
             );
           })}
