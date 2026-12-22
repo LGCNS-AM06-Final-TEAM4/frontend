@@ -42,6 +42,15 @@ export const ALLERGIES = [
   '아황산류',
 ] as const;
 
+export const DISLIKED_INGREDIENT_OPTIONS = [
+  { semanticId: 'CUCUMBER', name: '오이' },
+  { semanticId: 'CILANTRO', name: '고수' },
+  { semanticId: 'SPICY', name: '매운 것' },
+  { semanticId: 'EGGPLANT', name: '가지' },
+  { semanticId: 'MUSHROOM', name: '버섯' },
+  { semanticId: 'FISH', name: '생선' },
+] as const;
+
 export const DISLIKED_INGREDIENTS = ['오이', '고수', '매운 것', '가지', '버섯', '생선'] as const;
 
 export const HOUSEHOLD_SIZES = [
