@@ -22,6 +22,7 @@ export const PersonaCard = styled.button<{ $selected: boolean; $wide: boolean }>
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+  background-color: ${({ theme }) => theme.colors.grayScale.gy800};
   border-radius: 1.25rem;
   box-shadow: ${({ theme }) => theme.dropShadow.ds200};
   transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1);

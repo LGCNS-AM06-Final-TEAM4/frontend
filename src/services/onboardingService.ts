@@ -115,12 +115,6 @@ const LOCAL_SAVE_DELAY_MS = 180;
 const DEFAULT_SAVE_ERROR_MESSAGE = '저장하지 못했어요. 다시 시도해 주세요';
 const failedOnceKeys = new Set<string>();
 
-const SHOPPING_TYPE_CODES = new Set<string>(SHOPPING_TYPES.map((item) => item.value));
-const SITUATION_CODES = new Set<string>(SITUATIONS.map((item) => item.value));
-const HOUSEHOLD_SIZE_CODES = new Set<string>(HOUSEHOLD_SIZES.map((item) => item.value));
-const COOKING_FREQUENCY_CODES = new Set<string>(COOKING_FREQUENCIES.map((item) => item.value));
-const TASTE_CODES = new Set<string>(TASTES.map((item) => item.value));
-
 export const LOCAL_ONBOARDING_OPTIONS: OnboardingOptions = {
   shoppingTypes: SHOPPING_TYPES.map((item) => ({
     code: item.value,
@@ -183,7 +177,6 @@ function isShoppingTypeOption(value: unknown): value is OnboardingShoppingTypeOp
   const candidate = value as Record<string, unknown>;
   return (
     isNonEmptyString(candidate.code) &&
-    SHOPPING_TYPE_CODES.has(candidate.code) &&
     isNonEmptyString(candidate.label) &&
     typeof candidate.description === 'string'
   );
@@ -192,11 +185,7 @@ function isShoppingTypeOption(value: unknown): value is OnboardingShoppingTypeOp
 function isSituationOption(value: unknown): value is OnboardingSituationOption {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as Record<string, unknown>;
-  return (
-    isNonEmptyString(candidate.code) &&
-    SITUATION_CODES.has(candidate.code) &&
-    isNonEmptyString(candidate.label)
-  );
+  return isNonEmptyString(candidate.code) && isNonEmptyString(candidate.label);
 }
 
 function isDislikeOption(value: unknown): value is OnboardingDislikeOption {
@@ -206,17 +195,13 @@ function isDislikeOption(value: unknown): value is OnboardingDislikeOption {
 }
 
 function isHouseholdSize(value: unknown): value is HouseholdSize {
-  return typeof value === 'string' && HOUSEHOLD_SIZE_CODES.has(value);
+  return isNonEmptyString(value);
 }
 
 function isCookingFrequencyOption(value: unknown): value is OnboardingCookingFrequencyOption {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as Record<string, unknown>;
-  return (
-    isNonEmptyString(candidate.code) &&
-    COOKING_FREQUENCY_CODES.has(candidate.code) &&
-    isNonEmptyString(candidate.label)
-  );
+  return isNonEmptyString(candidate.code) && isNonEmptyString(candidate.label);
 }
 
 function isFoodCardOption(value: unknown): value is OnboardingFoodCardOption {
@@ -224,7 +209,6 @@ function isFoodCardOption(value: unknown): value is OnboardingFoodCardOption {
   const candidate = value as Record<string, unknown>;
   return (
     isNonEmptyString(candidate.foodId) &&
-    TASTE_CODES.has(candidate.foodId) &&
     isNonEmptyString(candidate.name) &&
     (candidate.imageUrl === null ||
       candidate.imageUrl === undefined ||
@@ -260,37 +244,43 @@ export function parseOnboardingOptionsResponse(payload: unknown): OnboardingOpti
   if (
     !dataObj ||
     !Array.isArray(dataObj.shoppingTypes) ||
-    dataObj.shoppingTypes.length === 0 ||
-    !dataObj.shoppingTypes.every(isShoppingTypeOption) ||
     !Array.isArray(dataObj.shoppingSituations) ||
-    dataObj.shoppingSituations.length === 0 ||
-    !dataObj.shoppingSituations.every(isSituationOption) ||
     !Array.isArray(dataObj.cannotEatIngredients) ||
-    !dataObj.cannotEatIngredients.every(isDislikeOption) ||
     !Array.isArray(dataObj.householdSizes) ||
-    dataObj.householdSizes.length === 0 ||
-    !dataObj.householdSizes.every(isHouseholdSize) ||
     !Array.isArray(dataObj.cookingFrequencies) ||
-    dataObj.cookingFrequencies.length === 0 ||
-    !dataObj.cookingFrequencies.every(isCookingFrequencyOption) ||
-    !Array.isArray(dataObj.foodCards) ||
-    dataObj.foodCards.length === 0 ||
-    !dataObj.foodCards.every(isFoodCardOption)
+    !Array.isArray(dataObj.foodCards)
+  ) {
+    throw new Error('온보딩 선택지 응답 형식이 올바르지 않아요.');
+  }
+
+  const shoppingTypes = dataObj.shoppingTypes.filter(isShoppingTypeOption);
+  const shoppingSituations = dataObj.shoppingSituations.filter(isSituationOption);
+  const cannotEatIngredients = dataObj.cannotEatIngredients.filter(isDislikeOption);
+  const householdSizes = dataObj.householdSizes.filter(isHouseholdSize);
+  const cookingFrequencies = dataObj.cookingFrequencies.filter(isCookingFrequencyOption);
+  const foodCards = dataObj.foodCards.filter(isFoodCardOption).map((card) => ({
+    foodId: card.foodId,
+    name: card.name,
+    imageUrl: card.imageUrl && card.imageUrl.trim().length > 0 ? card.imageUrl.trim() : null,
+  }));
+
+  if (
+    shoppingTypes.length === 0 ||
+    shoppingSituations.length === 0 ||
+    householdSizes.length === 0 ||
+    cookingFrequencies.length === 0 ||
+    foodCards.length === 0
   ) {
     throw new Error('온보딩 선택지 응답 형식이 올바르지 않아요.');
   }
 
   return {
-    shoppingTypes: dataObj.shoppingTypes,
-    shoppingSituations: dataObj.shoppingSituations,
-    cannotEatIngredients: dataObj.cannotEatIngredients,
-    householdSizes: dataObj.householdSizes,
-    cookingFrequencies: dataObj.cookingFrequencies,
-    foodCards: dataObj.foodCards.map((card) => ({
-      foodId: card.foodId,
-      name: card.name,
-      imageUrl: card.imageUrl && card.imageUrl.trim().length > 0 ? card.imageUrl : null,
-    })),
+    shoppingTypes,
+    shoppingSituations,
+    cannotEatIngredients,
+    householdSizes,
+    cookingFrequencies,
+    foodCards,
   };
 }
 

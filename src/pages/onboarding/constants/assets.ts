@@ -15,9 +15,8 @@ import tasteKorean from '@/assets/onboarding/taste-korean.webp';
 import tasteLunchbox from '@/assets/onboarding/taste-lunchbox.webp';
 import tasteParty from '@/assets/onboarding/taste-party.webp';
 import tasteSnackDessert from '@/assets/onboarding/taste-snack-dessert.webp';
-import type { ShoppingType, Taste } from '@/constants/onboarding';
 
-export const PERSONA_IMAGES: Record<ShoppingType, string> = {
+export const PERSONA_IMAGES: Record<string, string | undefined> = {
   STUDENT_SNACK: personaStudentSnack,
   FAMILY_MEAL: personaFamilyMeal,
   PARTY: personaParty,
@@ -25,7 +24,7 @@ export const PERSONA_IMAGES: Record<ShoppingType, string> = {
   DIET: personaDiet,
 };
 
-export const DISLIKE_ICONS: Record<string, string> = {
+export const DISLIKE_ICONS: Record<string, string | undefined> = {
   오이: dislikeCucumber,
   고수: dislikeCilantro,
   '매운 것': dislikeSpicy,
@@ -34,7 +33,7 @@ export const DISLIKE_ICONS: Record<string, string> = {
   생선: dislikeFish,
 };
 
-export const TASTE_IMAGES: Record<Taste, string> = {
+export const TASTE_IMAGES: Record<string, string | undefined> = {
   KOREAN: tasteKorean,
   BUNSIK: tasteBunsik,
   DUMPLING_EASY: tasteDumplingEasy,

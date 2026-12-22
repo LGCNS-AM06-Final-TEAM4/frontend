@@ -77,6 +77,7 @@ export default function OnboardingType() {
         {options.shoppingTypes.map((item) => {
           const isSelected = shoppingType === item.code;
           const isWide = item.code === 'DIET';
+          const personaImage = PERSONA_IMAGES[item.code];
 
           return (
             <S.PersonaCard
@@ -88,7 +89,7 @@ export default function OnboardingType() {
               $wide={isWide}
               onClick={() => handleSelectShoppingType(item.code)}
             >
-              <S.PersonaImage src={PERSONA_IMAGES[item.code]} alt="" aria-hidden />
+              {personaImage && <S.PersonaImage src={personaImage} alt="" aria-hidden />}
               <S.PersonaScrim aria-hidden />
               {isSelected && (
                 <S.CheckBadge aria-hidden>

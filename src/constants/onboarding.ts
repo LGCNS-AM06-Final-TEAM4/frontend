@@ -51,7 +51,8 @@ export const DISLIKED_INGREDIENT_OPTIONS = [
   { semanticId: 'FISH', name: '생선' },
 ] as const;
 
-export const DISLIKED_INGREDIENTS = ['오이', '고수', '매운 것', '가지', '버섯', '생선'] as const;
+export const DISLIKED_INGREDIENTS: readonly (typeof DISLIKED_INGREDIENT_OPTIONS)[number]['name'][] =
+  DISLIKED_INGREDIENT_OPTIONS.map((option) => option.name);
 
 export const HOUSEHOLD_SIZES = [
   { value: 'ONE', label: '1명' },
@@ -76,8 +77,8 @@ export const TASTES = [
   { value: 'LUNCHBOX', label: '도시락' },
 ] as const;
 
-export type ShoppingType = (typeof SHOPPING_TYPES)[number]['value'];
-export type Situation = (typeof SITUATIONS)[number]['value'];
-export type HouseholdSize = (typeof HOUSEHOLD_SIZES)[number]['value'];
-export type CookingFrequency = (typeof COOKING_FREQUENCIES)[number]['value'];
-export type Taste = (typeof TASTES)[number]['value'];
+export type ShoppingType = (typeof SHOPPING_TYPES)[number]['value'] | (string & {});
+export type Situation = (typeof SITUATIONS)[number]['value'] | (string & {});
+export type HouseholdSize = (typeof HOUSEHOLD_SIZES)[number]['value'] | (string & {});
+export type CookingFrequency = (typeof COOKING_FREQUENCIES)[number]['value'] | (string & {});
+export type Taste = (typeof TASTES)[number]['value'] | (string & {});
