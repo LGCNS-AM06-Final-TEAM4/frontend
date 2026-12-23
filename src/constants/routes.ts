@@ -6,6 +6,8 @@ export const ROUTES = {
   ONBOARDING_ALLERGY: '/onboarding/allergy',
   ONBOARDING_DISLIKE: '/onboarding/dislike',
   ONBOARDING_HOUSEHOLD: '/onboarding/household',
+  ONBOARDING_TASTE: '/onboarding/taste',
+  ONBOARDING_DONE: '/onboarding/done',
   HOME: '/home',
   AI_CART: '/ai-cart',
   AI_CART_LISTENING: '/ai-cart/listening',

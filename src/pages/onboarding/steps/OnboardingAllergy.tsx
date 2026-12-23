@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import BackIcon from '@/assets/icons/back.svg?react';
 import CheckIcon from '@/assets/icons/check.svg?react';
 import CloseIcon from '@/assets/icons/close.svg?react';
@@ -10,6 +10,11 @@ import EmptyState from '@/components/EmptyState';
 import { ROUTES } from '@/constants/routes';
 import { queryKeys } from '@/lib/queryKeys';
 import OnboardingLayout from '@/pages/onboarding/components/OnboardingLayout';
+import {
+  toggleListItem,
+  useEditDraft,
+  useOnboardingEditMode,
+} from '@/pages/onboarding/hooks/useOnboardingEditMode';
 import { onboardingService } from '@/services/onboardingService';
 import { selectStepComplete, useOnboardingStore } from '@/stores/useOnboardingStore';
 import { toast } from '@/stores/useToastStore';
@@ -17,25 +22,30 @@ import * as S from './OnboardingAllergy.styles';
 
 const MAX_CUSTOM_ALLERGY_LENGTH = 30;
 
-interface OnboardingNavState {
-  fromOnboarding?: boolean;
-}
-
 export default function OnboardingAllergy() {
   const navigate = useNavigate();
-  const location = useLocation();
+  const { isEditMode, navigateBack, exitEditMode } = useOnboardingEditMode();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [keyword, setKeyword] = useState('');
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [hasUserCollapsed, setHasUserCollapsed] = useState(false);
+  const [prevHasHiddenAllergen, setPrevHasHiddenAllergen] = useState(false);
   const [customDraft, setCustomDraft] = useState<string | null>(null);
 
-  const allergies = useOnboardingStore((s) => s.allergies);
-  const noAllergy = useOnboardingStore((s) => s.noAllergy);
+  const storeAllergies = useOnboardingStore((s) => s.allergies);
+  const storeNoAllergy = useOnboardingStore((s) => s.noAllergy);
   const toggleAllergy = useOnboardingStore((s) => s.toggleAllergy);
   const setNoAllergy = useOnboardingStore((s) => s.setNoAllergy);
   const clearAllergies = useOnboardingStore((s) => s.clearAllergies);
-  const isComplete = useOnboardingStore(selectStepComplete.allergy);
+  const commitAnswers = useOnboardingStore((s) => s.commitAnswers);
+
+  const draft = useEditDraft(isEditMode, {
+    allergies: storeAllergies,
+    noAllergy: storeNoAllergy,
+  });
+  const { allergies, noAllergy } = draft.value;
+  const isComplete = selectStepComplete.allergy(draft.value);
 
   const trimmedKeyword = keyword.trim();
   const isSearching = trimmedKeyword.length > 0;
@@ -53,23 +63,74 @@ export default function OnboardingAllergy() {
 
   const majorAllergens = allergens.filter((item) => item.isMajor);
   const extraAllergens = allergens.filter((item) => !item.isMajor);
+  const hasSelectedHiddenAllergen =
+    !isSearching &&
+    majorAllergens.length > 0 &&
+    allergies.some((name) => !majorAllergens.some((item) => item.name === name));
+
+  if (hasSelectedHiddenAllergen !== prevHasHiddenAllergen) {
+    setPrevHasHiddenAllergen(hasSelectedHiddenAllergen);
+    if (hasSelectedHiddenAllergen && !hasUserCollapsed) {
+      setIsMoreOpen(true);
+    }
+  }
+
   const isNoResults = !isError && isSearching && !isFetching && allergens.length === 0;
   const initialCustomInput = isNoResults ? trimmedKeyword.slice(0, MAX_CUSTOM_ALLERGY_LENGTH) : '';
   const customInputValue = customDraft ?? initialCustomInput;
   const canAddCustom = customInputValue.trim().length > 0;
 
-  const handleBack = () => {
-    const state = location.state as OnboardingNavState | null;
-    if (state?.fromOnboarding) {
-      navigate(-1);
+  const handleToggleAllergy = (allergy: string) => {
+    if (isEditMode) {
+      draft.updateDraft((current) => ({
+        allergies: toggleListItem(current.allergies, allergy),
+        noAllergy: false,
+      }));
       return;
     }
-    navigate(ROUTES.ONBOARDING_TYPE);
+    toggleAllergy(allergy);
+  };
+
+  const handleSetNoAllergy = (nextNoAllergy: boolean) => {
+    if (isEditMode) {
+      draft.updateDraft((current) =>
+        nextNoAllergy
+          ? { noAllergy: true, allergies: [] }
+          : { noAllergy: false, allergies: current.allergies },
+      );
+      return;
+    }
+    setNoAllergy(nextNoAllergy);
+  };
+
+  const handleClearAllergies = () => {
+    if (isEditMode) {
+      draft.updateDraft((current) => ({ ...current, allergies: [] }));
+      return;
+    }
+    clearAllergies();
+  };
+
+  const handleBack = () => {
+    navigateBack(ROUTES.ONBOARDING_TYPE);
   };
 
   const handleNext = () => {
     if (!isComplete) return;
+    if (isEditMode) {
+      if (draft.hasDraft) {
+        commitAnswers(draft.value);
+      }
+      exitEditMode();
+      return;
+    }
     navigate(ROUTES.ONBOARDING_DISLIKE, { state: { fromOnboarding: true } });
+  };
+
+  const handleToggleMore = () => {
+    const nextOpen = !isMoreOpen;
+    setIsMoreOpen(nextOpen);
+    setHasUserCollapsed(!nextOpen);
   };
 
   const handleSearchChange = (value: string) => {
@@ -98,7 +159,7 @@ export default function OnboardingAllergy() {
       return;
     }
 
-    toggleAllergy(normalized);
+    handleToggleAllergy(normalized);
     setCustomDraft('');
     if (isNoResults && normalized === initialCustomInput) {
       setKeyword('');
@@ -162,7 +223,7 @@ export default function OnboardingAllergy() {
                   <Chip
                     key={item.allergenCode}
                     state={allergies.includes(item.name) ? 'selected' : 'default'}
-                    onClick={() => toggleAllergy(item.name)}
+                    onClick={() => handleToggleAllergy(item.name)}
                   >
                     {item.name}
                   </Chip>
@@ -183,7 +244,7 @@ export default function OnboardingAllergy() {
             <Chip
               key={item.allergenCode}
               state={allergies.includes(item.name) ? 'selected' : 'default'}
-              onClick={() => toggleAllergy(item.name)}
+              onClick={() => handleToggleAllergy(item.name)}
             >
               {item.name}
             </Chip>
@@ -192,11 +253,7 @@ export default function OnboardingAllergy() {
 
         {extraAllergens.length > 0 && (
           <>
-            <S.AccordionButton
-              type="button"
-              aria-expanded={isMoreOpen}
-              onClick={() => setIsMoreOpen((prev) => !prev)}
-            >
+            <S.AccordionButton type="button" aria-expanded={isMoreOpen} onClick={handleToggleMore}>
               <span>
                 {isMoreOpen ? '다른 식품 접기' : `다른 식품 더 보기 (${extraAllergens.length})`}
               </span>
@@ -212,7 +269,7 @@ export default function OnboardingAllergy() {
                     <Chip
                       key={item.allergenCode}
                       state={allergies.includes(item.name) ? 'selected' : 'default'}
-                      onClick={() => toggleAllergy(item.name)}
+                      onClick={() => handleToggleAllergy(item.name)}
                     >
                       {item.name}
                     </Chip>
@@ -231,6 +288,7 @@ export default function OnboardingAllergy() {
   return (
     <OnboardingLayout
       step={2}
+      mode={isEditMode ? 'edit' : 'onboarding'}
       title={'피해야 하는 식품이\n있나요?'}
       subtitle="홈 추천에서 제외하고, AI 조합에선 미리 알려드려요"
       molePose="detective"
@@ -265,7 +323,7 @@ export default function OnboardingAllergy() {
         role="checkbox"
         aria-checked={noAllergy}
         $dimmed={allergies.length > 0}
-        onClick={() => setNoAllergy(!noAllergy)}
+        onClick={() => handleSetNoAllergy(!noAllergy)}
       >
         <S.CheckboxBox $checked={noAllergy} aria-hidden>
           {noAllergy && <CheckIcon />}
@@ -276,12 +334,20 @@ export default function OnboardingAllergy() {
       <S.SummaryCard>
         <S.SummaryHeader>
           <S.SummaryTitle>선택한 항목 ({allergies.length})</S.SummaryTitle>
-          <S.ResetButton type="button" disabled={allergies.length === 0} onClick={clearAllergies}>
+          <S.ResetButton
+            type="button"
+            disabled={allergies.length === 0}
+            onClick={handleClearAllergies}
+          >
             초기화
           </S.ResetButton>
         </S.SummaryHeader>
         {allergies.length === 0 ? (
-          <S.SummaryEmpty>아직 고른 항목이 없어요</S.SummaryEmpty>
+          <S.SummaryEmpty>
+            {noAllergy
+              ? '아직 고른 항목이 없어요'
+              : "알레르기가 없다면 '알레르기가 없어요'를 체크해 주세요"}
+          </S.SummaryEmpty>
         ) : (
           <S.SelectedChipGroup>
             {allergies.map((item) => (
@@ -291,7 +357,7 @@ export default function OnboardingAllergy() {
                 state="soft"
                 trailingIcon={<CloseIcon />}
                 aria-label={`${item} 제거`}
-                onClick={() => toggleAllergy(item)}
+                onClick={() => handleToggleAllergy(item)}
               >
                 {item}
               </Chip>
