@@ -22,6 +22,7 @@ interface CenterSheetProps {
   primaryAction: SheetAction;
   secondaryAction?: SheetAction;
   actionLayout?: 'row' | 'stack';
+  closeOnBack?: boolean;
   children?: ReactNode;
 }
 
@@ -35,9 +36,10 @@ export default function CenterSheet({
   primaryAction,
   secondaryAction,
   actionLayout = 'row',
+  closeOnBack = true,
   children,
 }: CenterSheetProps) {
-  useBackToClose(open, () => onOpenChange(false));
+  useBackToClose(open && closeOnBack, () => onOpenChange(false));
   const focusReturn = useFocusReturn();
 
   const primary = (
