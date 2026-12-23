@@ -45,6 +45,14 @@ const joinText = (...parts: string[]) =>
 
 const STOP_TIMEOUT = 3000;
 
+const abortSafely = (recognition: SpeechRecognitionInstance) => {
+  try {
+    recognition.abort();
+  } catch {
+    return;
+  }
+};
+
 interface Options {
   onEnd?: () => void;
   onError?: (error: string) => void;
@@ -73,7 +81,7 @@ export function useSpeechRecognition({ onEnd, onError }: Options = {}) {
 
   const start = useCallback(() => {
     const Recognition = getRecognitionConstructor();
-    if (!Recognition || recognitionRef.current || stoppingRef.current) return;
+    if (!Recognition || recognitionRef.current || stoppingRef.current) return false;
 
     baseTextRef.current = finalTextRef.current;
     const recognition = new Recognition();
@@ -91,7 +99,10 @@ export function useSpeechRecognition({ onEnd, onError }: Options = {}) {
       setFinalText(joinText(baseTextRef.current, ...finals));
       setInterimText(joinText(...interims));
     };
-    recognition.onerror = (event) => callbacksRef.current.onError?.(event.error);
+    recognition.onerror = (event) => {
+      if (recognition !== recognitionRef.current && recognition !== stoppingRef.current) return;
+      callbacksRef.current.onError?.(event.error);
+    };
     recognition.onend = () => {
       if (stoppingRef.current === recognition) {
         finishStopping();
@@ -105,8 +116,16 @@ export function useSpeechRecognition({ onEnd, onError }: Options = {}) {
     };
 
     recognitionRef.current = recognition;
-    recognition.start();
+    try {
+      recognition.start();
+    } catch (error) {
+      recognitionRef.current = null;
+      const name = error instanceof DOMException ? error.name : '';
+      callbacksRef.current.onError?.(name === 'NotAllowedError' ? 'not-allowed' : 'start-failed');
+      return false;
+    }
     setListening(true);
+    return true;
   }, [finishStopping]);
 
   const stop = useCallback(() => {
@@ -116,9 +135,15 @@ export function useSpeechRecognition({ onEnd, onError }: Options = {}) {
     stoppingRef.current = recognition;
     setListening(false);
     setFinishing(true);
-    recognition.stop();
+    try {
+      recognition.stop();
+    } catch {
+      abortSafely(recognition);
+      finishStopping();
+      return;
+    }
     stopTimerRef.current = window.setTimeout(() => {
-      recognition.abort();
+      abortSafely(recognition);
       finishStopping();
     }, STOP_TIMEOUT);
   }, [finishStopping]);
@@ -129,7 +154,7 @@ export function useSpeechRecognition({ onEnd, onError }: Options = {}) {
       const recognitions = [recognitionRef.current, stoppingRef.current];
       recognitionRef.current = null;
       stoppingRef.current = null;
-      recognitions.forEach((recognition) => recognition?.abort());
+      recognitions.forEach((recognition) => recognition && abortSafely(recognition));
     },
     [],
   );
