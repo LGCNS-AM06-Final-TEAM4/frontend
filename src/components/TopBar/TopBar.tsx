@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import BackIcon from '@/assets/icons/back.svg?react';
+import IconButton from '@/components/IconButton';
 import { useHideOnScroll } from '@/hooks/useHideOnScroll';
 import * as S from './TopBar.styles';
 
@@ -26,9 +27,9 @@ export default function TopBar({
 
   return (
     <S.Header ref={headerRef} style={hideStyle} $transparent={transparent}>
-      <S.BackButton type="button" aria-label="뒤로 가기" onClick={onBack ?? (() => navigate(-1))}>
+      <IconButton aria-label="뒤로 가기" onClick={onBack ?? (() => navigate(-1))}>
         <BackIcon />
-      </S.BackButton>
+      </IconButton>
       {title && <S.Title>{title}</S.Title>}
       <S.Right>{right}</S.Right>
     </S.Header>

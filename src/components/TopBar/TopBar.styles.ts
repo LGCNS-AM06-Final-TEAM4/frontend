@@ -18,16 +18,6 @@ export const Header = styled.header<{ $transparent?: boolean }>`
   }
 `;
 
-export const BackButton = styled.button`
-  display: inline-flex;
-  color: ${({ theme }) => theme.colors.grayScale.gy800};
-
-  svg {
-    width: 1.5rem;
-    height: 1.5rem;
-  }
-`;
-
 export const Title = styled.h1`
   ${({ theme }) => theme.typography.body.xl500};
   position: absolute;
