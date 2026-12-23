@@ -12,7 +12,7 @@ export interface ToastItem {
 interface ToastState {
   current: ToastItem | null;
   bottomInset: number;
-  show: (toast: Omit<ToastItem, 'id'>) => void;
+  show: (toast: Omit<ToastItem, 'id'>) => number;
   hide: (id: number) => void;
   setBottomInset: (px: number) => void;
 }
@@ -22,10 +22,17 @@ let nextId = 0;
 export const useToastStore = create<ToastState>((set) => ({
   current: null,
   bottomInset: 0,
-  show: (toast) => set({ current: { ...toast, id: ++nextId } }),
+  show: (toast) => {
+    const id = ++nextId;
+    set({ current: { ...toast, id } });
+    return id;
+  },
   hide: (id) => set((state) => (state.current?.id === id ? { current: null } : state)),
   setBottomInset: (px) => set({ bottomInset: px }),
 }));
 
-export const toast = (message: string, options: Partial<Omit<ToastItem, 'id' | 'message'>> = {}) =>
+export const toast = (
+  message: string,
+  options: Partial<Omit<ToastItem, 'id' | 'message'>> = {},
+): number =>
   useToastStore.getState().show({ message, type: options.type ?? 'info', action: options.action });

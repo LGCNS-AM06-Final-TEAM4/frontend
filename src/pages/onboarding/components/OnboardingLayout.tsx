@@ -11,6 +11,7 @@ const DEFAULT_TOTAL_STEPS = 5;
 interface OnboardingLayoutProps {
   step: number;
   totalSteps?: number;
+  mode?: 'onboarding' | 'edit';
   title: string;
   subtitle: string;
   molePose: MolePose;
@@ -25,18 +26,21 @@ interface OnboardingLayoutProps {
 export default function OnboardingLayout({
   step,
   totalSteps = DEFAULT_TOTAL_STEPS,
+  mode = 'onboarding',
   title,
   subtitle,
   molePose,
   moleAspectRatio,
   onBack,
-  ctaLabel = '다음',
+  ctaLabel,
   ctaDisabled = false,
   onCtaClick,
   children,
 }: OnboardingLayoutProps) {
   const footerRef = useRef<HTMLElement>(null);
   const setToastInset = useToastStore((s) => s.setBottomInset);
+  const isEditMode = mode === 'edit';
+  const resolvedCtaLabel = ctaLabel ?? (isEditMode ? '수정 완료' : '다음');
   const progressPercent = Math.min(100, Math.max(0, (step / totalSteps) * 100));
 
   // Design v 2.3: O-01 Content padding-bottom 120px, O-02~O-04 132px
@@ -59,28 +63,36 @@ export default function OnboardingLayout({
 
       <S.Header>
         {onBack ? (
-          <S.BackButton type="button" aria-label="이전 단계로 이동" onClick={onBack}>
+          <S.BackButton
+            type="button"
+            aria-label={isEditMode ? '수정 취소하고 돌아가기' : '이전 단계로 이동'}
+            onClick={onBack}
+          >
             <BackIcon />
           </S.BackButton>
         ) : (
           <S.BackSpacer aria-hidden />
         )}
-        <S.StepCounter aria-label={`${totalSteps}단계 중 ${step}단계`}>
-          {step}/{totalSteps}
-        </S.StepCounter>
+        {!isEditMode && (
+          <S.StepCounter aria-label={`${totalSteps}단계 중 ${step}단계`}>
+            {step}/{totalSteps}
+          </S.StepCounter>
+        )}
       </S.Header>
 
-      <S.ProgressWrapper>
-        <S.ProgressTrack
-          role="progressbar"
-          aria-valuenow={step}
-          aria-valuemin={1}
-          aria-valuemax={totalSteps}
-          aria-label="온보딩 진행률"
-        >
-          <S.ProgressFill $percent={progressPercent} />
-        </S.ProgressTrack>
-      </S.ProgressWrapper>
+      {!isEditMode && (
+        <S.ProgressWrapper>
+          <S.ProgressTrack
+            role="progressbar"
+            aria-valuenow={step}
+            aria-valuemin={1}
+            aria-valuemax={totalSteps}
+            aria-label="온보딩 진행률"
+          >
+            <S.ProgressFill $percent={progressPercent} />
+          </S.ProgressTrack>
+        </S.ProgressWrapper>
+      )}
 
       <S.Content $bottomPadding={contentBottomPadding}>
         <S.TitleRow>
@@ -95,7 +107,7 @@ export default function OnboardingLayout({
 
       <S.Footer ref={footerRef}>
         <Button fullWidth disabled={ctaDisabled} onClick={onCtaClick}>
-          {ctaLabel}
+          {resolvedCtaLabel}
         </Button>
       </S.Footer>
     </S.Page>

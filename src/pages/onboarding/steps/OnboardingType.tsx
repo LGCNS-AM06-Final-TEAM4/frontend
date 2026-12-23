@@ -1,63 +1,95 @@
 import { useNavigate } from 'react-router';
 import CheckIcon from '@/assets/icons/check.svg?react';
-import personaDiet from '@/assets/onboarding/persona-diet.webp';
-import personaFamilyMeal from '@/assets/onboarding/persona-family-meal.webp';
-import personaParty from '@/assets/onboarding/persona-party.webp';
-import personaSolo from '@/assets/onboarding/persona-solo.webp';
-import personaStudentSnack from '@/assets/onboarding/persona-student-snack.webp';
 import Chip from '@/components/Chip';
-import { SHOPPING_TYPES, SITUATIONS, type ShoppingType } from '@/constants/onboarding';
+import type { ShoppingType, Situation } from '@/constants/onboarding';
 import { ROUTES } from '@/constants/routes';
 import OnboardingLayout from '@/pages/onboarding/components/OnboardingLayout';
+import { PERSONA_IMAGES } from '@/pages/onboarding/constants/assets';
+import {
+  toggleListItem,
+  useEditDraft,
+  useOnboardingEditMode,
+} from '@/pages/onboarding/hooks/useOnboardingEditMode';
+import { useOnboardingOptions } from '@/pages/onboarding/hooks/useOnboardingOptions';
 import { selectStepComplete, useOnboardingStore } from '@/stores/useOnboardingStore';
 import * as S from './OnboardingType.styles';
 
-const PERSONA_IMAGES: Record<ShoppingType, string> = {
-  STUDENT_SNACK: personaStudentSnack,
-  FAMILY_MEAL: personaFamilyMeal,
-  PARTY: personaParty,
-  SOLO: personaSolo,
-  DIET: personaDiet,
-};
-
 export default function OnboardingType() {
   const navigate = useNavigate();
-  const shoppingType = useOnboardingStore((s) => s.shoppingType);
-  const situations = useOnboardingStore((s) => s.situations);
+  const { isEditMode, exitEditMode } = useOnboardingEditMode();
+  const { data: options } = useOnboardingOptions();
+  const storeShoppingType = useOnboardingStore((s) => s.shoppingType);
+  const storeSituations = useOnboardingStore((s) => s.situations);
   const setShoppingType = useOnboardingStore((s) => s.setShoppingType);
   const toggleSituation = useOnboardingStore((s) => s.toggleSituation);
-  const isComplete = useOnboardingStore(selectStepComplete.type);
+  const commitAnswers = useOnboardingStore((s) => s.commitAnswers);
+
+  const draft = useEditDraft(isEditMode, {
+    shoppingType: storeShoppingType,
+    situations: storeSituations,
+  });
+  const { shoppingType, situations } = draft.value;
+  const isComplete = selectStepComplete.type(draft.value);
+
+  const handleSelectShoppingType = (nextType: ShoppingType) => {
+    if (isEditMode) {
+      draft.updateDraft((current) => ({ ...current, shoppingType: nextType }));
+      return;
+    }
+    setShoppingType(nextType);
+  };
+
+  const handleToggleSituation = (situation: Situation) => {
+    if (isEditMode) {
+      draft.updateDraft((current) => ({
+        ...current,
+        situations: toggleListItem(current.situations, situation),
+      }));
+      return;
+    }
+    toggleSituation(situation);
+  };
 
   const handleNext = () => {
     if (!isComplete) return;
+    if (isEditMode) {
+      if (draft.hasDraft) {
+        commitAnswers(draft.value);
+      }
+      exitEditMode();
+      return;
+    }
     navigate(ROUTES.ONBOARDING_ALLERGY, { state: { fromOnboarding: true } });
   };
 
   return (
     <OnboardingLayout
       step={1}
+      mode={isEditMode ? 'edit' : 'onboarding'}
       title={'어떤 장보기를\n주로 하세요?'}
       subtitle={'가장 가까운 하나를 골라주세요.\n첫 카드가 달라져요.'}
       molePose="idea"
+      onBack={isEditMode ? exitEditMode : undefined}
       ctaDisabled={!isComplete}
       onCtaClick={handleNext}
     >
       <S.PersonaGrid role="radiogroup" aria-label="장보기 유형 선택">
-        {SHOPPING_TYPES.map((item) => {
-          const isSelected = shoppingType === item.value;
-          const isWide = item.value === 'DIET';
+        {options.shoppingTypes.map((item) => {
+          const isSelected = shoppingType === item.code;
+          const isWide = item.code === 'DIET';
+          const personaImage = PERSONA_IMAGES[item.code];
 
           return (
             <S.PersonaCard
-              key={item.value}
+              key={item.code}
               type="button"
               role="radio"
               aria-checked={isSelected}
               $selected={isSelected}
               $wide={isWide}
-              onClick={() => setShoppingType(item.value)}
+              onClick={() => handleSelectShoppingType(item.code)}
             >
-              <S.PersonaImage src={PERSONA_IMAGES[item.value]} alt="" aria-hidden />
+              {personaImage && <S.PersonaImage src={personaImage} alt="" aria-hidden />}
               <S.PersonaScrim aria-hidden />
               {isSelected && (
                 <S.CheckBadge aria-hidden>
@@ -79,13 +111,13 @@ export default function OnboardingType() {
           <S.RequiredBadge>필수</S.RequiredBadge>
         </S.OccasionHeader>
         <S.ChipGroup role="group" aria-label="장보기 상황 선택">
-          {SITUATIONS.map((situation) => {
-            const isSelected = situations.includes(situation.value);
+          {options.shoppingSituations.map((situation) => {
+            const isSelected = situations.includes(situation.code);
             return (
               <Chip
-                key={situation.value}
+                key={situation.code}
                 state={isSelected ? 'selected' : 'default'}
-                onClick={() => toggleSituation(situation.value)}
+                onClick={() => handleToggleSituation(situation.code)}
               >
                 {situation.label}
               </Chip>

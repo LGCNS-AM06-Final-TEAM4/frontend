@@ -45,8 +45,8 @@ export const BackButton = styled.button`
   -webkit-user-select: none;
   border-radius: ${({ theme }) => theme.radius.full};
   transition:
-    transform 120ms ease-out,
-    opacity 120ms ease-out;
+    transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1);
 
   svg {
     width: 1.5rem;

@@ -10,13 +10,59 @@ export const Page = styled.div`
   background-color: ${({ theme }) => theme.colors.grayScale.gy50};
 `;
 
+export const Header = styled.header`
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 3.25rem;
+  padding: ${({ theme }) => theme.spacing.s4} ${({ theme }) => theme.spacing.s24};
+`;
+
+export const BackButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-left: -0.125rem;
+  color: ${({ theme }) => theme.colors.grayScale.gy800};
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: ${({ theme }) => theme.radius.full};
+  transition:
+    transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1);
+
+  svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  &:active:not(:disabled) {
+    opacity: 0.65;
+    transform: scale(0.94);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+`;
+
 export const Content = styled.main`
   display: flex;
   flex: 1;
   flex-direction: column;
   align-items: center;
   width: 100%;
-  padding: ${({ theme }) => theme.spacing.s24} ${({ theme }) => theme.spacing.s24} 6.875rem;
+  padding: ${({ theme }) => theme.spacing.s8} ${({ theme }) => theme.spacing.s24} 6.875rem;
 `;
 
 export const Hero = styled.section`
@@ -156,21 +202,26 @@ export const EditButton = styled.button`
   -webkit-user-select: none;
   border-radius: ${({ theme }) => theme.radius.full};
   transition:
-    transform 120ms ease-out,
-    opacity 120ms ease-out;
+    transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1);
 
   svg {
     width: 0.875rem;
     height: 0.875rem;
   }
 
-  &:active {
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  &:active:not(:disabled) {
     opacity: 0.65;
     transform: scale(0.92);
   }
 
   @media (hover: hover) and (pointer: fine) {
-    &:hover {
+    &:hover:not(:disabled) {
       color: ${({ theme }) => theme.colors.grayScale.gy800};
     }
   }
