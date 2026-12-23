@@ -52,10 +52,11 @@ export default function OnboardingDislike() {
       title={'그 밖에 피하는 게\n있나요?'}
       subtitle="못 먹는 재료를 골라요. 해당 없으면 그냥 다음을 눌러요"
       molePose="surprised"
+      moleAspectRatio="7 / 6"
       onBack={handleBack}
       onCtaClick={handleNext}
     >
-      <S.DislikeCard $radius={24}>
+      <S.DislikeCard>
         <S.LabelRow>
           <S.CardTitle>못 먹는 재료</S.CardTitle>
           <S.OptionalBadge>선택</S.OptionalBadge>

@@ -31,13 +31,10 @@ export const SearchIconBox = styled.span<{ $active: boolean }>`
 `;
 
 export const SearchInput = styled.input`
+  ${({ theme }) => theme.typography.body.l400};
   flex: 1;
   min-width: 0;
-  font-size: 1rem;
-  font-weight: 400;
-  line-height: 1.375rem;
   color: ${({ theme }) => theme.colors.grayScale.gy800};
-  letter-spacing: -0.01em;
   background: transparent;
   border: none;
   outline: none;
@@ -66,8 +63,8 @@ export const ClearButton = styled.button`
   border-radius: ${({ theme }) => theme.radius.full};
 
   svg {
-    width: 1.125rem;
-    height: 1.125rem;
+    width: 1.25rem;
+    height: 1.25rem;
   }
 
   &:active {
@@ -114,8 +111,8 @@ export const Chevron = styled.span<{ $open: boolean }>`
   transition: transform 200ms ease-out;
 
   svg {
-    width: 1.125rem;
-    height: 1.125rem;
+    width: 1.5rem;
+    height: 1.5rem;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -125,8 +122,14 @@ export const Chevron = styled.span<{ $open: boolean }>`
 
 export const Divider = styled.hr`
   width: 100%;
-  height: 0.0625rem;
-  background-color: ${({ theme }) => theme.colors.grayScale.gy200};
+  height: 1.0625rem;
+  background: linear-gradient(
+    to bottom,
+    transparent calc(50% - 0.0313rem),
+    ${({ theme }) => theme.colors.grayScale.gy200} calc(50% - 0.0313rem),
+    ${({ theme }) => theme.colors.grayScale.gy200} calc(50% + 0.0313rem),
+    transparent calc(50% + 0.0313rem)
+  );
   border: none;
 `;
 
@@ -150,15 +153,12 @@ export const DirectInputRow = styled.div`
 `;
 
 export const DirectInput = styled.input`
+  ${({ theme }) => theme.typography.body.l400};
   flex: 1;
   min-width: 0;
   height: 3rem;
   padding: 0 ${({ theme }) => theme.spacing.s16};
-  font-size: 1rem;
-  font-weight: 400;
-  line-height: 1.375rem;
   color: ${({ theme }) => theme.colors.grayScale.gy800};
-  letter-spacing: -0.01em;
   background-color: ${({ theme }) => theme.colors.grayScale.white};
   border: none;
   border-radius: ${({ theme }) => theme.radius.r24};

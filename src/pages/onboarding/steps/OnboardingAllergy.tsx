@@ -273,7 +273,7 @@ export default function OnboardingAllergy() {
         <S.NoAllergyLabel>알레르기가 없어요</S.NoAllergyLabel>
       </S.NoAllergyButton>
 
-      <S.SummaryCard $radius={24}>
+      <S.SummaryCard>
         <S.SummaryHeader>
           <S.SummaryTitle>선택한 항목 ({allergies.length})</S.SummaryTitle>
           <S.ResetButton type="button" disabled={allergies.length === 0} onClick={clearAllergies}>
