@@ -4,17 +4,18 @@ import { axiosInstance } from '@/lib/axiosInstance';
 import type { ApiResponse } from '@/types/api';
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
-const GOOGLE_LOGIN_ENDPOINT = '/v1/auth/oauth/google/login';
+const GOOGLE_LOGIN_ENDPOINT = '/v1/auth/oauth/GOOGLE/login';
 const OAUTH_STATE_KEY = 'yorijori:google-oauth-state';
 const DEV_MOCK_FAILURE_CODE = 'mock-503';
 
 export interface GoogleLoginRequest {
-  code: string;
+  authorizationCode: string;
   redirectUri: string;
 }
 export interface GoogleLoginResult {
   accessToken: string;
   userId: string;
+  nickname: string;
   isNewUser: boolean;
   onboardingCompleted: boolean;
 }
@@ -31,27 +32,31 @@ export class AuthApiError extends Error {
 }
 
 const DEV_MOCK_PROFILES = {
-  'mock-new': ['dev-user-new', true, false],
-  'mock-existing': ['dev-user-existing', false, true],
-  'mock-incomplete': ['dev-user-incomplete', false, false],
+  'mock-new': ['dev-user-new', '새요리사', true, false],
+  'mock-existing': ['dev-user-existing', '기존요리사', false, true],
+  'mock-incomplete': ['dev-user-incomplete', '온보딩요리사', false, false],
 } as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 const parseGoogleLoginResult = (raw: unknown): GoogleLoginResult => {
-  if (!isRecord(raw)) throw new AuthApiError('INVALID_RESPONSE', '응답 형식이 올바르지 않아요.');
-  const { accessToken, userId, isNewUser, onboardingCompleted } = raw;
-  const id = typeof userId === 'string' || typeof userId === 'number' ? String(userId) : '';
+  if (!isRecord(raw) || !isRecord(raw.user))
+    throw new AuthApiError('INVALID_RESPONSE', '응답 형식이 올바르지 않아요.');
+  const { accessToken, isNewUser, onboardingCompleted } = raw;
+  const { userId, nickname } = raw.user;
   if (
     typeof accessToken !== 'string' ||
     !accessToken.trim() ||
-    !id ||
+    typeof userId !== 'string' ||
+    !userId.trim() ||
+    typeof nickname !== 'string' ||
+    !nickname.trim() ||
     typeof isNewUser !== 'boolean' ||
     typeof onboardingCompleted !== 'boolean'
   ) {
     throw new AuthApiError('INVALID_RESPONSE', '로그인 응답 필드가 누락되었어요.');
   }
-  return { accessToken, userId: id, isNewUser, onboardingCompleted };
+  return { accessToken, userId, nickname, isNewUser, onboardingCompleted };
 };
 
 const getGoogleClientId = () => import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() ?? '';
@@ -104,13 +109,19 @@ export const loginWithGoogleCode = async (
   payload: GoogleLoginRequest,
 ): Promise<GoogleLoginResult> => {
   if (import.meta.env.DEV && !isGoogleOAuthConfigured()) {
-    if (payload.code === DEV_MOCK_FAILURE_CODE) {
+    if (payload.authorizationCode === DEV_MOCK_FAILURE_CODE) {
       throw new AuthApiError('SERVICE_UNAVAILABLE', '온보딩 상태를 확인할 수 없어요.', 503);
     }
-    if (payload.code in DEV_MOCK_PROFILES) {
-      const [userId, isNewUser, onboardingCompleted] =
-        DEV_MOCK_PROFILES[payload.code as keyof typeof DEV_MOCK_PROFILES];
-      return { accessToken: 'dev-mock-access-token', userId, isNewUser, onboardingCompleted };
+    if (payload.authorizationCode in DEV_MOCK_PROFILES) {
+      const [userId, nickname, isNewUser, onboardingCompleted] =
+        DEV_MOCK_PROFILES[payload.authorizationCode as keyof typeof DEV_MOCK_PROFILES];
+      return {
+        accessToken: 'dev-mock-access-token',
+        userId,
+        nickname,
+        isNewUser,
+        onboardingCompleted,
+      };
     }
   }
   try {
