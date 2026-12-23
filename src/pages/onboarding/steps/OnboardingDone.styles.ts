@@ -16,7 +16,7 @@ export const Content = styled.main`
   flex-direction: column;
   align-items: center;
   width: 100%;
-  padding: ${({ theme }) => theme.spacing.s24};
+  padding: ${({ theme }) => theme.spacing.s24} ${({ theme }) => theme.spacing.s24} 6.875rem;
 `;
 
 export const Hero = styled.section`
@@ -59,7 +59,7 @@ export const Subtitle = styled.p`
 export const Summary = styled.div`
   display: flex;
   flex-direction: column;
-  gap: ${({ theme }) => theme.spacing.s16};
+  gap: ${({ theme }) => theme.spacing.s8};
   width: 100%;
 `;
 
@@ -241,11 +241,15 @@ export const Note = styled.p`
 `;
 
 export const Footer = styled.footer`
-  position: sticky;
+  position: fixed;
+  right: 0;
   bottom: 0;
+  left: 0;
   z-index: 10;
-  padding: ${({ theme }) => theme.spacing.s24};
-  margin-top: auto;
+  padding: ${({ theme }) => theme.spacing.s24}
+    calc(${({ theme }) => theme.spacing.s24} + env(safe-area-inset-right))
+    calc(${({ theme }) => theme.spacing.s24} + env(safe-area-inset-bottom))
+    calc(${({ theme }) => theme.spacing.s24} + env(safe-area-inset-left));
   background: linear-gradient(
     to bottom,
     rgb(245 245 247 / 0%) 0%,

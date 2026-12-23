@@ -1,11 +1,11 @@
 import { useLocation, useNavigate } from 'react-router';
 import CheckIcon from '@/assets/icons/check.svg?react';
-import tasteBunsik from '@/assets/onboarding/taste-bunsik.webp';
-import tasteDumplingEasy from '@/assets/onboarding/taste-dumpling-easy.webp';
+import personaFamilyMeal from '@/assets/onboarding/persona-family-meal.webp';
+import personaSolo from '@/assets/onboarding/persona-solo.webp';
+import personaStudentSnack from '@/assets/onboarding/persona-student-snack.webp';
 import tasteKorean from '@/assets/onboarding/taste-korean.webp';
 import tasteLunchbox from '@/assets/onboarding/taste-lunchbox.webp';
 import tasteParty from '@/assets/onboarding/taste-party.webp';
-import tasteSnackDessert from '@/assets/onboarding/taste-snack-dessert.webp';
 import { TASTES, type Taste } from '@/constants/onboarding';
 import { ROUTES } from '@/constants/routes';
 import OnboardingLayout from '@/pages/onboarding/components/OnboardingLayout';
@@ -18,10 +18,10 @@ interface OnboardingNavState {
 
 const TASTE_IMAGES: Record<Taste, string> = {
   KOREAN: tasteKorean,
-  BUNSIK: tasteBunsik,
-  DUMPLING_EASY: tasteDumplingEasy,
+  BUNSIK: personaFamilyMeal,
+  DUMPLING_EASY: personaSolo,
   PARTY: tasteParty,
-  SNACK_DESSERT: tasteSnackDessert,
+  SNACK_DESSERT: personaStudentSnack,
   LUNCHBOX: tasteLunchbox,
 };
 
@@ -68,7 +68,7 @@ export default function OnboardingTaste() {
               $selected={isSelected}
               onClick={() => toggleTaste(item.value)}
             >
-              <S.ImageBox>
+              <S.ImageBox $selected={isSelected}>
                 <S.FoodImage src={TASTE_IMAGES[item.value]} alt="" aria-hidden />
                 <S.CheckBadge $selected={isSelected} aria-hidden>
                   {isSelected && <CheckIcon />}
