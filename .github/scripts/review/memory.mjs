@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { GITHUB_API_BASE, githubRequest, sanitizeOutputText } from './shared.mjs';
+import { softenText } from './text.mjs';
 
 export const MEMORY_LABEL = 'review-memory';
 export const MEMORY_ISSUE_TITLE = '[리뷰 봇 학습 메모리] 팀 의도·제외 규칙';
@@ -71,8 +72,8 @@ export function parseMemoryEntries(issueBody = '') {
     if (!match) continue;
     entries.push({
       id: match[1].toUpperCase(),
-      scope: match[2].trim(),
-      rule: match[3].trim(),
+      scope: match[2].replace(/\u200b/g, '').trim(),
+      rule: match[3].replace(/\u200b/g, '').trim(),
       source: match[4]?.trim() ?? '',
     });
   }
@@ -81,7 +82,7 @@ export function parseMemoryEntries(issueBody = '') {
 
 export function formatMemoryEntry(entry) {
   const sourcePart = entry.source ? ` (출처: ${entry.source})` : '';
-  return `- [${entry.id}] [${entry.scope}] ${entry.rule}${sourcePart}`;
+  return `- [${entry.id}] [${softenText(entry.scope)}] ${softenText(entry.rule)}${sourcePart}`;
 }
 
 export function renderMemoryIssueBody(entries = []) {

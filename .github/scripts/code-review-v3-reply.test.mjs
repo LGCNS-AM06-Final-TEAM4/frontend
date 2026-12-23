@@ -432,7 +432,7 @@ describe('v3 PR3: 학습 메모리 대화 연동 · /review(useLocalCheckout=fal
     assert.equal(parseMemoryEntries(state.issue.body).length, 0);
   });
 
-  it('/review 명령은 forceFullDiff=true와 useLocalCheckout=false로 재실행하고 워크플로는 댓글 단위 동시성 락을 사용한다', async () => {
+  it('/review 명령은 forceFullDiff=true와 useLocalCheckout=false로 재실행하고 다른 댓글은 댓글 단위로 따로 돈다', async () => {
     let reviewInvokedWith = null;
     const replies = [];
     const res = await runReviewReply({
@@ -473,11 +473,7 @@ describe('v3 PR3: 학습 메모리 대화 연동 · /review(useLocalCheckout=fal
       path.resolve(process.cwd(), '.github/workflows/code-review-reply.yml'),
       'utf8',
     );
-    assert.ok(
-      workflowText.includes(
-        'group: code-review-reply-${{ github.event.pull_request.number || github.event.issue.number }}-${{ github.event.comment.id }}',
-      ),
-    );
+    assert.ok(workflowText.includes("format('code-review-reply-{0}', github.event.comment.id)"));
     assert.ok(workflowText.includes('cancel-in-progress: false'));
   });
 });
