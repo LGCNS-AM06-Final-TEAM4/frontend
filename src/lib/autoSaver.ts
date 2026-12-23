@@ -1,4 +1,4 @@
-import { isAxiosError } from 'axios';
+import { ApiError } from './apiError';
 
 export type AutoSaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'offline' | 'conflict';
 
@@ -12,10 +12,10 @@ export interface AutoSaverOptions<T, R> {
 
 const DEFAULT_DELAY = 800;
 
-const defaultIsConflict = (error: unknown) => isAxiosError(error) && error.response?.status === 409;
+const defaultIsConflict = (error: unknown) => error instanceof ApiError && error.status === 409;
 
 const isNetworkError = (error: unknown) =>
-  !navigator.onLine || (isAxiosError(error) && !error.response);
+  !navigator.onLine || (error instanceof ApiError && error.isNetworkError);
 
 export function createAutoSaver<T, R = unknown>({
   save,
