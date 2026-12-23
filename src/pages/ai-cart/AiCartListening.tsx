@@ -10,7 +10,9 @@ import Chip from '@/components/Chip';
 import { toast } from '@/components/Toast';
 import type { CookMode } from '@/constants/aiCart';
 import { ROUTES } from '@/constants/routes';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useMicLevel } from '@/hooks/useMicLevel';
+import { getMicPermission } from '@/lib/micPermission';
 import { isSpeechRecognitionSupported, useSpeechRecognition } from '@/hooks/useSpeechRecognition';
 import { useToastAbove } from '@/hooks/useToastAbove';
 import { extractSituation } from '@/services/aiCartService';
@@ -34,7 +36,7 @@ const INSUFFICIENT_MESSAGE = '어떤 상황인지 조금 더 알려 주세요';
 const ERROR_MESSAGE = '문제가 생겼어요. 잠시 후 다시 시도해 주세요';
 const UNSUPPORTED_MESSAGE = '이 브라우저는 음성 입력을 지원하지 않아요. 글자로 입력해 주세요';
 const PERMISSION_MESSAGE = '마이크 권한이 꺼져 있어요. 글자로 입력해 주세요';
-const PERMISSION_ERRORS = ['not-allowed', 'service-not-allowed'];
+const TAP_TO_START_MESSAGE = '아래 버튼을 눌러 말해 주세요';
 const SILENT_ERRORS = ['aborted', 'no-speech'];
 
 export default function AiCartListening() {
@@ -43,9 +45,12 @@ export default function AiCartListening() {
   const cookMode = state?.cookMode ?? 'COOK';
   const [phase, setPhase] = useState<Phase>('listening');
   const allowLeaveRef = useRef(false);
+  const attemptRef = useRef(0);
+  const userStartedRef = useRef(false);
   const pageRef = useRef<HTMLElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const orbRef = useRef<HTMLImageElement>(null);
+  const textRef = useRef('');
 
   const backToText = (message: string) => {
     toast(message);
@@ -53,14 +58,42 @@ export default function AiCartListening() {
     navigate(ROUTES.AI_CART, { replace: true });
   };
 
+  const stopWithMessage = (message: string) => {
+    if (!textRef.current) {
+      backToText(message);
+      return;
+    }
+    setPhase('stopped');
+    toast(message);
+  };
+
   const { finalText, interimText, finishing, start, stop } = useSpeechRecognition({
     onEnd: () => setPhase((current) => (current === 'listening' ? 'stopped' : current)),
     onError: (error) => {
-      if (PERMISSION_ERRORS.includes(error)) backToText(PERMISSION_MESSAGE);
-      else if (!SILENT_ERRORS.includes(error)) toast(ERROR_MESSAGE, { type: 'danger' });
+      if (error === 'service-not-allowed') {
+        stopWithMessage(UNSUPPORTED_MESSAGE);
+        return;
+      }
+      if (error === 'not-allowed') {
+        const attempt = attemptRef.current;
+        const userStarted = userStartedRef.current;
+        void getMicPermission().then((permission) => {
+          if (attempt !== attemptRef.current) return;
+          if (permission === 'denied') stopWithMessage(PERMISSION_MESSAGE);
+          else if (userStarted) stopWithMessage(UNSUPPORTED_MESSAGE);
+          else {
+            setPhase('stopped');
+            toast(TAP_TO_START_MESSAGE);
+          }
+        });
+        return;
+      }
+      if (error === 'start-failed') setPhase('stopped');
+      if (!SILENT_ERRORS.includes(error)) toast(ERROR_MESSAGE, { type: 'danger' });
     },
   });
   const text = finalText.trim();
+  textRef.current = text;
   const hasProgress = phase === 'thinking' || !!text || !!interimText;
 
   const blocker = useBlocker(
@@ -71,16 +104,29 @@ export default function AiCartListening() {
       nextLocation.pathname !== ROUTES.AI_CART_CONFIRM,
   );
 
+  const startAttempt = (userStarted: boolean) => {
+    attemptRef.current += 1;
+    userStartedRef.current = userStarted;
+    return start();
+  };
+
   useEffect(() => {
     if (!isSpeechRecognitionSupported()) {
       backToText(UNSUPPORTED_MESSAGE);
       return;
     }
-    start();
+    startAttempt(false);
+    return () => {
+      attemptRef.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useMicLevel(phase === 'listening', (level) => {
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  useEffect(() => {
+    if (reduceMotion && orbRef.current) orbRef.current.style.transform = '';
+  }, [reduceMotion]);
+  useMicLevel(phase === 'listening' && !reduceMotion, (level) => {
     const orb = orbRef.current;
     if (!orb) return;
     orb.style.transform = `scale(${1 + ORB_MAX_SCALE_GAIN * level}) rotate(${ORB_MAX_ROTATE * level}deg)`;
@@ -97,11 +143,12 @@ export default function AiCartListening() {
   };
 
   const resumeSpeaking = () => {
-    start();
+    if (!startAttempt(true)) return;
     setPhase('listening');
   };
 
   const submit = () => {
+    attemptRef.current += 1;
     setPhase('thinking');
     submitSituation(
       { text, cookMode },
