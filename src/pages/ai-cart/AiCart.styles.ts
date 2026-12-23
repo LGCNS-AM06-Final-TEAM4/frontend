@@ -67,7 +67,6 @@ export const CookToggle = styled.div`
   border-radius: 1.25rem;
 `;
 
-// 바깥 패딩 안쪽 영역, 인디케이터 너비를 칸 수로 나눈 비율로 줄 수 있게 함
 export const CookTrack = styled.div`
   position: relative;
   display: flex;
@@ -133,7 +132,6 @@ export const ExampleBubble = styled.button`
   border-radius: ${({ theme }) => theme.radius.r12};
 `;
 
-// 예시 카드와의 간격은 Content gap(s24)에 s16을 더해 40px
 export const Popular = styled.section`
   display: flex;
   flex-direction: column;
