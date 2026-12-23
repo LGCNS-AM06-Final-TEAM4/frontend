@@ -24,7 +24,7 @@ export const Content = styled.main`
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: ${({ theme }) => theme.spacing.s8};
+  gap: ${({ theme }) => theme.spacing.s16};
   align-items: center;
   justify-content: center;
   padding: 0 ${({ theme }) => theme.spacing.s24};
@@ -56,10 +56,9 @@ export const Description = styled.p`
 
 export const Dots = styled.span`
   display: inline-flex;
-  gap: ${({ theme }) => theme.spacing.s8};
+  gap: ${({ theme }) => theme.spacing.s16};
   align-items: flex-end;
   justify-content: center;
-  width: 2.875rem;
   height: 2.125rem;
 `;
 
