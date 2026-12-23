@@ -9,16 +9,23 @@ interface TopBarProps {
   right?: ReactNode;
   onBack?: () => void;
   hideOnScroll?: boolean;
+  transparent?: boolean;
 }
 
-export default function TopBar({ title, right, onBack, hideOnScroll = true }: TopBarProps) {
+export default function TopBar({
+  title,
+  right,
+  onBack,
+  hideOnScroll = true,
+  transparent = false,
+}: TopBarProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const headerRef = useRef<HTMLElement>(null);
   const hideStyle = useHideOnScroll(headerRef, 'top', pathname, hideOnScroll);
 
   return (
-    <S.Header ref={headerRef} style={hideStyle}>
+    <S.Header ref={headerRef} style={hideStyle} $transparent={transparent}>
       <S.BackButton type="button" aria-label="뒤로 가기" onClick={onBack ?? (() => navigate(-1))}>
         <BackIcon />
       </S.BackButton>
