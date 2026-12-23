@@ -10,6 +10,7 @@ export default function Toaster() {
   const current = useToastStore((state) => state.current);
   const hide = useToastStore((state) => state.hide);
   const bottomInset = useToastStore((state) => state.bottomInset);
+  const extraBottomInset = useToastStore((state) => state.extraBottomInset);
 
   useEffect(() => {
     if (!current) return;
@@ -24,8 +25,8 @@ export default function Toaster() {
       {...{ [TOAST_REGION_ATTR]: '' }}
       style={{
         bottom: bottomInset
-          ? `calc(${bottomInset}px + 0.5rem)`
-          : 'calc(1.5rem + env(safe-area-inset-bottom))',
+          ? `calc(${bottomInset + extraBottomInset}px + 0.5rem)`
+          : `calc(${extraBottomInset}px + 1.5rem + env(safe-area-inset-bottom))`,
       }}
     >
       {current && (
