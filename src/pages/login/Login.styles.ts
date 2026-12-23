@@ -1,7 +1,6 @@
 import styled from 'styled-components';
 
-// Sign in with Google Light 브랜드 가이드 전용 색상 (테두리·텍스트 예외 규정)
-const GOOGLE_BUTTON_BORDER = '#747775';
+// Sign in with Google Light 브랜드 가이드 전용 텍스트 색상
 const GOOGLE_BUTTON_TEXT = '#1F1F1F';
 
 export const Page = styled.main`
@@ -67,7 +66,6 @@ export const GoogleButton = styled.button`
   -webkit-user-select: none;
   touch-action: manipulation;
   background-color: ${({ theme }) => theme.colors.grayScale.white};
-  border: 0.0625rem solid ${GOOGLE_BUTTON_BORDER};
   border-radius: ${({ theme }) => theme.radius.r12};
   box-shadow: ${({ theme }) => theme.dropShadow.ds200};
   transition:
