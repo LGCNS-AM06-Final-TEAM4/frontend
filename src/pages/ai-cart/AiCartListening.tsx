@@ -176,7 +176,7 @@ export default function AiCartListening() {
           <S.Mole pose="detective" width="2.8877rem" />
         </S.MoleBox>
         <S.StatusTitle aria-live="polite">{TITLE[phase]}</S.StatusTitle>
-        <S.CloseButton type="button" aria-label="닫기" onClick={close}>
+        <S.CloseButton size="M" aria-label="닫기" onClick={close}>
           <CloseIcon />
         </S.CloseButton>
       </S.Status>
