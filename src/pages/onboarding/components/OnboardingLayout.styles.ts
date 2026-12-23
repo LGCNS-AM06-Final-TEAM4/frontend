@@ -4,7 +4,7 @@ export const Page = styled.div`
   position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  flex: 1;
   overflow-x: clip;
   background-color: ${({ theme }) => theme.colors.grayScale.gy50};
 `;
