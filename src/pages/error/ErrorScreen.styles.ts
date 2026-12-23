@@ -1,4 +1,5 @@
 import styled from 'styled-components';
+import IconButton from '@/components/IconButton';
 
 export {
   Content,
@@ -15,21 +16,8 @@ export const FallbackHeader = styled.header`
   padding: ${({ theme }) => theme.spacing.s8} ${({ theme }) => theme.spacing.s24};
 `;
 
-export const FallbackBackButton = styled.button`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
+export const FallbackBackButton = styled(IconButton)`
   margin-left: -0.625rem;
-  color: ${({ theme }) => theme.colors.grayScale.gy800};
-  touch-action: manipulation;
-  user-select: none;
-
-  svg {
-    width: 1.5rem;
-    height: 1.5rem;
-  }
 `;
 
 export const Footer = styled.div`
