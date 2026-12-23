@@ -20,6 +20,11 @@ export const Content = styled(Dialog.Content)`
   text-align: center;
 `;
 
+export const IllustrationSpacer = styled.div`
+  width: 0.0625rem;
+  height: ${({ theme }) => theme.spacing.s4};
+`;
+
 export const Title = styled(Dialog.Title)`
   ${({ theme }) => theme.typography.header.h4};
   color: ${({ theme }) => theme.colors.grayScale.gy800};

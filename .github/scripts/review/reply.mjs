@@ -16,6 +16,8 @@ import {
   resolveProviders,
   sanitizeOutputText,
 } from './shared.mjs';
+import { collectSecrets, createSafeLogger, describeSkip, isReviewCommand } from './core.mjs';
+import { softenText } from './text.mjs';
 import {
   addLearning,
   isCriticalSecurityRule,
@@ -67,7 +69,7 @@ export function parseSlashCommand(body) {
   const trimmed = String(body ?? '').trim();
   if (!trimmed) return null;
 
-  if (/(?:^|\n)\s*\/review(?:\s|$)/i.test(trimmed)) {
+  if (isReviewCommand(body)) {
     return { type: 'review' };
   }
 
@@ -175,7 +177,7 @@ async function postReply({
   token,
   fetchImpl,
 }) {
-  const sanitized = sanitizeOutputText(body, models);
+  const sanitized = softenText(sanitizeOutputText(body, models));
   const fullBody = `${REPLY_MARKER}\n${sanitized}`;
   const url =
     eventName === 'pull_request_review_comment' && rootCommentId
@@ -234,13 +236,15 @@ export async function runReviewReply({
   env = process.env,
   fetchImpl = fetch,
   sleepImpl = defaultSleep,
-  logger = console,
+  logger: rawLogger = console,
   timeoutMs = REQUEST_TIMEOUT_MS,
   deadlineMs = GLOBAL_DEADLINE_MS,
   nowImpl = Date.now,
   repoRoot = process.cwd(),
   runCodeReviewImpl = null,
 } = {}) {
+  const secrets = collectSecrets(env);
+  const logger = createSafeLogger(rawLogger, secrets);
   const activeEventName = eventName ?? env.GITHUB_EVENT_NAME ?? '';
   const sender = event?.sender ?? event?.comment?.user;
   const comment = event?.comment;
@@ -344,7 +348,7 @@ export async function runReviewReply({
     const replyText =
       reviewResult?.status === 'completed'
         ? `전체 PR diff 기준으로 코드 리뷰를 다시 실행했습니다 (인라인 ${reviewResult.postedInlineCount ?? 0}건, 일반 ${reviewResult.generalCount ?? 0}건).`
-        : `코드 리뷰 재실행을 건너뛰었거나 완료하지 못했습니다 (사유: ${reviewResult?.reason ?? 'unknown'}).`;
+        : describeSkip(reviewResult?.reason);
     await postReply({
       eventName: activeEventName,
       repository,
@@ -414,7 +418,6 @@ export async function runReviewReply({
     return { status: 'skipped', reason: 'missing_api_keys' };
   }
 
-  const secrets = [env.ORCAROUTER_API_KEY, env.OPENROUTER_API_KEY, githubToken].filter(Boolean);
   const deadline = createDeadline(deadlineMs, nowImpl);
 
   try {

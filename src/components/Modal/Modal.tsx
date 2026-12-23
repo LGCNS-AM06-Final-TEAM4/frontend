@@ -1,5 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import Button from '@/components/Button';
+import MoleSticker, { type MolePose } from '@/components/MoleSticker';
 import { keepOpenOnToast } from '@/components/Toast';
 import { useBackToClose } from '@/hooks/useBackToClose';
 import { useFocusReturn } from '@/hooks/useFocusReturn';
@@ -10,6 +11,7 @@ interface ModalProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
+  pose?: MolePose;
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
@@ -21,6 +23,7 @@ export default function Modal({
   onOpenChange,
   title,
   description,
+  pose,
   confirmLabel = '확인',
   cancelLabel,
   danger = false,
@@ -38,6 +41,12 @@ export default function Modal({
           onPointerDownOutside={keepOpenOnToast}
           {...(!description && { 'aria-describedby': undefined })}
         >
+          {pose && (
+            <>
+              <MoleSticker pose={pose} width="5.25rem" aspectRatio="7 / 6" />
+              <S.IllustrationSpacer aria-hidden />
+            </>
+          )}
           <S.Title>{title}</S.Title>
           {description && <S.Description>{description}</S.Description>}
           <S.Buttons>

@@ -129,13 +129,13 @@ export const PersonaDescription = styled.span`
 export const OccasionCard = styled(Card)`
   display: flex;
   flex-direction: column;
-  gap: ${({ theme }) => theme.spacing.s8};
+  gap: ${({ theme }) => theme.spacing.s24};
   width: 100%;
 `;
 
 export const OccasionHeader = styled.div`
   display: flex;
-  gap: ${({ theme }) => theme.spacing.s8};
+  gap: 0.75rem;
   align-items: center;
 `;
 

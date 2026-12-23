@@ -35,6 +35,25 @@ import {
   sanitizeOutputText,
 } from './review/shared.mjs';
 import {
+  collectSecrets,
+  createCallBudget,
+  createSafeLogger,
+  describeScope,
+  explainFailure,
+  findFilesWithoutDiff,
+  findStartBlocker,
+  formatCoverageNotices,
+  formatUnseenMarker,
+  hasDiff,
+  readUnseenMarker,
+  rebalanceChunks,
+  reserveDeadline,
+  reviewInChunks,
+  skipReview,
+  writeStepSummary,
+} from './review/core.mjs';
+import { INTERACTION_GUIDE, dedupeFindings, isSameFinding, softenText } from './review/text.mjs';
+import {
   buildDiffContext,
   chunkFilesForReview,
   collectLocalFileContext,
@@ -55,7 +74,7 @@ import {
   verifyFindings,
 } from './review/verifier.mjs';
 import { loadTeamMemory } from './review/memory.mjs';
-import { notifyDiscordReview } from './review/discord.mjs';
+import { notifyDiscordReview, notifyDiscordReviewFailure } from './review/discord.mjs';
 
 export {
   COMPACT_DIFF_CHARS,
@@ -102,7 +121,7 @@ const OMISSION_PLACEHOLDER_PATTERNS = [
 ];
 
 const RISK_PRIORITY = { 낮음: 1, 보통: 2, 높음: 3 };
-export const VERIFIER_RESERVE_MS = 60_000;
+export { POST_RESERVE_MS as VERIFIER_RESERVE_MS } from './review/core.mjs';
 const EMPTY_LOCAL_CONTEXT = {
   fileContexts: new Map(),
   fileContextText: '',
@@ -121,6 +140,8 @@ export async function callProvidersWithFallback({
   timeoutMs = REQUEST_TIMEOUT_MS,
   deadline = null,
   logger = console,
+  failures = null,
+  budget = undefined,
 }) {
   const result = await callLlmJson({
     providers,
@@ -136,6 +157,8 @@ export async function callProvidersWithFallback({
     temperature: 0.2,
     logger,
     logTag: 'code-review',
+    failures,
+    budget,
   });
 
   if (!result) return null;
@@ -210,12 +233,14 @@ export function partitionFindings(
   models = DEFAULT_MODELS,
 ) {
   const existingKeys = new Set();
+  const known = [];
   for (const comment of existingReviewComments) {
     const path = normalizePath(comment?.path);
     const line = comment?.line ?? comment?.original_line ?? null;
     const title = sanitizeOutputText(extractTitleFromReviewComment(comment), models);
     if (path && line != null && title) {
       existingKeys.add(makeFindingKey(path, line, title));
+      known.push({ path, line, title });
     }
   }
 
@@ -230,11 +255,17 @@ export function partitionFindings(
 
     if (finding.line != null && validLines?.has(finding.line)) {
       const key = makeFindingKey(path, finding.line, sanitizedTitle);
-      if (existingKeys.has(key)) {
+      if (
+        existingKeys.has(key) ||
+        known.some((item) =>
+          isSameFinding(item, { path, line: finding.line, title: sanitizedTitle }),
+        )
+      ) {
         skippedDuplicateCount += 1;
         continue;
       }
       existingKeys.add(key);
+      known.push({ path, line: finding.line, title: sanitizedTitle });
 
       let normalizedStartLine = null;
       let suggestionFallback = false;
@@ -327,7 +358,7 @@ export function renderInlineComment(finding, models = DEFAULT_MODELS, rightLines
   if (finding.suggestion) {
     proseParts.push('', '**제안**', finding.suggestion);
   }
-  const renderedProse = sanitizeOutputText(proseParts.join('\n'), models);
+  const renderedProse = softenText(sanitizeOutputText(proseParts.join('\n'), models));
 
   const rawSuggestedCode = normalizeSuggestedCode(finding.suggested_code);
   const normalizedRawCode = rawSuggestedCode ? normalizeCodeWhitespace(rawSuggestedCode) : '';
@@ -404,7 +435,9 @@ export function renderSummaryComment({
   inlineCount = 0,
   skippedDuplicateCount = 0,
   reviewedFileCount = 0,
-  truncated = false,
+  failedPaths = [],
+  omittedPaths = [],
+  incomplete = false,
   verifierFallback = false,
   isIncremental = false,
   baseSha = null,
@@ -434,7 +467,6 @@ export function renderSummaryComment({
 
   const marker = headSha ? formatReviewMarker(headSha) : REVIEW_MARKER;
   const lines = [
-    marker,
     REVIEW_HEADER,
     '',
     `- ${metaParts.join(' | ')}`,
@@ -519,15 +551,17 @@ export function renderSummaryComment({
     );
   }
 
-  if (truncated) {
-    lines.push(
-      '',
-      '> 참고: diff 분량이 상한을 초과하여 일부 파일은 축약된 범위에서 검토되었습니다.',
-    );
+  for (const notice of formatCoverageNotices({ failedPaths, omittedPaths })) {
+    lines.push('', notice);
   }
 
-  if (totalIssues === 0) {
-    lines.push('', '치명적 결함이나 주요 이슈가 발견되지 않았습니다.');
+  if (totalIssues === 0 && reviewedFileCount > 0) {
+    lines.push(
+      '',
+      incomplete
+        ? '검토를 마친 범위에서 확정된 주요 이슈는 없습니다.'
+        : '치명적 결함이나 주요 이슈가 발견되지 않았습니다.',
+    );
   } else if (inlineCount > 0) {
     lines.push('', `인라인 리뷰 코멘트로 ${inlineCount}건을 등록했습니다.`);
   } else if (generalFindings.length === 0 && skippedDuplicateCount > 0) {
@@ -547,7 +581,15 @@ export function renderSummaryComment({
     }
   }
 
-  return sanitizeOutputText(lines.join('\n'), models);
+  lines.push('', INTERACTION_GUIDE);
+
+  return [
+    marker,
+    softenText(sanitizeOutputText(lines.join('\n'), models)),
+    formatUnseenMarker(omittedPaths),
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 export function buildSystemPrompt() {
@@ -624,6 +666,7 @@ export function buildUserPrompt({
   priorDiscussionText = '',
   memoryText = '',
   chunkInfo = '',
+  scopeNote = '',
 }) {
   const parts = [
     '아래 PR 변경 사항을 검토하고 지정된 JSON 스키마로만 응답하세요.',
@@ -634,6 +677,9 @@ export function buildUserPrompt({
 
   if (chunkInfo) {
     parts.push(`Review Scope: ${escapeUntrustedTag(chunkInfo)}`);
+  }
+  if (scopeNote) {
+    parts.push('', scopeNote);
   }
   if (dependencySummary) {
     parts.push('', `Package Dependencies: ${escapeUntrustedTag(dependencySummary)}`);
@@ -659,10 +705,9 @@ export function buildUserPrompt({
   return parts.join('\n');
 }
 
-function mergeChunkReviews(reviews) {
+export function mergeChunkReviews(reviews) {
   if (reviews.length === 1) return reviews[0];
 
-  const summaries = [];
   const highlights = [];
   const walkthroughByPath = new Map();
   const findings = [];
@@ -671,7 +716,6 @@ function mergeChunkReviews(reviews) {
   let minScore = null;
 
   for (const rev of reviews) {
-    if (rev.summary) summaries.push(rev.summary);
     for (const h of rev.highlights ?? []) {
       if (highlights.length < 2 && !highlights.includes(h)) {
         highlights.push(h);
@@ -697,7 +741,8 @@ function mergeChunkReviews(reviews) {
   }
 
   return {
-    summary: summaries.slice(0, 3).join(' '),
+    summary: [...new Set(reviews.map((rev) => rev.summary))].join(' '),
+    judgements: reviews.map(({ score, verdict }) => ({ score, verdict })),
     score: minScore,
     risk: worstRisk,
     verdict: null,
@@ -708,11 +753,61 @@ function mergeChunkReviews(reviews) {
   };
 }
 
+function findSummaryComment(comments) {
+  return comments.find(
+    (comment) =>
+      (!comment?.user ||
+        comment.user.type === 'Bot' ||
+        comment.user.login === 'github-actions[bot]') &&
+      typeof comment?.body === 'string' &&
+      hasReviewMarker(comment.body),
+  );
+}
+
+/** 리뷰를 남기지 못한 실행을 작업 요약과 Discord에 알린다. 비밀값과 웹훅 주소는 가린다. */
+async function reportReviewFailure({
+  env,
+  repository,
+  prNumber,
+  pr,
+  reason,
+  failures = [],
+  models,
+  fetchImpl,
+  logger,
+}) {
+  const secrets = collectSecrets(env);
+  const details = failures.slice(0, 6).map((item) => `${item.provider}: ${item.reason}`);
+  writeStepSummary({
+    env,
+    logger,
+    lines: [
+      '### PR 코드 리뷰 실패',
+      '',
+      `- PR: ${repository}#${prNumber}`,
+      `- 사유: ${reason}`,
+      ...details.map((detail) => `- ${detail}`),
+    ],
+  });
+  await notifyDiscordReviewFailure({
+    env,
+    fetchImpl,
+    logger,
+    repoLabel: 'FE',
+    prNumber,
+    prTitle: redactSecrets(pr?.title, secrets),
+    prUrl: pr?.html_url || `https://github.com/${repository}/pull/${prNumber}`,
+    reason,
+    failureSummary: redactSecrets([...new Set(details)].join('\n'), secrets),
+    models,
+  });
+}
+
 export async function runCodeReview({
   env = process.env,
   fetchImpl = fetch,
   sleepImpl = defaultSleep,
-  logger = console,
+  logger: rawLogger = console,
   timeoutMs = REQUEST_TIMEOUT_MS,
   deadlineMs = GLOBAL_DEADLINE_MS,
   nowImpl = Date.now,
@@ -720,6 +815,8 @@ export async function runCodeReview({
   forceFullDiff = false,
   useLocalCheckout = true,
 } = {}) {
+  const secrets = collectSecrets(env);
+  const logger = createSafeLogger(rawLogger, secrets);
   const orcaRouterApiKey = env.ORCAROUTER_API_KEY?.trim() ?? '';
   const openRouterApiKey = env.OPENROUTER_API_KEY?.trim() ?? '';
   if (!orcaRouterApiKey && !openRouterApiKey) {
@@ -743,49 +840,55 @@ export async function runCodeReview({
     return { status: 'skipped', reason: 'fallback_provider_disabled' };
   }
   const allModels = [...new Set(providers.flatMap((provider) => provider.models))];
-  const secrets = [
-    orcaRouterApiKey,
-    openRouterApiKey,
-    githubToken,
-    env.DISCORD_WEBHOOK_FE_FEED?.trim(),
-    env.DISCORD_WEBHOOK_PR_REVIEW?.trim(),
-    env.DISCORD_WEBHOOK_CI_ALERT?.trim(),
-  ].filter(Boolean);
   const deadline = createDeadline(deadlineMs, nowImpl);
+  let pr = null;
+  const report = (reason, failures = []) =>
+    reportReviewFailure({
+      env,
+      repository,
+      prNumber,
+      pr,
+      reason,
+      failures,
+      models: allModels,
+      fetchImpl,
+      logger,
+    });
 
   try {
     const prUrl = `${GITHUB_API_BASE}/repos/${repository}/pulls/${prNumber}`;
     const prResponse = await githubRequest(prUrl, { token: githubToken, fetchImpl });
     if (!prResponse.ok) {
       logger.warn(`[code-review] PR 메타데이터 조회 실패: HTTP ${prResponse.status}`);
+      await report('pr_fetch_failed');
       return { status: 'failed_gracefully', reason: 'pr_fetch_failed' };
     }
-    const pr = await prResponse.json();
+    pr = await prResponse.json();
     const headSha = pr.head?.sha ?? null;
+    const blocker = findStartBlocker({
+      pr,
+      repository,
+      checkoutSha: useLocalCheckout ? env.CHECKOUT_SHA : '',
+    });
+    if (blocker) return skipReview({ env, logger, reason: blocker });
 
     const issueCommentsUrl = `${GITHUB_API_BASE}/repos/${repository}/issues/${prNumber}/comments?per_page=100`;
     const reviewCommentsUrl = `${prUrl}/comments?per_page=100`;
-    const [prFiles, existingIssueComments, existingReviewComments] = await Promise.all([
+    const [prFiles, ...existingComments] = await Promise.all([
       fetchGitHubPages(`${prUrl}/files?per_page=100`, { token: githubToken, fetchImpl }),
       fetchGitHubPages(issueCommentsUrl, { token: githubToken, fetchImpl }),
       fetchGitHubPages(reviewCommentsUrl, { token: githubToken, fetchImpl }),
     ]);
 
-    const existingSummary = existingIssueComments.find(
-      (comment) =>
-        (!comment?.user ||
-          comment.user.type === 'Bot' ||
-          comment.user.login === 'github-actions[bot]') &&
-        typeof comment?.body === 'string' &&
-        hasReviewMarker(comment.body),
-    );
-    const lastReviewedSha = parseReviewMarkerSha(existingSummary?.body);
+    let [existingIssueComments, existingReviewComments] = existingComments;
+    const previousSummary = findSummaryComment(existingIssueComments);
+    const lastReviewedSha = parseReviewMarkerSha(previousSummary?.body);
 
     // Always anchor validLinesByPath / rightLinesByPath to PR /files to prevent 422 on incremental reviews.
     const prDiffContext = buildDiffContext(prFiles, MAX_DIFF_CHARS);
 
     const {
-      files: targetFiles,
+      files: candidateFiles,
       isIncremental,
       baseSha,
     } = await fetchIncrementalFiles({
@@ -799,12 +902,52 @@ export async function runCodeReview({
       logger,
     });
 
-    const fullDiffContext = isIncremental
-      ? buildDiffContext(targetFiles, MAX_DIFF_CHARS)
-      : prDiffContext;
-    if (fullDiffContext.reviewedFileCount === 0 || !fullDiffContext.diffText.trim()) {
-      logger.log('[code-review] 검토 대상 코드 변경이 없어 리뷰를 건너뜁니다.');
-      return { status: 'skipped', reason: 'no_reviewable_files' };
+    const targetFiles = candidateFiles.filter(
+      (file) => hasDiff(file) && !shouldExcludeFile(file.filename),
+    );
+    const targetPaths = targetFiles.map((file) => normalizePath(file.filename));
+    // 이번에 다시 보지 않는 파일 가운데 앞에서 못 본 것은 계속 못 본 파일로 남긴다.
+    const prPaths = new Set(prFiles.map((file) => normalizePath(file.filename)));
+    const previouslyUnseen = readUnseenMarker(previousSummary?.body);
+    const alreadyUnseen = [
+      ...findFilesWithoutDiff(prFiles, shouldExcludeFile),
+      ...previouslyUnseen.filter((p) => prPaths.has(p) && !targetPaths.includes(p)),
+    ];
+    const postSummary = async (summary) => {
+      const existing = findSummaryComment(existingIssueComments);
+      const response = await githubRequest(
+        existing
+          ? `${GITHUB_API_BASE}/repos/${repository}/issues/comments/${existing.id}`
+          : `${GITHUB_API_BASE}/repos/${repository}/issues/${prNumber}/comments`,
+        {
+          token: githubToken,
+          method: existing ? 'PATCH' : 'POST',
+          body: {
+            body: renderSummaryComment({ ...summary, isIncremental, baseSha, models: allModels }),
+          },
+          fetchImpl,
+        },
+      );
+      if (response.ok) return null;
+      logger.warn(`[code-review] 요약 코멘트 등록 실패: HTTP ${response.status}`);
+      await report('summary_post_failed');
+      return { status: 'failed_gracefully', reason: 'summary_post_failed' };
+    };
+
+    if (targetFiles.length === 0) {
+      logger.log('[code-review] 검토 대상 코드 변경이 없어 모델을 부르지 않습니다.');
+      // 못 본 파일이 새로 생겼거나, 앞에서 못 본 파일이 PR에서 빠졌으면 안내를 고쳐 쓴다.
+      const failed =
+        alreadyUnseen.length + previouslyUnseen.length > 0 &&
+        (await postSummary({
+          review: {
+            summary: '이번에 검토할 수 있는 코드 변경이 없습니다.',
+            risk: alreadyUnseen.length > 0 ? '보통' : '낮음',
+          },
+          omittedPaths: alreadyUnseen,
+          headSha,
+        }));
+      return failed || { status: 'skipped', reason: 'no_reviewable_files' };
     }
 
     const [linkedIssues, reviewThreads, teamMemory] = await Promise.all([
@@ -835,99 +978,99 @@ export async function runCodeReview({
       issueComments: existingIssueComments,
     });
 
-    const fileChunks = chunkFilesForReview(targetFiles);
-    const chunkReviews = [];
-    let anyChunkTruncated = fullDiffContext.truncated;
-    let anyCompactUsed = false;
+    const moduleChunks = chunkFilesForReview(targetFiles);
+    const fileChunks = rebalanceChunks(moduleChunks);
+    const llmFailures = [];
+    const fileContexts = new Map();
+    // v3가 길이 초과 뒤 줄여 보낼 수 있던 묶음만 센다. 줄여도 같은 요청이면 v3도 다시 보내지 않았다.
+    const compactable = moduleChunks.filter((group) => {
+      const context = useLocalCheckout
+        ? collectLocalFileContext(group, { repoRoot })
+        : EMPTY_LOCAL_CONTEXT;
+      return (
+        context.fileContextText ||
+        context.oneHopText ||
+        buildDiffContext(group, COMPACT_DIFF_CHARS).truncated
+      );
+    });
+    const budget = createCallBudget({ compactRetries: compactable.length * allModels.length });
+    const chunkDeadline = reserveDeadline(deadline);
 
-    for (let idx = 0; idx < fileChunks.length; idx += 1) {
-      if (deadline.isExpired()) {
-        logger.warn('[code-review] 전역 실행 예산 소진으로 남은 청크 검토를 중단합니다.');
-        break;
+    const callChunk = async (
+      chunkFiles,
+      { total, timeoutMs: chunkTimeoutMs, allowCompact = false, useCompact = false },
+    ) => {
+      const chunkContext =
+        useLocalCheckout && total > 1
+          ? collectLocalFileContext(chunkFiles, { repoRoot })
+          : localContext;
+      for (const [filePath, snippet] of chunkContext.fileContexts) {
+        fileContexts.set(filePath, snippet);
       }
-      if (idx > 0 && deadline.remainingMs() < VERIFIER_RESERVE_MS) {
-        logger.warn(
-          '[code-review] Pass 2 검증 예산(60초) 확보를 위해 추가 청크 검토를 건너뜁니다.',
-        );
-        break;
-      }
 
-      const chunkFiles = fileChunks[idx];
-      const chunkDiff =
-        fileChunks.length === 1 ? fullDiffContext : buildDiffContext(chunkFiles, MAX_DIFF_CHARS);
-      if (!chunkDiff.diffText.trim()) continue;
-      if (chunkDiff.truncated) anyChunkTruncated = true;
+      const promptBase = {
+        title: pr.title ?? '',
+        body: pr.body ?? '',
+        dependencySummary: chunkContext.dependencySummary,
+        priorDiscussionText,
+        memoryText: teamMemory.promptText,
+        chunkInfo: isIncremental ? `Incremental diff from ${baseSha?.slice(0, 7)}` : '',
+        scopeNote: describeScope(chunkFiles.length, total),
+      };
+      const fullDiff = buildDiffContext(chunkFiles, MAX_DIFF_CHARS);
+      const compactDiff = buildDiffContext(chunkFiles, COMPACT_DIFF_CHARS);
+      const compactPrompt = buildUserPrompt({ ...promptBase, diffText: compactDiff.diffText });
+      const fullPrompt = buildUserPrompt({
+        ...promptBase,
+        diffText: fullDiff.diffText,
+        fileContextText: chunkContext.fileContextText,
+        oneHopText: chunkContext.oneHopText,
+      });
 
-      const chunkLocalContext = !useLocalCheckout
-        ? EMPTY_LOCAL_CONTEXT
-        : fileChunks.length === 1
-          ? localContext
-          : collectLocalFileContext(chunkFiles, { repoRoot });
-      const chunkInfo =
-        fileChunks.length > 1
-          ? `Chunk ${idx + 1}/${fileChunks.length} (${chunkFiles.length} files)`
-          : isIncremental
-            ? `Incremental diff from ${baseSha?.slice(0, 7) ?? 'previous'}`
-            : '';
-
-      const remainingMs = deadline.remainingMs();
-      const chunkTimeoutMs =
-        remainingMs > VERIFIER_RESERVE_MS
-          ? Math.min(timeoutMs, Math.max(15_000, remainingMs - VERIFIER_RESERVE_MS))
-          : timeoutMs;
-
-      const chunkResult = await callProvidersWithFallback({
+      const chunkFailures = [];
+      const result = await callProvidersWithFallback({
         providers,
         systemPrompt: buildSystemPrompt(),
-        userPrompt: buildUserPrompt({
-          title: pr.title ?? '',
-          body: pr.body ?? '',
-          diffText: chunkDiff.diffText,
-          dependencySummary: chunkLocalContext.dependencySummary,
-          fileContextText: chunkLocalContext.fileContextText,
-          oneHopText: chunkLocalContext.oneHopText,
-          priorDiscussionText,
-          memoryText: teamMemory.promptText,
-          chunkInfo,
-        }),
-        getCompactUserPrompt: () => {
-          const compactDiff = buildDiffContext(chunkFiles, COMPACT_DIFF_CHARS);
-          if (!compactDiff.diffText.trim()) return '';
-          return buildUserPrompt({
-            title: pr.title ?? '',
-            body: pr.body ?? '',
-            diffText: compactDiff.diffText,
-            dependencySummary: chunkLocalContext.dependencySummary,
-            priorDiscussionText,
-            memoryText: teamMemory.promptText,
-            chunkInfo,
-          });
-        },
+        userPrompt: useCompact ? compactPrompt : fullPrompt,
+        compactUserPrompt: allowCompact ? compactPrompt : '',
         fetchImpl,
         sleepImpl,
         timeoutMs: chunkTimeoutMs,
-        deadline,
+        deadline: chunkDeadline,
         logger,
+        failures: chunkFailures,
+        budget,
       });
+      llmFailures.push(...chunkFailures);
+      return {
+        review: result?.review,
+        failure: chunkFailures.at(-1)?.kind,
+        omittedPaths: (useCompact || result?.usedCompactDiff ? compactDiff : fullDiff).omittedPaths,
+      };
+    };
 
-      if (chunkResult) {
-        chunkReviews.push(chunkResult.review);
-        if (chunkResult.usedCompactDiff) anyCompactUsed = true;
-      }
+    const { reviews, failedPaths, omittedPaths } = await reviewInChunks({
+      chunks: fileChunks,
+      callChunk,
+      budget,
+      requestTimeoutMs: timeoutMs,
+    });
+
+    if (reviews.length === 0) {
+      const reason = explainFailure(llmFailures, chunkDeadline);
+      await report(reason, llmFailures);
+      return { status: 'failed_gracefully', reason, llmCalls: budget.used };
     }
 
-    if (chunkReviews.length === 0) {
-      return { status: 'failed_gracefully', reason: 'all_models_failed' };
-    }
-
-    const mergedReview = mergeChunkReviews(chunkReviews);
+    const mergedReview = mergeChunkReviews(reviews);
+    mergedReview.findings = dedupeFindings(mergedReview.findings);
 
     // Conditional Pass 2 Skeptical Verifier (0 LLM calls when candidates == 0).
     const verified = await verifyFindings({
       candidates: mergedReview.findings,
       existingNotes: mergedReview.notes,
       providers,
-      fileContexts: localContext.fileContexts,
+      fileContexts,
       oneHopText: localContext.oneHopText,
       priorDiscussionText,
       memoryText: teamMemory.promptText,
@@ -938,9 +1081,44 @@ export async function runCodeReview({
       timeoutMs,
       deadline,
       logger,
+      budget,
+    });
+    const unseenPaths = [...omittedPaths, ...alreadyUnseen];
+    const incomplete =
+      failedPaths.length > 0 || unseenPaths.length > 0 || verified.verifierFallback;
+    const reviewedFileCount = targetPaths.filter(
+      (p) => !failedPaths.includes(p) && !omittedPaths.includes(p),
+    ).length;
+
+    const reconciledReview = reconcileReviewAssessment(mergedReview, verified.findings, {
+      incomplete,
+      reviewedFileCount,
+      unseenFileCount: new Set([...failedPaths, ...unseenPaths]).size,
     });
 
-    const reconciledReview = reconcileReviewAssessment(mergedReview, verified.findings);
+    // 검토하는 동안 새 커밋이 왔거나 다른 실행이 댓글을 남겼을 수 있어, 올리기 직전에 다시 읽는다.
+    try {
+      const latestResponse = await githubRequest(prUrl, { token: githubToken, fetchImpl });
+      const latestSha = latestResponse.ok ? (await latestResponse.json())?.head?.sha : headSha;
+      if (latestSha && latestSha !== headSha) {
+        return skipReview({ env, logger, budget, reason: 'superseded' });
+      }
+      [existingIssueComments, existingReviewComments] = await Promise.all(
+        [issueCommentsUrl, reviewCommentsUrl].map((url) =>
+          fetchGitHubPages(url, { token: githubToken, fetchImpl }),
+        ),
+      );
+    } catch (error) {
+      logger.warn(
+        `[code-review] 게시 전 상태 재확인을 건너뜁니다: ${redactSecrets(error?.message ?? error, secrets)}`,
+      );
+    }
+
+    const latestReviewedSha = parseReviewMarkerSha(findSummaryComment(existingIssueComments)?.body);
+    const partial = failedPaths.length > 0 || verified.verifierFallback;
+    if (headSha && latestReviewedSha === headSha && (partial || isIncremental)) {
+      return skipReview({ env, logger, budget, reason: 'already_reviewed' });
+    }
 
     const { inlineFindings, generalFindings, skippedDuplicateCount } = partitionFindings(
       verified.findings,
@@ -988,42 +1166,20 @@ export async function runCodeReview({
       }
     }
 
-    const summaryBody = renderSummaryComment({
+    const summaryFailure = await postSummary({
       review: reconciledReview,
       generalFindings: finalGeneralFindings,
       notes: verified.notes,
       inlineCount: postedInlineCount,
       skippedDuplicateCount,
-      reviewedFileCount: fullDiffContext.reviewedFileCount,
-      truncated: anyChunkTruncated || anyCompactUsed,
+      reviewedFileCount,
+      failedPaths,
+      omittedPaths: unseenPaths,
+      incomplete,
       verifierFallback: verified.verifierFallback,
-      isIncremental,
-      baseSha,
-      headSha,
-      models: allModels,
+      headSha: failedPaths.length > 0 ? latestReviewedSha : headSha,
     });
-
-    const summaryResponse = existingSummary
-      ? await githubRequest(
-          `${GITHUB_API_BASE}/repos/${repository}/issues/comments/${existingSummary.id}`,
-          {
-            token: githubToken,
-            method: 'PATCH',
-            body: { body: summaryBody },
-            fetchImpl,
-          },
-        )
-      : await githubRequest(`${GITHUB_API_BASE}/repos/${repository}/issues/${prNumber}/comments`, {
-          token: githubToken,
-          method: 'POST',
-          body: { body: summaryBody },
-          fetchImpl,
-        });
-
-    if (!summaryResponse.ok) {
-      logger.warn(`[code-review] 요약 코멘트 등록 실패: HTTP ${summaryResponse.status}`);
-      return { status: 'failed_gracefully', reason: 'summary_post_failed' };
-    }
+    if (summaryFailure) return summaryFailure;
 
     try {
       await notifyDiscordReview({
@@ -1038,7 +1194,7 @@ export async function runCodeReview({
         score: reconciledReview.score,
         risk: reconciledReview.risk,
         verdict: reconciledReview.verdict,
-        reviewedFileCount: fullDiffContext.reviewedFileCount,
+        reviewedFileCount,
         findings: verified.findings,
         summary: reconciledReview.summary ?? '',
         models: allModels,
@@ -1053,6 +1209,7 @@ export async function runCodeReview({
       logger.warn(`[code-review] Discord 알림 전송을 건너뜁니다: ${discordMessage}`);
     }
 
+    logger.log(`[code-review] 리뷰 게시 완료 (LLM 호출: ${budget.used}회)`);
     return {
       status: 'completed',
       postedInlineCount,
@@ -1062,6 +1219,8 @@ export async function runCodeReview({
       verifierCalled: verified.verifierCalled,
       verifierFallback: verified.verifierFallback,
       chunkCount: fileChunks.length,
+      failedFileCount: failedPaths.length,
+      llmCalls: budget.used,
       isIncremental,
     };
   } catch (error) {
@@ -1070,6 +1229,7 @@ export async function runCodeReview({
       secrets,
     );
     logger.warn(`[code-review] 리뷰 처리 중 오류가 발생해 건너뜁니다: ${message}`);
+    await report('unexpected_error', [{ provider: 'runner', reason: message }]);
     return { status: 'failed_gracefully', reason: 'unexpected_error' };
   }
 }

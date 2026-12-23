@@ -2,7 +2,6 @@ name: code-review
 
 on:
   pull_request:
-    branches: [develop, main]
     types: [opened, reopened, synchronize, ready_for_review]
 
 concurrency:
@@ -20,11 +19,12 @@ jobs:
       github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -37,6 +37,7 @@ jobs:
           REVIEW_MODELS: ${{ vars.REVIEW_MODELS }}
           ALLOW_FALLBACK_PROVIDER: ${{ vars.ALLOW_FALLBACK_PROVIDER }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHECKOUT_SHA: ${{ github.event.pull_request.head.sha }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           DISCORD_WEBHOOK_FE_FEED: ${{ secrets.DISCORD_WEBHOOK_FE_FEED }}
           DISCORD_WEBHOOK_PR_REVIEW: ${{ secrets.DISCORD_WEBHOOK_PR_REVIEW }}
