@@ -2,6 +2,7 @@ export const ROUTES = {
   ROOT: '/',
   LOGIN: '/login',
   ONBOARDING: '/onboarding',
+  ONBOARDING_TYPE: '/onboarding/type',
   HOME: '/home',
   AI_CART: '/ai-cart',
   AI_CART_LISTENING: '/ai-cart/listening',
