@@ -1,0 +1,32 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="160" height="160" viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Agent/Orb">
+<circle id="glow" cx="80" cy="80" r="80" fill="url(#paint0_radial_0_101)"/>
+<g id="core" filter="url(#filter0_f_0_101)">
+<circle cx="80" cy="80" r="48" fill="url(#paint1_linear_0_101)"/>
+</g>
+<g id="ring" filter="url(#filter1_f_0_101)">
+<circle cx="80" cy="80" r="61" stroke-width="2" stroke="#4F46E5"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_f_0_101" x="2" y="2" width="156" height="156" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="15" result="effect1_foregroundBlur_0_101"/>
+</filter>
+<filter id="filter1_f_0_101" x="8" y="8" width="144" height="144" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="5" result="effect1_foregroundBlur_0_101"/>
+</filter>
+<radialGradient id="paint0_radial_0_101" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(80 80) scale(80)">
+<stop stop-color="#4F46E5" stop-opacity="0.35"/>
+<stop offset="1" stop-color="#4F46E5" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="paint1_linear_0_101" x1="45.7143" y1="45.7143" x2="114.286" y2="114.286" gradientUnits="userSpaceOnUse">
+<stop stop-color="#EEEDFD"/>
+<stop offset="0.55" stop-color="#4F46E5"/>
+<stop offset="1" stop-color="#3730A3"/>
+</linearGradient>
+</defs>
+</svg>
