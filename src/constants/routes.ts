@@ -16,6 +16,8 @@ export const ROUTES = {
   AI_CART_COMBO: '/ai-cart/combos/:comboId',
   AI_CART_DONE: '/ai-cart/done',
   LOADING_ANSWER: '/loading-answer',
+  LOADING: '/loading',
+  ERROR: '/error',
   CART: '/cart',
   COMMUNITY: '/community',
   MYPAGE: '/mypage',
