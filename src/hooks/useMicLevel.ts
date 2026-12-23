@@ -4,12 +4,16 @@ const RMS_FLOOR = 0.01;
 const RMS_RANGE = 0.2;
 const SMOOTHING = 0.2;
 
+const isIOS = () =>
+  /iP(hone|ad|od)/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
 export function useMicLevel(active: boolean, onLevel: (level: number) => void) {
   const onLevelRef = useRef(onLevel);
   onLevelRef.current = onLevel;
 
   useEffect(() => {
-    if (!active || !navigator.mediaDevices?.getUserMedia) return;
+    if (!active || !navigator.mediaDevices?.getUserMedia || isIOS()) return;
     let cancelled = false;
     let frame = 0;
     let stream: MediaStream | undefined;
@@ -26,6 +30,7 @@ export function useMicLevel(active: boolean, onLevel: (level: number) => void) {
         }
         stream = media;
         context = new AudioContext();
+        context.resume().catch(() => undefined);
         const analyser = context.createAnalyser();
         analyser.fftSize = 512;
         context.createMediaStreamSource(media).connect(analyser);
