@@ -4,43 +4,56 @@ import { useNavigate } from 'react-router';
 import ArrowUpIcon from '@/assets/icons/arrow-up.svg?react';
 import MicIcon from '@/assets/icons/mic.svg?react';
 import Card from '@/components/Card';
+import Modal from '@/components/Modal';
 import { toast } from '@/components/Toast';
 import { COOK_MODES, SITUATION_EXAMPLES, type CookMode } from '@/constants/aiCart';
 import { ROUTES } from '@/constants/routes';
+import { isSpeechRecognitionSupported } from '@/hooks/useSpeechRecognition';
+import { useToastAbove } from '@/hooks/useToastAbove';
+import { getMicPermission, requestMicPermission } from '@/lib/micPermission';
 import { extractSituation } from '@/services/aiCartService';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { useToastStore } from '@/stores/useToastStore';
 import * as S from './AiCart.styles';
 import PopularCarousel from './PopularCarousel';
 
 const INSUFFICIENT_MESSAGE = '어떤 상황인지 조금 더 알려 주세요';
 const ERROR_MESSAGE = '문제가 생겼어요. 잠시 후 다시 시도해 주세요';
+const UNSUPPORTED_MESSAGE = '이 브라우저는 음성 입력을 지원하지 않아요. 글자로 입력해 주세요';
+const SETTINGS_GUIDE_MESSAGE = '브라우저 설정에서 마이크를 허용해 주세요';
+
+type MicModal = 'request' | 'denied';
 
 export default function AiCart() {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const inputAreaRef = useRef<HTMLFormElement>(null);
   const inputBarRef = useRef<HTMLDivElement>(null);
-  const setToastInset = useToastStore((state) => state.setExtraBottomInset);
   const [cookMode, setCookMode] = useState<CookMode>('COOK');
   const [text, setText] = useState('');
   const hasText = text.trim().length > 0;
   const nickname = useAuthStore((state) => state.nickname);
   const guide = COOK_MODES.find(({ value }) => value === cookMode)?.guide;
+  const [micModalOpen, setMicModalOpen] = useState(false);
+  const [micModal, setMicModal] = useState<MicModal>('request');
+  const micRequestRef = useRef(0);
+  const micPendingRef = useRef(false);
+  const openMicModal = (kind: MicModal) => {
+    setMicModal(kind);
+    setMicModalOpen(true);
+  };
+  const handleMicModalOpenChange = (open: boolean) => {
+    if (!open) micRequestRef.current += 1;
+    setMicModalOpen(open);
+  };
 
-  useEffect(() => {
-    const area = inputAreaRef.current;
-    const bar = inputBarRef.current;
-    if (!area || !bar) return;
-    const observer = new ResizeObserver(() =>
-      setToastInset(area.getBoundingClientRect().bottom - bar.getBoundingClientRect().top),
-    );
-    observer.observe(area);
-    return () => {
-      observer.disconnect();
-      setToastInset(0);
-    };
-  }, [setToastInset]);
+  useEffect(
+    () => () => {
+      micRequestRef.current += 1;
+    },
+    [],
+  );
+
+  useToastAbove(inputAreaRef, inputBarRef);
 
   const { mutate: submitSituation, isPending } = useMutation({ mutationFn: extractSituation });
 
@@ -61,6 +74,47 @@ export default function AiCart() {
         onError: () => toast(ERROR_MESSAGE, { type: 'danger' }),
       },
     );
+  };
+
+  const goListening = () => navigate(ROUTES.AI_CART_LISTENING, { state: { cookMode } });
+
+  const handleMicClick = async () => {
+    if (!isSpeechRecognitionSupported()) {
+      toast(UNSUPPORTED_MESSAGE);
+      inputRef.current?.focus();
+      return;
+    }
+    const permission = await getMicPermission();
+    if (permission === 'granted') goListening();
+    else openMicModal(permission === 'denied' ? 'denied' : 'request');
+  };
+
+  const requestMic = async () => {
+    if (micPendingRef.current) return null;
+    micPendingRef.current = true;
+    const requestId = ++micRequestRef.current;
+    const granted = await requestMicPermission();
+    micPendingRef.current = false;
+    return requestId === micRequestRef.current ? granted : null;
+  };
+
+  const allowMic = async () => {
+    const granted = await requestMic();
+    if (granted === null) return;
+    if (granted) {
+      setMicModalOpen(false);
+      goListening();
+    } else {
+      openMicModal('denied');
+    }
+  };
+
+  const retryMic = async () => {
+    const granted = await requestMic();
+    if (granted === null) return;
+    setMicModalOpen(false);
+    if (granted) goListening();
+    else toast(SETTINGS_GUIDE_MESSAGE);
   };
 
   const fillExample = (example: string) => {
@@ -153,16 +207,32 @@ export default function AiCart() {
               <ArrowUpIcon />
             </S.RoundButton>
           ) : (
-            <S.RoundButton
-              type="button"
-              aria-label="음성으로 말하기"
-              onClick={() => navigate(ROUTES.AI_CART_LISTENING)}
-            >
+            <S.RoundButton type="button" aria-label="음성으로 말하기" onClick={handleMicClick}>
               <MicIcon />
             </S.RoundButton>
           )}
         </S.InputBar>
       </S.InputArea>
+
+      <Modal
+        open={micModalOpen}
+        onOpenChange={handleMicModalOpenChange}
+        {...(micModal === 'denied'
+          ? {
+              title: '마이크 권한이 꺼져 있어요',
+              description: '설정에서 허용하거나\n글자로 입력해 주세요',
+              cancelLabel: '글자로 입력',
+              confirmLabel: '설정 열기',
+              onConfirm: retryMic,
+            }
+          : {
+              title: '마이크를 켜 주세요',
+              description: '말로 장보려면 권한이 필요해요',
+              cancelLabel: '나중에',
+              confirmLabel: '허용하기',
+              onConfirm: allowMic,
+            })}
+      />
     </S.Page>
   );
 }
