@@ -1,16 +1,11 @@
 import CenterSheet from '@/components/CenterSheet';
+import type { MolePose } from '@/components/MoleSticker';
+import { LEAVE_CONFIRM_COPY, type LeaveStage } from '@/constants/aiCart';
 
-export type LeaveStage = 'listening' | 'thinking';
-
-const COPY: Record<LeaveStage, { description: string; stay: string }> = {
-  listening: {
-    description: '지금 나가면 말한 내용이 사라져요\n조금만 더 이야기해 주실래요?',
-    stay: '계속할게요',
-  },
-  thinking: {
-    description: '지금 나가면 정리하던 내용이 사라져요\n조금만 더 기다려 주실래요?',
-    stay: '기다릴게요',
-  },
+const POSE: Record<LeaveStage, MolePose> = {
+  listening: 'surprised',
+  thinking: 'surprised',
+  answering: 'basket',
 };
 
 interface LeaveConfirmSheetProps {
@@ -26,14 +21,14 @@ export default function LeaveConfirmSheet({
   onStay,
   onLeave,
 }: LeaveConfirmSheetProps) {
-  const { description, stay } = COPY[stage];
+  const { description, stay } = LEAVE_CONFIRM_COPY[stage];
 
   return (
     <CenterSheet
       open={open}
       onOpenChange={(next) => !next && onStay()}
       closeOnBack={false}
-      pose="surprised"
+      pose={POSE[stage]}
       title="벌써 가시는 거예요?"
       description={description}
       secondaryAction={{ label: '그래도 나갈래요', onClick: onLeave }}
