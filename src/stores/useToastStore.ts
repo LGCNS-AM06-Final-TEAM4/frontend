@@ -13,7 +13,7 @@ interface ToastState {
   current: ToastItem | null;
   bottomInset: number;
   extraBottomInset: number;
-  show: (toast: Omit<ToastItem, 'id'>) => void;
+  show: (toast: Omit<ToastItem, 'id'>) => number;
   hide: (id: number) => void;
   setBottomInset: (px: number) => void;
   setExtraBottomInset: (px: number) => void;
@@ -25,11 +25,18 @@ export const useToastStore = create<ToastState>((set) => ({
   current: null,
   bottomInset: 0,
   extraBottomInset: 0,
-  show: (toast) => set({ current: { ...toast, id: ++nextId } }),
+  show: (toast) => {
+    const id = ++nextId;
+    set({ current: { ...toast, id } });
+    return id;
+  },
   hide: (id) => set((state) => (state.current?.id === id ? { current: null } : state)),
   setBottomInset: (px) => set({ bottomInset: px }),
   setExtraBottomInset: (px) => set({ extraBottomInset: px }),
 }));
 
-export const toast = (message: string, options: Partial<Omit<ToastItem, 'id' | 'message'>> = {}) =>
+export const toast = (
+  message: string,
+  options: Partial<Omit<ToastItem, 'id' | 'message'>> = {},
+): number =>
   useToastStore.getState().show({ message, type: options.type ?? 'info', action: options.action });

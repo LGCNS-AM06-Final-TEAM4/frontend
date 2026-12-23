@@ -1,33 +1,46 @@
-import { Link } from 'react-router';
-import styled from 'styled-components';
+import { useNavigate } from 'react-router';
+import Button from '@/components/Button';
+import MoleSticker from '@/components/MoleSticker';
+import TopBar from '@/components/TopBar';
 import { ROUTES } from '@/constants/routes';
+import * as S from './ErrorScreen.styles';
 
-export default function NotFound() {
-  return (
-    <Wrapper>
-      <Title>페이지를 찾을 수 없어요</Title>
-      <HomeLink to={ROUTES.HOME}>홈으로 가기</HomeLink>
-    </Wrapper>
-  );
+function hasPreviousHistory(): boolean {
+  const idx = (window.history.state as { idx?: unknown } | null)?.idx;
+  if (typeof idx === 'number') return idx > 0;
+  return window.history.length > 1;
 }
 
-const Wrapper = styled.main`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: ${({ theme }) => theme.spacing.s16};
-  min-height: 100dvh;
-`;
+export default function NotFound() {
+  const navigate = useNavigate();
 
-const Title = styled.h1`
-  ${({ theme }) => theme.typography.header.h4};
-`;
+  const handleGoHome = () => navigate(ROUTES.HOME, { replace: true });
+  const handleBack = () => {
+    if (hasPreviousHistory()) {
+      navigate(-1);
+      return;
+    }
+    handleGoHome();
+  };
 
-const HomeLink = styled(Link)`
-  ${({ theme }) => theme.typography.body.m500};
-  padding: ${({ theme }) => theme.spacing.s8} ${({ theme }) => theme.spacing.s16};
-  color: ${({ theme }) => theme.colors.grayScale.white};
-  background-color: ${({ theme }) => theme.colors.primary.pp500};
-  border-radius: ${({ theme }) => theme.radius.full};
-`;
+  return (
+    <S.Wrapper>
+      <TopBar transparent hideOnScroll={false} onBack={handleBack} />
+      <S.Content>
+        <S.Halo>
+          <MoleSticker pose="detective" width="8.25rem" />
+        </S.Halo>
+        <S.Title>페이지를 찾을 수 없어요</S.Title>
+        <S.Description>
+          주소가 바뀌었거나
+          <br />더 이상 볼 수 없는 페이지예요
+        </S.Description>
+      </S.Content>
+      <S.Footer>
+        <Button fullWidth onClick={handleGoHome}>
+          홈으로
+        </Button>
+      </S.Footer>
+    </S.Wrapper>
+  );
+}
