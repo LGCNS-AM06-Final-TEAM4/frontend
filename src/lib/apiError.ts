@@ -6,6 +6,10 @@ export const CLIENT_ERROR_CODE = {
   NETWORK: 'NETWORK_ERROR',
   TIMEOUT: 'TIMEOUT',
   INVALID_RESPONSE: 'INVALID_RESPONSE',
+  // 화면 이동 등으로 요청을 취소한 경우, 사용자에게 알릴 오류가 아님
+  CANCELED: 'CANCELED',
+  // 로그인·로그아웃으로 세션이 바뀐 뒤 도착한 이전 세션의 응답
+  SESSION_CHANGED: 'SESSION_CHANGED',
   UNKNOWN: 'UNKNOWN_ERROR',
 } as const;
 
@@ -13,6 +17,8 @@ export const DEFAULT_MESSAGE = {
   [CLIENT_ERROR_CODE.NETWORK]: '인터넷 연결을 확인해 주세요',
   [CLIENT_ERROR_CODE.TIMEOUT]: '응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요',
   [CLIENT_ERROR_CODE.INVALID_RESPONSE]: '문제가 생겼어요. 잠시 후 다시 시도해 주세요',
+  [CLIENT_ERROR_CODE.CANCELED]: '요청이 취소됐어요',
+  [CLIENT_ERROR_CODE.SESSION_CHANGED]: '로그인 상태가 바뀌었어요. 다시 시도해 주세요',
   [CLIENT_ERROR_CODE.UNKNOWN]: '문제가 생겼어요. 잠시 후 다시 시도해 주세요',
 };
 
@@ -52,6 +58,15 @@ export const toApiError = (error: unknown): ApiError => {
     return new ApiError(CLIENT_ERROR_CODE.UNKNOWN, DEFAULT_MESSAGE.UNKNOWN_ERROR, undefined, {
       cause: error,
     });
+  }
+
+  if (error.code === 'ERR_CANCELED') {
+    return new ApiError(
+      CLIENT_ERROR_CODE.CANCELED,
+      DEFAULT_MESSAGE[CLIENT_ERROR_CODE.CANCELED],
+      undefined,
+      { cause: error },
+    );
   }
 
   if (!error.response) {
