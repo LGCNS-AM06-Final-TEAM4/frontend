@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { CHUNK_TARGET_CHARS } from './core.mjs';
 import {
   GITHUB_API_BASE,
   MAX_DIFF_CHARS,
@@ -16,7 +17,7 @@ export const MAX_ONE_HOP_FILE_CHARS = 3_000;
 export const HUNK_CONTEXT_RADIUS = 40;
 export const MAX_LINKED_ISSUES = 3;
 export const MAX_ISSUE_BODY_CHARS = 1_200;
-export const CHUNK_TARGET_CHARS = 28_000;
+export { CHUNK_TARGET_CHARS };
 export const MAX_CHUNKS = 3;
 
 const EXCLUDED_BASENAMES = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml']);
@@ -155,6 +156,7 @@ export function buildDiffContext(files, maxChars = MAX_DIFF_CHARS) {
   let reviewedFileCount = 0;
   let excludedFileCount = 0;
   let truncated = false;
+  const omittedPaths = [];
 
   for (const file of files ?? []) {
     const filename = normalizePath(file?.filename);
@@ -175,7 +177,10 @@ export function buildDiffContext(files, maxChars = MAX_DIFF_CHARS) {
       rightLinesByPath.set(filename, new Map());
     }
 
-    if (truncated) continue;
+    if (truncated) {
+      omittedPaths.push(filename);
+      continue;
+    }
 
     const status = file?.status ?? 'modified';
     const patchBody = annotatedPatch || '(binary or patch omitted)';
@@ -193,6 +198,7 @@ export function buildDiffContext(files, maxChars = MAX_DIFF_CHARS) {
       blocks.push(
         `\n... (diff가 ${maxChars.toLocaleString('en-US')}자 상한을 초과하여 일부 생략되었습니다.)\n`,
       );
+      omittedPaths.push(filename);
       truncated = true;
       totalChars = maxChars;
     } else {
@@ -208,6 +214,7 @@ export function buildDiffContext(files, maxChars = MAX_DIFF_CHARS) {
     reviewedFileCount,
     excludedFileCount,
     truncated,
+    omittedPaths,
   };
 }
 

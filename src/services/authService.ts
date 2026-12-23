@@ -1,0 +1,146 @@
+import { isAxiosError } from 'axios';
+import { ROUTES } from '@/constants/routes';
+import { axiosInstance } from '@/lib/axiosInstance';
+
+const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_LOGIN_ENDPOINT = '/v1/auth/oauth/google/login';
+const OAUTH_STATE_KEY = 'yorijori:google-oauth-state';
+const DEV_MOCK_FAILURE_CODE = 'mock-503';
+
+export interface ApiResponse<T> {
+  success: boolean;
+  data: T | null;
+  error: { code: string; message: string } | null;
+}
+export interface GoogleLoginRequest {
+  code: string;
+  redirectUri: string;
+}
+export interface GoogleLoginResult {
+  accessToken: string;
+  userId: string;
+  isNewUser: boolean;
+  onboardingCompleted: boolean;
+}
+
+export class AuthApiError extends Error {
+  readonly code: string;
+  readonly status?: number;
+  constructor(code: string, message: string, status?: number) {
+    super(message);
+    this.name = 'AuthApiError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const DEV_MOCK_PROFILES = {
+  'mock-new': ['dev-user-new', true, false],
+  'mock-existing': ['dev-user-existing', false, true],
+  'mock-incomplete': ['dev-user-incomplete', false, false],
+} as const;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
+const parseGoogleLoginResult = (raw: unknown): GoogleLoginResult => {
+  if (!isRecord(raw)) throw new AuthApiError('INVALID_RESPONSE', '응답 형식이 올바르지 않아요.');
+  const { accessToken, userId, isNewUser, onboardingCompleted } = raw;
+  const id = typeof userId === 'string' || typeof userId === 'number' ? String(userId) : '';
+  if (
+    typeof accessToken !== 'string' ||
+    !accessToken.trim() ||
+    !id ||
+    typeof isNewUser !== 'boolean' ||
+    typeof onboardingCompleted !== 'boolean'
+  ) {
+    throw new AuthApiError('INVALID_RESPONSE', '로그인 응답 필드가 누락되었어요.');
+  }
+  return { accessToken, userId: id, isNewUser, onboardingCompleted };
+};
+
+const getGoogleClientId = () => import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() ?? '';
+export const isGoogleOAuthConfigured = () => getGoogleClientId().length > 0;
+export const getGoogleRedirectUri = () =>
+  import.meta.env.VITE_GOOGLE_REDIRECT_URI?.trim() || `${window.location.origin}${ROUTES.LOGIN}`;
+
+export const createGoogleAuthUrl = () => {
+  const clientId = getGoogleClientId();
+  if (!clientId) throw new AuthApiError('OAUTH_NOT_CONFIGURED', 'Google OAuth 설정이 필요해요.');
+  const state =
+    typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+          b.toString(16).padStart(2, '0'),
+        ).join('');
+  sessionStorage.setItem(OAUTH_STATE_KEY, state);
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: getGoogleRedirectUri(),
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    prompt: 'select_account',
+  });
+  return `${GOOGLE_AUTH_URL}?${params.toString()}`;
+};
+export const verifyAndConsumeOAuthState = (receivedState: string | null) => {
+  const expectedState = sessionStorage.getItem(OAUTH_STATE_KEY);
+  if (!expectedState || !receivedState || expectedState !== receivedState) return false;
+  sessionStorage.removeItem(OAUTH_STATE_KEY);
+  return true;
+};
+export const isDevMockCode = (code: string) =>
+  import.meta.env.DEV &&
+  !isGoogleOAuthConfigured() &&
+  (code === DEV_MOCK_FAILURE_CODE || code in DEV_MOCK_PROFILES);
+export const resolveDevMockCode = (scenario: string | null) => {
+  if (scenario === 'cancel') return null;
+  if (scenario === 'error') return DEV_MOCK_FAILURE_CODE;
+  return scenario === 'existing' || scenario === 'incomplete' ? `mock-${scenario}` : 'mock-new';
+};
+export const resolvePostLoginRoute = ({
+  isNewUser,
+  onboardingCompleted,
+}: Pick<GoogleLoginResult, 'isNewUser' | 'onboardingCompleted'>) =>
+  isNewUser || !onboardingCompleted ? ROUTES.ONBOARDING_TYPE : ROUTES.HOME;
+
+export const loginWithGoogleCode = async (
+  payload: GoogleLoginRequest,
+): Promise<GoogleLoginResult> => {
+  if (import.meta.env.DEV && !isGoogleOAuthConfigured()) {
+    if (payload.code === DEV_MOCK_FAILURE_CODE) {
+      throw new AuthApiError('SERVICE_UNAVAILABLE', '온보딩 상태를 확인할 수 없어요.', 503);
+    }
+    if (payload.code in DEV_MOCK_PROFILES) {
+      const [userId, isNewUser, onboardingCompleted] =
+        DEV_MOCK_PROFILES[payload.code as keyof typeof DEV_MOCK_PROFILES];
+      return { accessToken: 'dev-mock-access-token', userId, isNewUser, onboardingCompleted };
+    }
+  }
+  try {
+    const { data: body, status } = await axiosInstance.post<ApiResponse<unknown>>(
+      GOOGLE_LOGIN_ENDPOINT,
+      payload,
+    );
+    if (!isRecord(body) || body.success !== true || body.data === null) {
+      const err = isRecord(body) && isRecord(body.error) ? body.error : null;
+      throw new AuthApiError(
+        typeof err?.code === 'string' ? err.code : 'LOGIN_FAILED',
+        typeof err?.message === 'string' ? err.message : '로그인에 실패했어요.',
+        status,
+      );
+    }
+    return parseGoogleLoginResult(body.data);
+  } catch (error) {
+    if (error instanceof AuthApiError) throw error;
+    if (isAxiosError<ApiResponse<unknown>>(error)) {
+      const err = error.response?.data?.error;
+      throw new AuthApiError(
+        err?.code ?? 'NETWORK_ERROR',
+        err?.message ?? '로그인 요청에 실패했어요.',
+        error.response?.status,
+      );
+    }
+    throw new AuthApiError('UNKNOWN_ERROR', '알 수 없는 로그인 오류가 발생했어요.');
+  }
+};

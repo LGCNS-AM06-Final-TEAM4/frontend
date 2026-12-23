@@ -1,7 +1,6 @@
-export const DEFAULT_ORCAROUTER_MODELS = [
-  'deepseek/deepseek-v4.1-flash-1214-free',
-  'orcarouter/free',
-];
+import { createCallBudget } from './core.mjs';
+
+export const DEFAULT_ORCAROUTER_MODELS = ['deepseek/deepseek-v4.1-flash-1214-free'];
 
 export const DEFAULT_MODELS = [
   'z-ai/glm-5.3:free',
@@ -22,8 +21,8 @@ export const REVIEW_HEADER = '### 요리조리 코드 리뷰';
 export const MAX_DIFF_CHARS = 100_000;
 export const COMPACT_DIFF_CHARS = 35_000;
 export const MAX_SUGGESTION_LINES = 10;
-export const REQUEST_TIMEOUT_MS = 180_000;
-export const GLOBAL_DEADLINE_MS = 300_000;
+export const REQUEST_TIMEOUT_MS = 150_000;
+export const GLOBAL_DEADLINE_MS = 480_000;
 
 export const ALLOWED_RISKS = new Set(['낮음', '보통', '높음']);
 export const ALLOWED_VERDICTS = new Set(['머지 가능', '수정 후 머지 권장', '필수 수정 필요']);
@@ -46,7 +45,7 @@ export function normalizePath(filePath) {
 }
 
 export function escapeUntrustedTag(value) {
-  return String(value ?? '').replace(/<\/\s*untrusted_pr_data\s*>/gi, '<\\/untrusted_pr_data>');
+  return String(value ?? '').replace(/<(\s*\/?\s*untrusted_pr_data\b[^>]*)>/gi, '&lt;$1&gt;');
 }
 
 export function escapeHtmlAngles(value) {
@@ -329,8 +328,20 @@ export async function callLlmJson({
   temperature = 0.2,
   logger = console,
   logTag = 'code-review',
+  failures = null,
+  budget = createCallBudget(),
 }) {
   const secrets = providers.map((provider) => provider?.apiKey).filter(Boolean);
+  const recordFailure = (providerName, model, reason, kind = 'other') => {
+    if (Array.isArray(failures)) {
+      failures.push({
+        provider: providerName,
+        model,
+        reason: redactSecrets(reason, secrets),
+        kind,
+      });
+    }
+  };
   let cachedCompactPrompt;
   const resolveCompactPrompt = () => {
     if (cachedCompactPrompt !== undefined) return cachedCompactPrompt;
@@ -354,16 +365,22 @@ export async function callLlmJson({
     for (const model of freeModels) {
       let activePrompt = userPrompt;
       let usedCompactDiff = false;
-      let retriedCompact = false;
-      let retriedRateLimit = false;
+      const mayRetry = budget.trackRetries();
 
       while (true) {
         const effectiveTimeout = deadline ? deadline.capTimeout(timeoutMs) : timeoutMs;
         if (effectiveTimeout <= 0) {
           logger.warn(`[${logTag}] 전역 실행 예산을 초과하여 추가 모델 호출을 중단합니다.`);
+          recordFailure(providerName, model, '전역 실행 예산 초과');
           return null;
         }
 
+        if (!budget.take()) {
+          recordFailure(providerName, model, 'PR당 호출 상한 도달');
+          return null;
+        }
+
+        let outputCut = false;
         try {
           const response = await fetchImpl(providerUrl, {
             method: 'POST',
@@ -387,11 +404,8 @@ export async function callLlmJson({
             if (response.status === 429) {
               const retryAfter = parseRetryAfterSeconds(response.headers?.get?.('retry-after'));
               const canWait =
-                retryAfter != null &&
-                !retriedRateLimit &&
-                (!deadline || deadline.remainingMs() > retryAfter * 1000);
-              if (canWait) {
-                retriedRateLimit = true;
+                retryAfter != null && (!deadline || deadline.remainingMs() > retryAfter * 1000);
+              if (canWait && mayRetry('rate_limit')) {
                 logger.warn(
                   `[${logTag}] 429 응답으로 ${retryAfter}초 대기 후 재시도합니다 (${providerName}/${model})`,
                 );
@@ -399,6 +413,7 @@ export async function callLlmJson({
                 continue;
               }
               logger.warn(`[${logTag}] 모델 호출 실패 (${providerName}/${model}): HTTP 429`);
+              recordFailure(providerName, model, 'HTTP 429');
               break;
             }
 
@@ -410,7 +425,6 @@ export async function callLlmJson({
             }
 
             if (
-              !retriedCompact &&
               provider.allowCompactRetry !== false &&
               isPromptLengthError(response.status, errorBody)
             ) {
@@ -418,13 +432,13 @@ export async function callLlmJson({
               if (
                 nextCompactPrompt &&
                 nextCompactPrompt.trim() &&
-                nextCompactPrompt !== activePrompt
+                nextCompactPrompt !== activePrompt &&
+                mayRetry('compact')
               ) {
-                retriedCompact = true;
                 activePrompt = nextCompactPrompt;
                 usedCompactDiff = true;
                 logger.warn(
-                  `[${logTag}] 프롬프트 길이 초과 감지(HTTP ${response.status}), diff를 축약해 1회 재시도합니다 (${providerName}/${model})`,
+                  `[${logTag}] 프롬프트 길이 초과 감지(HTTP ${response.status}), diff를 축약해 1회 재시도합니다 (${providerName}/${model}): ${redactSecrets(errorBody, secrets).slice(0, 200)}`,
                 );
                 continue;
               }
@@ -433,13 +447,21 @@ export async function callLlmJson({
             logger.warn(
               `[${logTag}] 모델 호출 실패 (${providerName}/${model}): HTTP ${response.status}`,
             );
+            recordFailure(
+              providerName,
+              model,
+              `HTTP ${response.status}`,
+              isPromptLengthError(response.status, errorBody) ? 'length' : 'other',
+            );
             break;
           }
 
           const data = await response.json();
+          outputCut = data?.choices?.[0]?.finish_reason === 'length';
           const content = extractMessageContent(data);
           if (!content.trim()) {
             logger.warn(`[${logTag}] 모델 빈 응답 (${providerName}/${model})`);
+            recordFailure(providerName, model, '빈 응답', outputCut ? 'length' : 'other');
             break;
           }
 
@@ -453,6 +475,12 @@ export async function callLlmJson({
             secrets,
           );
           logger.warn(`[${logTag}] 모델 처리 실패 (${providerName}/${model}): ${message}`);
+          recordFailure(
+            providerName,
+            model,
+            message,
+            error?.name === 'TimeoutError' ? 'timeout' : outputCut ? 'length' : 'other',
+          );
           break;
         }
       }
