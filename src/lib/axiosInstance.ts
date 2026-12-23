@@ -1,4 +1,5 @@
 import axios, { AxiosError } from 'axios';
+import { useAuthStore } from '@/stores/useAuthStore';
 
 export const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
@@ -9,8 +10,13 @@ export const axiosInstance = axios.create({
   },
 });
 
+const OAUTH_PATH_PATTERN = /(^|\/)v1\/auth\/oauth\//;
+
 axiosInstance.interceptors.request.use((config) => {
-  // TODO(2.8.5): 인증 방식 확정 후 헤더 추가
+  const token = useAuthStore.getState().accessToken;
+  if (token && !OAUTH_PATH_PATTERN.test(config.url ?? '') && !config.headers.has('Authorization')) {
+    config.headers.set('Authorization', `Bearer ${token}`);
+  }
   return config;
 });
 
