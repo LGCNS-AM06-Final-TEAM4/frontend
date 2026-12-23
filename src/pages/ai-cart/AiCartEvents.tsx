@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { generatePath, useLocation, useNavigate } from 'react-router';
-import BackIcon from '@/assets/icons/back.svg?react';
 import CloseIcon from '@/assets/icons/close.svg?react';
 import Button from '@/components/Button';
 import Chip from '@/components/Chip';
+import DotIndicator from '@/components/DotIndicator';
+import TopBar from '@/components/TopBar';
 import { ROUTES } from '@/constants/routes';
 import { queryKeys } from '@/lib/queryKeys';
 import { MOCK_EVENTS_STATE } from '@/mocks/aiCart';
@@ -91,13 +92,7 @@ export default function AiCartEvents() {
 
   return (
     <S.Page>
-      <S.Header>
-        <S.BackButton type="button" aria-label="뒤로 가기" onClick={() => navigate(-1)}>
-          <BackIcon />
-        </S.BackButton>
-        <S.HeaderTitle>이벤트 제안</S.HeaderTitle>
-        <S.HeaderSpacer aria-hidden />
-      </S.Header>
+      <TopBar title="이벤트 제안" transparent hideOnScroll={false} />
 
       <S.Content>
         {resumable && (
@@ -107,7 +102,7 @@ export default function AiCartEvents() {
                 <S.ResumeTitle id="resume-title">만들던 조합이 있어요</S.ResumeTitle>
                 <S.ResumeName>{resumable.title}</S.ResumeName>
               </S.ResumeText>
-              <S.ResumeClose type="button" aria-label="닫기" onClick={() => setResumable(null)}>
+              <S.ResumeClose size="M" aria-label="닫기" onClick={() => setResumable(null)}>
                 <CloseIcon />
               </S.ResumeClose>
             </S.ResumeTop>
@@ -157,11 +152,7 @@ export default function AiCartEvents() {
               </S.CardItem>
             ))}
           </S.Track>
-          <S.Dots aria-hidden>
-            {cards.map(({ id }, index) => (
-              <S.Dot key={id} $active={index === activeIndex} />
-            ))}
-          </S.Dots>
+          <DotIndicator count={cards.length} activeIndex={activeIndex} />
         </S.CarouselWrapper>
       </S.Content>
 
