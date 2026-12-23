@@ -15,6 +15,7 @@ interface OnboardingLayoutProps {
   title: string;
   subtitle: string;
   molePose: MolePose;
+  moleAspectRatio?: string;
   onBack?: () => void;
   ctaLabel?: string;
   ctaDisabled?: boolean;
@@ -29,6 +30,7 @@ export default function OnboardingLayout({
   title,
   subtitle,
   molePose,
+  moleAspectRatio,
   onBack,
   ctaLabel,
   ctaDisabled = false,
@@ -40,6 +42,9 @@ export default function OnboardingLayout({
   const isEditMode = mode === 'edit';
   const resolvedCtaLabel = ctaLabel ?? (isEditMode ? '수정 완료' : '다음');
   const progressPercent = Math.min(100, Math.max(0, (step / totalSteps) * 100));
+
+  // Design v 2.3: O-01 Content padding-bottom 120px, O-02~O-04 132px
+  const contentBottomPadding = step === 1 ? '7.5rem' : '8.25rem';
 
   useEffect(() => {
     const footer = footerRef.current;
@@ -89,11 +94,11 @@ export default function OnboardingLayout({
         </S.ProgressWrapper>
       )}
 
-      <S.Content>
+      <S.Content $bottomPadding={contentBottomPadding}>
         <S.TitleRow>
           <S.Title>{title}</S.Title>
           <S.MoleWrapper>
-            <MoleSticker pose={molePose} width="6rem" />
+            <MoleSticker pose={molePose} width="6rem" aspectRatio={moleAspectRatio} />
           </S.MoleWrapper>
         </S.TitleRow>
         <S.Subtitle>{subtitle}</S.Subtitle>

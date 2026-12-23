@@ -78,7 +78,7 @@ export default function OnboardingTaste() {
               $selected={isSelected}
               onClick={() => handleToggleTaste(item.foodId)}
             >
-              <S.ImageBox>
+              <S.ImageBox $selected={isSelected}>
                 {imageSrc && (
                   <S.FoodImage
                     src={imageSrc}

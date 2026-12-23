@@ -105,7 +105,7 @@ export default function OnboardingType() {
         })}
       </S.PersonaGrid>
 
-      <S.OccasionCard $radius={24}>
+      <S.OccasionCard>
         <S.OccasionHeader>
           <S.OccasionTitle>주로 언제 찾나요?</S.OccasionTitle>
           <S.RequiredBadge>필수</S.RequiredBadge>

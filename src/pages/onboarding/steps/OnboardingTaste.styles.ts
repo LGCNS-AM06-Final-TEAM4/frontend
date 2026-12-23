@@ -50,13 +50,13 @@ export const TasteCard = styled.button<{ $selected: boolean }>`
   }
 `;
 
-export const ImageBox = styled.div`
+export const ImageBox = styled.div<{ $selected: boolean }>`
   position: relative;
   width: 100%;
   height: 5.25rem;
   overflow: hidden;
   background-color: ${({ theme }) => theme.colors.grayScale.gy100};
-  border-radius: 0.875rem;
+  border-radius: ${({ theme, $selected }) => ($selected ? '0.875rem' : theme.radius.r8)};
 `;
 
 export const FoodImage = styled.img`

@@ -266,7 +266,7 @@ export default function OnboardingDone() {
         <S.Summary>
           <S.Section>
             <S.SectionLabel>나에 대해</S.SectionLabel>
-            <S.SummaryCard $radius={24}>
+            <S.SummaryCard>
               <S.SummaryRow>
                 <S.RowLabel>장보기 유형</S.RowLabel>
                 <S.RowValue>{shoppingTypeLabel}</S.RowValue>
@@ -310,7 +310,7 @@ export default function OnboardingDone() {
 
           <S.Section>
             <S.SectionLabel>가리는 재료</S.SectionLabel>
-            <S.SummaryCard $radius={24}>
+            <S.SummaryCard>
               <S.SummaryBlock>
                 <S.BlockHeader>
                   <S.RowLabel>알레르기</S.RowLabel>
@@ -370,7 +370,7 @@ export default function OnboardingDone() {
 
           <S.Section>
             <S.SectionLabel>좋아하는 음식</S.SectionLabel>
-            <S.LikesCard $radius={24}>
+            <S.LikesCard>
               <S.LikesText>
                 {tasteLabels.length > 0 ? tasteLabels.join(', ') : '선택 안 함'}
               </S.LikesText>
