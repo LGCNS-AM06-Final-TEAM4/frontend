@@ -1,4 +1,5 @@
 import styled from 'styled-components';
+import IconButton from '@/components/IconButton';
 
 export const Page = styled.div`
   position: relative;
@@ -32,35 +33,8 @@ export const Header = styled.header`
   padding: ${({ theme }) => theme.spacing.s4} ${({ theme }) => theme.spacing.s24};
 `;
 
-export const BackButton = styled.button`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
+export const BackButton = styled(IconButton)`
   margin-left: -0.125rem;
-  color: ${({ theme }) => theme.colors.grayScale.gy800};
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-  border-radius: ${({ theme }) => theme.radius.full};
-  transition:
-    transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1);
-
-  svg {
-    width: 1.5rem;
-    height: 1.5rem;
-  }
-
-  &:active {
-    opacity: 0.65;
-    transform: scale(0.94);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
 `;
 
 export const BackSpacer = styled.span`
