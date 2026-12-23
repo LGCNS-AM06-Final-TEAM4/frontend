@@ -33,6 +33,7 @@ export const Title = styled(Dialog.Title)`
 export const Description = styled(Dialog.Description)`
   ${({ theme }) => theme.typography.body.m400};
   color: ${({ theme }) => theme.colors.grayScale.gy600};
+  white-space: pre-line;
 `;
 
 export const Buttons = styled.div`
