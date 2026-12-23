@@ -6,6 +6,10 @@ export interface ProductListFilter {
 }
 
 export const queryKeys = {
+  onboarding: {
+    all: ['onboarding'] as const,
+    allergens: (keyword = '') => [...queryKeys.onboarding.all, 'allergens', keyword] as const,
+  },
   user: {
     all: ['user'] as const,
     me: () => [...queryKeys.user.all, 'me'] as const,
