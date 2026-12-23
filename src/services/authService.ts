@@ -1,17 +1,13 @@
-import { isAxiosError } from 'axios';
 import { ROUTES } from '@/constants/routes';
+import { ApiError } from '@/lib/apiError';
 import { axiosInstance } from '@/lib/axiosInstance';
+import type { ApiResponse } from '@/types/api';
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_LOGIN_ENDPOINT = '/v1/auth/oauth/google/login';
 const OAUTH_STATE_KEY = 'yorijori:google-oauth-state';
 const DEV_MOCK_FAILURE_CODE = 'mock-503';
 
-export interface ApiResponse<T> {
-  success: boolean;
-  data: T | null;
-  error: { code: string; message: string } | null;
-}
 export interface GoogleLoginRequest {
   code: string;
   redirectUri: string;
@@ -133,14 +129,8 @@ export const loginWithGoogleCode = async (
     return parseGoogleLoginResult(body.data);
   } catch (error) {
     if (error instanceof AuthApiError) throw error;
-    if (isAxiosError<ApiResponse<unknown>>(error)) {
-      const err = error.response?.data?.error;
-      throw new AuthApiError(
-        err?.code ?? 'NETWORK_ERROR',
-        err?.message ?? '로그인 요청에 실패했어요.',
-        error.response?.status,
-      );
-    }
+    // 인터셉터가 HTTP·네트워크 오류를 ApiError로 바꿔서 넘김
+    if (error instanceof ApiError) throw new AuthApiError(error.code, error.message, error.status);
     throw new AuthApiError('UNKNOWN_ERROR', '알 수 없는 로그인 오류가 발생했어요.');
   }
 };
