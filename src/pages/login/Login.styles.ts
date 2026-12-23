@@ -27,7 +27,14 @@ export const Hero = styled.section`
   flex-direction: column;
   gap: ${({ theme }) => theme.spacing.s8};
   align-items: center;
-  padding: clamp(4.5rem, 16.2dvh, 8.5625rem) ${({ theme }) => theme.spacing.s24} 0;
+
+  /* Design v 2.3 A-01: 390x844 기준 padding-top 225px 상한 유지, 225:148 비율로 소형 화면 스크롤 방지 */
+  padding: clamp(
+      1.5rem,
+      calc((100dvh - 23.125rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 0.603),
+      14.0625rem
+    )
+    ${({ theme }) => theme.spacing.s24} 0;
 `;
 
 export const BrandLogo = styled.img`
@@ -46,8 +53,14 @@ export const ButtonGroup = styled.div`
   align-items: center;
   justify-content: flex-end;
   width: 100%;
+
+  /* Design v 2.3 A-01: ButtonGroup 중앙 정렬 기준 하단 여백 148px 상한 유지, 최소 간격 s16 확보 */
   padding: ${({ theme }) => theme.spacing.s16} ${({ theme }) => theme.spacing.s24}
-    clamp(5.75rem, 12dvh, 7.5rem);
+    clamp(
+      1.5rem,
+      calc((100dvh - 23.125rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 0.397),
+      9.25rem
+    );
 `;
 
 export const GoogleButton = styled.button`

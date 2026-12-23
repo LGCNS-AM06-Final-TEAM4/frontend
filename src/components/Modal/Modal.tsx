@@ -41,7 +41,12 @@ export default function Modal({
           onPointerDownOutside={keepOpenOnToast}
           {...(!description && { 'aria-describedby': undefined })}
         >
-          {pose && <MoleSticker pose={pose} width="5.25rem" />}
+          {pose && (
+            <>
+              <MoleSticker pose={pose} width="5.25rem" aspectRatio="7 / 6" />
+              <S.IllustrationSpacer aria-hidden />
+            </>
+          )}
           <S.Title>{title}</S.Title>
           {description && <S.Description>{description}</S.Description>}
           <S.Buttons>

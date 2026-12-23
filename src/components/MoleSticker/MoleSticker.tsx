@@ -32,9 +32,19 @@ export type MolePose = keyof typeof POSES;
 interface MoleStickerProps {
   pose: MolePose;
   width: string;
+  aspectRatio?: string;
   className?: string;
 }
 
-export default function MoleSticker({ pose, width, className }: MoleStickerProps) {
-  return <S.Image src={POSES[pose]} alt="" aria-hidden $width={width} className={className} />;
+export default function MoleSticker({ pose, width, aspectRatio, className }: MoleStickerProps) {
+  return (
+    <S.Image
+      src={POSES[pose]}
+      alt=""
+      aria-hidden
+      $width={width}
+      $aspectRatio={aspectRatio}
+      className={className}
+    />
+  );
 }
