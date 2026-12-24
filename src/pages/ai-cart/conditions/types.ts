@@ -14,6 +14,6 @@ export interface SituationConditions {
 export interface SituationSummary {
   text: string;
   summary: string;
-  people: string;
+  people?: number;
   conditions?: SituationConditions;
 }
