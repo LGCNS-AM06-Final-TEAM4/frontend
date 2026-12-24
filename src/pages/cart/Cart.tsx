@@ -79,13 +79,20 @@ export default function Cart() {
     mutationFn: createOrder,
     onSuccess: ({ orderId }, items) => {
       const orderedIds = items.map(({ cartItemId }) => cartItemId);
+      const orderedCombo = queryClient
+        .getQueryData<Cart>(queryKeys.cart.detail())
+        ?.combos.some(({ items: comboItems }) =>
+          comboItems.some(({ id }) => orderedIds.includes(id)),
+        );
       dropPendingQuantity(orderedIds);
       queryClient.setQueryData<Cart>(
         queryKeys.cart.detail(),
         (current) => current && removeItems(current, orderedIds),
       );
       queryClient.invalidateQueries({ queryKey: queryKeys.cart.detail() });
-      navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId }));
+      navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId }), {
+        state: { kind: orderedCombo ? 'combo' : 'general' },
+      });
     },
     onError: (orderError) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.cart.detail() });
