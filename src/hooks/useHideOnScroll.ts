@@ -36,12 +36,12 @@ export function useHideOnScroll<T extends HTMLElement>(
     return () => window.removeEventListener('scroll', handleScroll);
   }, [ref, edge, enabled, threshold]);
 
-  if (!enabled || !hidden) return undefined;
+  if (!enabled || !hidden) return { style: undefined, hidden: false };
 
   const offset = edge === 'top' ? `calc(-100% + ${reveal}px)` : `calc(100% - ${reveal}px)`;
   const style: CSSProperties = {
     transform: `translateY(${offset})`,
     transition: reveal > 0 ? 'none' : undefined,
   };
-  return style;
+  return { style, hidden: reveal === 0 };
 }

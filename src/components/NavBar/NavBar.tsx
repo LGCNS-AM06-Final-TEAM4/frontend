@@ -13,6 +13,7 @@ import UserIcon from '@/assets/icons/user.svg?react';
 import { ROUTES } from '@/constants/routes';
 import { useHideOnScroll } from '@/hooks/useHideOnScroll';
 import { useCartStore } from '@/stores/useCartStore';
+import { useNavBarStore } from '@/stores/useNavBarStore';
 import { useToastStore } from '@/stores/useToastStore';
 import * as S from './NavBar.styles';
 
@@ -29,7 +30,8 @@ export default function NavBar() {
   const { pathname } = useLocation();
   const activeIndex = TABS.findIndex(({ to }) => pathname === to || pathname.startsWith(`${to}/`));
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const hideStyle = useHideOnScroll(wrapperRef, 'bottom', pathname);
+  const { style: hideStyle, hidden } = useHideOnScroll(wrapperRef, 'bottom', pathname);
+  const setNavHidden = useNavBarStore((state) => state.setHidden);
   const setToastInset = useToastStore((state) => state.setBottomInset);
 
   useEffect(() => {
@@ -42,6 +44,12 @@ export default function NavBar() {
       setToastInset(0);
     };
   }, [setToastInset]);
+
+  useEffect(() => {
+    setNavHidden(hidden);
+  }, [hidden, setNavHidden]);
+
+  useEffect(() => () => setNavHidden(false), [setNavHidden]);
 
   const mounted = useRef(false);
   useEffect(() => {

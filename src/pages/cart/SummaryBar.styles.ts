@@ -2,6 +2,7 @@ import styled from 'styled-components';
 
 export const Bar = styled.div<{ $hidden: boolean }>`
   position: fixed;
+  bottom: max(${({ theme }) => theme.spacing.s16}, env(safe-area-inset-bottom));
   right: ${({ theme }) => theme.spacing.s16};
   left: ${({ theme }) => theme.spacing.s16};
   z-index: 9;

@@ -19,6 +19,7 @@ export const Thumb = styled.span<{ $size: string; $dimmed?: boolean }>`
 `;
 
 export const RemoveButton = styled(IconButton)`
+  position: relative;
   width: 1.125rem;
   height: 1.125rem;
   color: ${({ theme }) => theme.colors.grayScale.gy400};
@@ -30,6 +31,12 @@ export const RemoveButton = styled(IconButton)`
 
   path {
     stroke-width: 2;
+  }
+
+  &::after {
+    position: absolute;
+    inset: -0.625rem -0.8125rem;
+    content: '';
   }
 `;
 

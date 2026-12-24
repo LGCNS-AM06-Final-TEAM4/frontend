@@ -1,6 +1,7 @@
 import styled from 'styled-components';
 
 export const Checkbox = styled.button<{ $on: boolean }>`
+  position: relative;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -17,6 +18,12 @@ export const Checkbox = styled.button<{ $on: boolean }>`
   svg {
     width: 1.125rem;
     height: 1.125rem;
+  }
+
+  &::after {
+    position: absolute;
+    inset: -0.625rem;
+    content: '';
   }
 `;
 
