@@ -115,7 +115,7 @@ export default function HomeHeader({
 
         {tip && !unlocked && (
           <div className="tooltip" role="status" aria-live="polite">
-            <p>이런 거 더 10개를 모으면 열 수 있어요</p>
+            <p>이런 거 더 {TASTE_UNLOCK_COUNT}개를 모으면 열 수 있어요</p>
             <div>
               <div className="bar" style={barStyle} />
               <span>

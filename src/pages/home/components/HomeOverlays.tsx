@@ -14,6 +14,7 @@ import TextButton from '@/components/TextButton';
 import { keepOpenOnToast } from '@/components/Toast';
 import { useBackToClose } from '@/hooks/useBackToClose';
 import { useFocusReturn } from '@/hooks/useFocusReturn';
+import { TASTE_UNLOCK_COUNT } from '@/stores/useSwipeStore';
 import * as S from '../Home.styles';
 
 export type HomeOverlayKind = 'none' | 'onboarding' | 'tasteUnlocked' | 'tasteCoachmark';
@@ -56,7 +57,16 @@ const STEP_DEFS: Record<number, StepDef[]> = {
     ['undo', '잘못 넘겼다면', '되돌리기', 'above', 'start', '4.5rem'],
     ['dislike', '별로라면', '싫어요', 'above', 'start', '1.125rem'],
   ],
-  2: [['taste', '이런 거 더 10개를 모으면', '내 취향이 열려요', 'below', 'end', '1.375rem']],
+  2: [
+    [
+      'taste',
+      `이런 거 더 ${TASTE_UNLOCK_COUNT}개를 모으면`,
+      '내 취향이 열려요',
+      'below',
+      'end',
+      '1.375rem',
+    ],
+  ],
 };
 const TASTE_BODY =
   '카테고리 구분 없이 전체에서\n나에게 맞는 상품을 골라드려요\n탭을 눌러 언제든 인기순과 바꿀 수 있어요';
