@@ -1,3 +1,4 @@
+import type { AriaRole } from 'react';
 import Button from '@/components/Button';
 import TextButton from '@/components/TextButton';
 import * as S from './Coachmark.styles';
@@ -10,6 +11,7 @@ interface CoachmarkProps {
   onNext: () => void;
   onSkip?: () => void;
   caret?: boolean;
+  role?: AriaRole;
   className?: string;
 }
 
@@ -21,10 +23,11 @@ export default function Coachmark({
   onNext,
   onSkip,
   caret = true,
+  role = 'dialog',
   className,
 }: CoachmarkProps) {
   return (
-    <S.Bubble role="dialog" aria-label={title} className={className}>
+    <S.Bubble role={role} aria-label={title} className={className}>
       {caret && <S.Caret aria-hidden />}
       <S.Title>{title}</S.Title>
       <S.Body>{body}</S.Body>
