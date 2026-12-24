@@ -11,6 +11,7 @@ import {
   CONDITION_EDIT_COPY,
   CONDITION_EDIT_LABELS,
   type ConditionKind,
+  peopleLabel,
 } from '@/constants/aiCartConditions';
 import { useBackToClose } from '@/hooks/useBackToClose';
 import {
@@ -28,6 +29,8 @@ interface ConditionSheetProps {
   open: boolean;
   situation: SituationSummary;
   onRetry: () => void;
+  onBack?: () => void;
+  onEditPeople: () => void;
   onConfirm: (conditions: SituationConditions) => void;
 }
 
@@ -76,9 +79,10 @@ export default function ConditionSheet({
   open,
   situation,
   onRetry,
+  onBack,
+  onEditPeople,
   onConfirm,
 }: ConditionSheetProps) {
-  // TODO: 2.9.11 상황 추출 API 연결 시 새 상황이 오면 key로 리마운트해 conditions, editing 초기화
   const [conditions, setConditions] = useState<SituationConditions>(situation.conditions ?? {});
   const [editing, setEditing] = useState<ConditionKind | null>(null);
   const [draft, setDraft] = useState<unknown>(null);
@@ -180,9 +184,10 @@ export default function ConditionSheet({
             </S.SummaryRow>
             <S.SummaryRow>
               <S.SummaryLabel>{COPY.people}</S.SummaryLabel>
-              <S.SummaryValue>{situation.people}</S.SummaryValue>
-              {/* TODO: 인원 수정(S-05d)은 조건 확인 2.9.11에서 연결 */}
-              <S.EditButton aria-label={`${COPY.people} 수정`}>
+              <S.SummaryValue>
+                {situation.people !== undefined && peopleLabel(situation.people)}
+              </S.SummaryValue>
+              <S.EditButton aria-label={`${COPY.people} 수정`} onClick={onEditPeople}>
                 <EditIcon />
               </S.EditButton>
             </S.SummaryRow>
@@ -215,8 +220,8 @@ export default function ConditionSheet({
             <S.Hint>{COPY.hint}</S.Hint>
           </S.Section>
           <S.Actions>
-            <Button size="L" variant="tertiary" onClick={onRetry}>
-              {COPY.retry}
+            <Button size="L" variant="tertiary" onClick={onBack ?? onRetry}>
+              {onBack ? COPY.back : COPY.retry}
             </Button>
             <Button size="L" onClick={() => onConfirm(conditions)}>
               {COPY.confirm}

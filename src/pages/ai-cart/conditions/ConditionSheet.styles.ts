@@ -128,6 +128,10 @@ export const Actions = styled.div`
   display: flex;
   gap: ${({ theme }) => theme.spacing.s8};
 
+  & > :first-child {
+    width: 7.5rem;
+  }
+
   & > :last-child {
     flex: 1;
   }
