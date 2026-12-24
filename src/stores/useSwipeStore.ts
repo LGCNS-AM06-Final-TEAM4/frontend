@@ -27,7 +27,6 @@ interface SwipeState {
   lastSwipe: SwipeRecord | null;
   // 되돌리기용, 마지막 스와이프 직전 카운트
   beforeLastSwipe: { likeCount: number; skipStreak: number } | null;
-  // 홈 이탈 후 재진입 시 피드별 진행 위치 유지(세션 메모리 전용)
   dismissedIdsByFeed: Record<SwipeFeed, string[]>;
   coachmarkSeen: { swipe: boolean; taste: boolean };
   setFeed: (feed: SwipeFeed) => void;
@@ -94,54 +93,48 @@ export const useSwipeStore = create<SwipeState>()(
         });
         return lastSwipe;
       },
-      dismissCard: (feed, productId) =>
-        set((state) => {
-          const list = state.dismissedIdsByFeed[feed];
-          if (list.includes(productId)) return state;
-          return {
-            dismissedIdsByFeed: {
-              ...state.dismissedIdsByFeed,
-              [feed]: [...list, productId],
-            },
-          };
-        }),
-      restoreCard: (feed, productId) =>
-        set((state) => ({
+      dismissCard: (f, id) =>
+        set((s) =>
+          s.dismissedIdsByFeed[f].includes(id)
+            ? s
+            : {
+                dismissedIdsByFeed: {
+                  ...s.dismissedIdsByFeed,
+                  [f]: [...s.dismissedIdsByFeed[f], id],
+                },
+              },
+        ),
+      restoreCard: (f, id) =>
+        set((s) => ({
           dismissedIdsByFeed: {
-            ...state.dismissedIdsByFeed,
-            [feed]: state.dismissedIdsByFeed[feed].filter((id) => id !== productId),
+            ...s.dismissedIdsByFeed,
+            [f]: s.dismissedIdsByFeed[f].filter((v) => v !== id),
           },
         })),
-      clearDismissed: (feed) =>
-        set((state) => ({
-          dismissedIdsByFeed: {
-            ...state.dismissedIdsByFeed,
-            [feed]: [],
-          },
-        })),
+      clearDismissed: (f) =>
+        set((s) => ({ dismissedIdsByFeed: { ...s.dismissedIdsByFeed, [f]: [] } })),
       markCoachmarkSeen: (key) =>
         set((state) => ({ coachmarkSeen: { ...state.coachmarkSeen, [key]: true } })),
       syncAccount: (userId) =>
-        set((state) => {
-          if (state.ownerUserId === userId) return state;
-          // 최초 로그인 시 익명 상태에서 계정 소유권만 연결하고, 계정 전환·로그아웃 시에는 전체 초기화
-          if (state.ownerUserId === null && userId !== null) {
-            return { ownerUserId: userId };
-          }
-          return {
-            ownerUserId: userId,
-            feed: 'popular',
-            category: '전체',
-            likeCount: 0,
-            tasteUnlocked: false,
-            skipStreak: 0,
-            seenCount: 0,
-            lastSwipe: null,
-            beforeLastSwipe: null,
-            dismissedIdsByFeed: EMPTY_DISMISSED,
-            coachmarkSeen: { swipe: false, taste: false },
-          };
-        }),
+        set((s) =>
+          s.ownerUserId === userId
+            ? s
+            : s.ownerUserId === null && userId !== null
+              ? { ownerUserId: userId }
+              : {
+                  ownerUserId: userId,
+                  feed: 'popular',
+                  category: '전체',
+                  likeCount: 0,
+                  tasteUnlocked: false,
+                  skipStreak: 0,
+                  seenCount: 0,
+                  lastSwipe: null,
+                  beforeLastSwipe: null,
+                  dismissedIdsByFeed: EMPTY_DISMISSED,
+                  coachmarkSeen: { swipe: false, taste: false },
+                },
+        ),
       resetSession: () =>
         set({
           skipStreak: 0,
@@ -163,8 +156,6 @@ export const useSwipeStore = create<SwipeState>()(
   ),
 );
 
-useAuthStore.subscribe((state, prev) => {
-  if (state.userId !== prev.userId) {
-    useSwipeStore.getState().syncAccount(state.userId);
-  }
+useAuthStore.subscribe((s, prev) => {
+  if (s.userId !== prev.userId) useSwipeStore.getState().syncAccount(s.userId);
 });
