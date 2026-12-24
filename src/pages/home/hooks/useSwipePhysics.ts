@@ -58,12 +58,26 @@ export function useSwipePhysics(opts: {
 }) {
   const optsRef = useRef(opts);
   const els = useRef<Els>({});
-  const g = useRef({ t: 0, x: 0, y: 0, exit: false, d: null as Drag | null });
+  const g = useRef({
+    t: 0,
+    x: 0,
+    y: 0,
+    exit: false,
+    d: null as Drag | null,
+    commit: null as (() => void) | null,
+  });
 
   useEffect(() => void (optsRef.current = opts));
   useEffect(() => {
     const s = g.current;
-    return () => clearTimeout(s.t);
+    return () => {
+      const pending = s.t ? s.commit : null;
+      clearTimeout(s.t);
+      s.t = 0;
+      s.exit = false;
+      s.commit = null;
+      pending?.();
+    };
   }, []);
 
   const bind = useCallback(
@@ -72,10 +86,12 @@ export function useSwipePhysics(opts: {
   );
   const resetInstant = useCallback(() => {
     const s = g.current;
+    const pending = s.t ? s.commit : null;
     clearTimeout(s.t);
-    Object.assign(s, { t: 0, x: 0, y: 0, exit: false, d: null });
+    Object.assign(s, { t: 0, x: 0, y: 0, exit: false, d: null, commit: null });
     setTr(els.current, 'none');
     paint(els.current, 0, 0);
+    pending?.();
   }, []);
 
   const snapHome = () => {
@@ -99,10 +115,14 @@ export function useSwipePhysics(opts: {
     s.x = rm ? 0 : dir === 'like' ? 480 : dir === 'dislike' ? -480 : s.x * 0.4;
     s.y = rm ? 0 : dir === 'skip' ? -680 : s.y + 24;
     paint(els.current, s.x, s.y, rm ? 0 : 0.65);
+    const onCommit = optsRef.current.onCommit;
+    s.commit = () => onCommit(dir);
     s.t = window.setTimeout(() => {
+      const fn = s.commit;
       s.t = 0;
       s.exit = false;
-      optsRef.current.onCommit(dir);
+      s.commit = null;
+      fn?.();
     }, ms);
   };
 

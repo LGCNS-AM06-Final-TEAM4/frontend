@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   useInfiniteQuery,
@@ -68,7 +68,12 @@ export default function Home() {
 
   const swRef = useRef({ seq: 0, pending: null as PendingSwipe | null, undoing: -1 });
   const wishMap = useRef(new Map<string, { chain: Promise<void>; seq: number; ok: boolean }>());
-  const ovRef = useRef({ closing: false, queued: null as NextOv | null, tipTimer: 0 });
+  const ovRef = useRef({
+    current: 'none' as HomeOverlayKind,
+    closing: false,
+    queued: null as NextOv | null,
+    tipTimer: 0,
+  });
   const elRefs = useRef<Partial<Record<HomeTargetKey, HTMLButtonElement | null>>>({});
   const setRef = useCallback(
     (k: HomeTargetKey) => (el: HTMLButtonElement | null) => void (elRefs.current[k] = el),
@@ -79,6 +84,10 @@ export default function Home() {
   const { fetchNextPage } = q;
   const isLoading = (import.meta.env.DEV && params.get('mock') === 'loading') || q.isPending;
 
+  useLayoutEffect(() => {
+    ovRef.current.current = overlay;
+  }, [overlay]);
+
   useEffect(() => {
     const [sw, ov] = [swRef.current, ovRef.current];
     useToastStore.getState().setExtraBottomInset(96);
@@ -86,6 +95,7 @@ export default function Home() {
       useToastStore.getState().setExtraBottomInset(0);
       sw.seq += 1;
       sw.pending = null;
+      ov.current = 'none';
       ov.closing = false;
       ov.queued = null;
       clearTimeout(ov.tipTimer);
@@ -111,7 +121,15 @@ export default function Home() {
   }, [fetchNextPage, needMore]);
 
   useEffect(() => {
-    if (!isLoading && cur && !coachmarkSeen.swipe && overlay === 'none') setOverlay('onboarding');
+    if (
+      !isLoading &&
+      cur &&
+      !coachmarkSeen.swipe &&
+      overlay === 'none' &&
+      !ovRef.current.closing &&
+      !ovRef.current.queued
+    )
+      setOverlay('onboarding');
   }, [coachmarkSeen.swipe, cur, isLoading, overlay]);
 
   const resetPending = () => {
@@ -158,7 +176,8 @@ export default function Home() {
     if (ovRef.current.queued === 'onboarding') ovRef.current.queued = null;
     const seq = ++swRef.current.seq;
     const productId = cur.id;
-    const { unlockedNow, showSkipNotice } = s.swipe({ productId, direction });
+    const ownerUserId = useSwipeStore.getState().ownerUserId;
+    const { unlockedNow, showSkipNotice } = s.swipe({ productId, direction, feed, seq });
     s.dismissCard(feed, productId);
     const promise = svc
       .submitHomeSwipe({ productId, direction, cardToken: cur.cardToken })
@@ -166,13 +185,39 @@ export default function Home() {
         if (!r.pendingActionId) throw new Error('missing');
         return r.pendingActionId;
       });
-    void promise.catch(() => undefined);
     swRef.current.pending = { seq, productId, feed, promise };
     setUndoTarget({ productId, feed });
+    void promise.catch(() => {
+      const store = useSwipeStore.getState();
+      if (swRef.current.pending?.seq === seq) {
+        swRef.current.pending = null;
+        setUndoTarget(null);
+      }
+      const wasUnlocked = store.tasteUnlocked;
+      if (!store.revertFailedSwipe(feed, productId, direction, unlockedNow, ownerUserId, seq))
+        return;
+      if (wasUnlocked && !useSwipeStore.getState().tasteUnlocked) {
+        if (ovRef.current.queued === 'tasteUnlocked' || ovRef.current.queued === 'tasteCoachmark') {
+          ovRef.current.queued = null;
+        }
+        if (
+          ovRef.current.current === 'tasteUnlocked' ||
+          ovRef.current.current === 'tasteCoachmark'
+        ) {
+          closeOverlay();
+        }
+        if (useSwipeStore.getState().feed === 'taste') {
+          store.setFeed('popular');
+        }
+      }
+      toast('반영에 실패했어요. 다시 시도해 주세요', { type: 'danger' });
+    });
     if (showSkipNotice) toast('넘긴 카드는 취향에 반영되지 않아요');
     if (!unlockedNow) return;
-    if (overlay === 'onboarding') closeOverlay('tasteUnlocked');
-    else if (ovRef.current.closing) ovRef.current.queued = 'tasteUnlocked';
+    if (ovRef.current.current === 'onboarding') {
+      s.markCoachmarkSeen('swipe');
+      closeOverlay('tasteUnlocked');
+    } else if (ovRef.current.closing) ovRef.current.queued = 'tasteUnlocked';
     else setOverlay('tasteUnlocked');
   };
 
@@ -180,7 +225,11 @@ export default function Home() {
     const sw = swRef.current;
     const p = sw.pending;
     if (!lastSwipe) return;
-    if (!p || p.productId !== lastSwipe.productId)
+    if (
+      !p ||
+      p.productId !== lastSwipe.productId ||
+      (lastSwipe.seq !== undefined && p.seq !== lastSwipe.seq)
+    )
       return void toast('되돌리기에 실패했어요', { type: 'danger' });
     if (sw.undoing === p.seq) return;
     sw.undoing = p.seq;
@@ -196,7 +245,8 @@ export default function Home() {
       useSwipeStore.getState().restoreCard(p.feed, undone.productId);
       toast('직전 카드를 되돌렸어요');
     } catch {
-      if (sw.seq === p.seq) toast('되돌리기에 실패했어요', { type: 'danger' });
+      if (sw.seq === p.seq && sw.pending?.seq === p.seq)
+        toast('되돌리기에 실패했어요', { type: 'danger' });
     } finally {
       if (sw.undoing === p.seq) sw.undoing = -1;
     }
@@ -289,6 +339,7 @@ export default function Home() {
           <SwipeCardSkeleton />
         ) : cur ? (
           <SwipeCardDeck
+            key={feed}
             product={cur}
             hasNextCard={cards.length > 1 || q.hasNextPage}
             canUndo={canUndo}
