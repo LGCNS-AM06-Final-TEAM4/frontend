@@ -21,7 +21,8 @@ export default function AiCartCombo() {
     import.meta.env.DEV && SAVE_MOCKS.includes(mockParam as SaveMock)
       ? (mockParam as SaveMock)
       : null;
-  const [editorKey, setEditorKey] = useState(0);
+  const [reload, setReload] = useState({ comboId, count: 0 });
+  const reloadCount = reload.comboId === comboId ? reload.count : 0;
 
   const {
     data: combo,
@@ -35,7 +36,7 @@ export default function AiCartCombo() {
   const reloadAfterConflict = async () => {
     const { data } = await refetch();
     if (!data) return;
-    setEditorKey((key) => key + 1);
+    setReload({ comboId, count: reloadCount + 1 });
     toast(COMBO_TOAST_COPY.conflict);
   };
 
@@ -55,10 +56,10 @@ export default function AiCartCombo() {
 
   return (
     <ComboEditor
-      key={editorKey}
+      key={`${comboId}-${reloadCount}`}
       combo={combo}
       saveMock={saveMock}
-      warnAllergy={editorKey === 0}
+      warnAllergy={reloadCount === 0}
       onConflict={reloadAfterConflict}
     />
   );

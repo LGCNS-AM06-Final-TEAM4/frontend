@@ -6,7 +6,8 @@ import CheckIcon from '@/assets/icons/check.svg?react';
 import PlusIcon from '@/assets/icons/plus.svg?react';
 import Button from '@/components/Button';
 import IconButton from '@/components/IconButton';
-import { COMBO_EDIT_COPY, COMBO_TOAST_COPY } from '@/constants/aiCombo';
+import Modal from '@/components/Modal';
+import { COMBO_EDIT_COPY, COMBO_LEAVE_COPY, COMBO_TOAST_COPY } from '@/constants/aiCombo';
 import { ROUTES } from '@/constants/routes';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useToastAbove } from '@/hooks/useToastAbove';
@@ -49,6 +50,8 @@ export default function ComboEditor({
     budgetStep: combo.budgetStep,
   });
   const version = useRef(combo.version);
+  const conflicted = useRef(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
   const footerAreaRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
   useToastAbove(footerAreaRef, footerRef);
@@ -60,7 +63,10 @@ export default function ComboEditor({
       version.current = saved.version;
       queryClient.setQueryData(detailKey, saved);
     },
-    onConflict,
+    onConflict: () => {
+      conflicted.current = true;
+      onConflict();
+    },
   });
 
   const allergyWarned = useRef(false);
@@ -90,6 +96,7 @@ export default function ComboEditor({
 
   const saveBeforeLeave = async () => {
     await flush();
+    if (conflicted.current) return false;
     if (hasPending()) {
       toast(COMBO_TOAST_COPY.saveBeforeLeave, { type: 'danger' });
       return false;
@@ -98,6 +105,7 @@ export default function ComboEditor({
   };
 
   const { mutate: putInCart, isPending: addingToCart } = useMutation({
+    networkMode: 'always',
     mutationFn: async () => {
       if (!(await saveBeforeLeave())) return false;
       await addComboToCart(combo.id);
@@ -108,6 +116,7 @@ export default function ComboEditor({
   });
 
   const { mutate: buyNow, isPending: buying } = useMutation({
+    networkMode: 'always',
     mutationFn: async () => {
       if (!(await saveBeforeLeave())) return null;
       return buyCombo(combo.id);
@@ -118,6 +127,12 @@ export default function ComboEditor({
   });
 
   const leaving = addingToCart || buying;
+
+  const goBack = async () => {
+    await flush();
+    if (hasPending()) setLeaveOpen(true);
+    else navigate(-1);
+  };
   const price =
     draft.budgetStep === combo.budgetStep ? combo.totalPrice : combo.budgetSteps[draft.budgetStep];
   const lastIngredientIndex = combo.sections.reduce(
@@ -134,7 +149,7 @@ export default function ComboEditor({
         {combo.image && <S.HeroImage src={combo.image} alt="" />}
         <S.Scrim aria-hidden />
         <S.Actions>
-          <IconButton size="M" aria-label={COMBO_EDIT_COPY.back} onClick={() => navigate(-1)}>
+          <IconButton size="M" aria-label={COMBO_EDIT_COPY.back} onClick={goBack}>
             <BackIcon aria-hidden />
           </IconButton>
           <S.SaveButton
@@ -210,6 +225,20 @@ export default function ComboEditor({
           </Button>
         </S.Footer>
       </S.FooterArea>
+
+      <Modal
+        open={leaveOpen}
+        onOpenChange={setLeaveOpen}
+        title={COMBO_LEAVE_COPY.title}
+        description={COMBO_LEAVE_COPY.description}
+        cancelLabel={COMBO_LEAVE_COPY.stay}
+        confirmLabel={COMBO_LEAVE_COPY.leave}
+        danger
+        onConfirm={() => {
+          setLeaveOpen(false);
+          navigate(-1);
+        }}
+      />
     </S.Page>
   );
 }

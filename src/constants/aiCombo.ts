@@ -28,6 +28,13 @@ export const SAVE_STATUS_COPY: Partial<Record<AutoSaveStatus, string>> = {
   offline: '연결되면 저장돼요',
 };
 
+export const COMBO_LEAVE_COPY = {
+  title: '아직 저장하지 못했어요',
+  description: '지금 나가면 바꾼 내용이 사라져요',
+  stay: '계속 편집',
+  leave: '나가기',
+} as const;
+
 export const COMBO_TOAST_COPY = {
   savedToMyCombos: '내 조합에 저장했어요',
   viewMyCombos: '보기',
