@@ -39,6 +39,7 @@ export const updateQuantity = (cart: Cart, itemId: string, quantity: number): Ca
     items.map((item) => (item.id === itemId ? { ...item, quantity } : item)),
   );
 
+// TODO: 조합의 마지막 상품을 지우면 조합도 빠진다고 가정함, 장바구니 API 명세 나오면 서버 동작과 맞추기
 export const removeItems = (cart: Cart, itemIds: string[]): Cart => {
   const next = mapProducts(cart, (items) => items.filter((item) => !itemIds.includes(item.id)));
   return { ...next, combos: next.combos.filter((combo) => combo.items.length > 0) };

@@ -31,6 +31,7 @@ export default function ProductInfo({ product, onQuantityChange, onRemove }: Pro
         </>
       ) : (
         <S.BottomRow>
+          {/* TODO: 단가 x 수량으로 표시함, 장바구니 API 명세 나오면 단가 표시 여부 확인 */}
           <S.Price>{formatPrice(price * quantity)}</S.Price>
           <Stepper label={name} value={quantity} onChange={onQuantityChange} />
         </S.BottomRow>
