@@ -8,6 +8,7 @@ const QUANTITY_DEBOUNCE_MS = 400;
 
 const timers = new Map<string, number>();
 const latest = new Map<string, number>();
+const epochs = new Map<string, number>();
 let queue: Promise<void> = Promise.resolve();
 let inFlight = 0;
 
@@ -19,8 +20,11 @@ export const refetchCartWhenIdle = (ownMutations = 0) => {
   if (idle) queryClient.invalidateQueries({ queryKey: CART_KEY });
 };
 
+const epochOf = (itemId: string) => epochs.get(itemId) ?? 0;
+
 export const dropPendingQuantity = (itemIds: string[]) => {
   for (const itemId of itemIds) {
+    epochs.set(itemId, epochOf(itemId) + 1);
     window.clearTimeout(timers.get(itemId));
     timers.delete(itemId);
     latest.delete(itemId);
@@ -35,10 +39,11 @@ const sendQuantity = (itemId: string) => {
   timers.delete(itemId);
   if (quantity === undefined) return;
   const generation = sessionGeneration();
+  const epoch = epochOf(itemId);
   inFlight += 1;
   queue = queue
     .then(() => {
-      if (generation !== sessionGeneration()) return;
+      if (generation !== sessionGeneration() || epoch !== epochOf(itemId)) return;
       return updateCartItemQuantity({ itemId, quantity });
     })
     .catch((error) => {

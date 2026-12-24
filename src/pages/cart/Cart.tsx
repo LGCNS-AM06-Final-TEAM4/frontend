@@ -79,6 +79,7 @@ export default function Cart() {
     mutationFn: createOrder,
     onSuccess: ({ orderId }, items) => {
       const orderedIds = items.map(({ cartItemId }) => cartItemId);
+      dropPendingQuantity(orderedIds);
       queryClient.setQueryData<Cart>(
         queryKeys.cart.detail(),
         (current) => current && removeItems(current, orderedIds),
@@ -94,7 +95,6 @@ export default function Cart() {
 
   const placeOrder = () => {
     if (!summary || ordering) return;
-    dropPendingQuantity(summary.orderItems.map(({ cartItemId }) => cartItemId));
     order(summary.orderItems);
   };
 
