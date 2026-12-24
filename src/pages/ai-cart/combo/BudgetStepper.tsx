@@ -8,6 +8,7 @@ interface BudgetStepperProps {
   steps: number[];
   step: number;
   reason: string;
+  disabled: boolean;
   onStepChange: (step: number) => void;
 }
 
@@ -16,6 +17,7 @@ export default function BudgetStepper({
   steps,
   step,
   reason,
+  disabled,
   onStepChange,
 }: BudgetStepperProps) {
   const last = steps.length - 1;
@@ -40,6 +42,7 @@ export default function BudgetStepper({
           min={0}
           max={last}
           step={1}
+          disabled={disabled}
           value={step}
           aria-label={COMBO_EDIT_COPY.budget}
           aria-valuetext={formatPrice(steps[step])}

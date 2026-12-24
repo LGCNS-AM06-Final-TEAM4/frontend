@@ -94,6 +94,10 @@ export const Range = styled.input`
   opacity: 0;
   touch-action: pan-y;
 
+  &:disabled {
+    cursor: default;
+  }
+
   &:focus-visible + * {
     outline: none;
   }

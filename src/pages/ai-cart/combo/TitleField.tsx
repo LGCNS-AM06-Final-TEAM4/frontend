@@ -6,18 +6,23 @@ import * as S from './TitleField.styles';
 interface TitleFieldProps {
   title: string;
   status: ReactNode;
+  disabled: boolean;
   onChange: (title: string) => void;
 }
 
-export default function TitleField({ title, status, onChange }: TitleFieldProps) {
+export default function TitleField({ title, status, disabled, onChange }: TitleFieldProps) {
   const [editing, setEditing] = useState(false);
   const [input, setInput] = useState(title);
+  const [original, setOriginal] = useState(title);
+
+  const restore = () => {
+    if (title !== original) onChange(original);
+    setEditing(false);
+  };
 
   const commit = () => {
-    const next = input.trim();
-    if (next && next !== title) onChange(next);
-    else setInput(title);
-    setEditing(false);
+    if (!input.trim()) restore();
+    else setEditing(false);
   };
 
   return (
@@ -29,15 +34,17 @@ export default function TitleField({ title, status, onChange }: TitleFieldProps)
             aria-label={COMBO_EDIT_COPY.titleInput}
             enterKeyHint="done"
             autoFocus
-            onChange={(event) => setInput(event.target.value)}
+            readOnly={disabled}
+            onChange={(event) => {
+              setInput(event.target.value);
+              const next = event.target.value.trim();
+              if (next) onChange(next);
+            }}
             onBlur={commit}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
               if (event.key === 'Enter') commit();
-              if (event.key === 'Escape') {
-                setInput(title);
-                setEditing(false);
-              }
+              if (event.key === 'Escape') restore();
             }}
           />
         ) : (
@@ -48,8 +55,10 @@ export default function TitleField({ title, status, onChange }: TitleFieldProps)
       {!editing && (
         <S.EditButton
           aria-label={COMBO_EDIT_COPY.editTitle}
+          disabled={disabled}
           onClick={() => {
             setInput(title);
+            setOriginal(title);
             setEditing(true);
           }}
         >

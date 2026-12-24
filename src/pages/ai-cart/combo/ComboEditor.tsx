@@ -64,6 +64,8 @@ export default function ComboEditor({
   });
   const version = useRef(combo.version);
   const conflicted = useRef(false);
+  const [recovering, setRecovering] = useState(false);
+  const mounted = useRef(true);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const footerAreaRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
@@ -78,9 +80,17 @@ export default function ComboEditor({
     },
     onConflict: () => {
       conflicted.current = true;
+      setRecovering(true);
       onConflict();
     },
   });
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const allergyWarned = useRef(false);
   useEffect(() => {
@@ -124,7 +134,7 @@ export default function ComboEditor({
       await addComboToCart(combo.id);
       return true;
     },
-    onSuccess: (done) => done && navigate(ROUTES.AI_CART_DONE),
+    onSuccess: (done) => done && mounted.current && navigate(ROUTES.AI_CART_DONE),
     onError: (error) => toast(toApiError(error).message, { type: 'danger' }),
   });
 
@@ -135,11 +145,14 @@ export default function ComboEditor({
       return buyCombo(combo.id);
     },
     onSuccess: (order) =>
-      order && navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId: order.orderId })),
+      order &&
+      mounted.current &&
+      navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId: order.orderId })),
     onError: (error) => toast(toApiError(error).message, { type: 'danger' }),
   });
 
   const leaving = addingToCart || buying;
+  const locked = leaving || recovering;
 
   const leavingAnyway = useRef(false);
   const blockedNav = useRef<{ action: string; to: string } | null>(null);
@@ -232,6 +245,7 @@ export default function ComboEditor({
         <TitleField
           title={draft.title}
           status={<SaveStatus status={status} onRetry={retry} />}
+          disabled={locked}
           onChange={(title) => setDraft((prev) => ({ ...prev, title }))}
         />
         <BudgetStepper
@@ -239,6 +253,7 @@ export default function ComboEditor({
           steps={combo.budgetSteps}
           step={draft.budgetStep}
           reason={combo.reason}
+          disabled={locked}
           onStepChange={(budgetStep) => setDraft((prev) => ({ ...prev, budgetStep }))}
         />
 
