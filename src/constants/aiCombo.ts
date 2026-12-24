@@ -39,6 +39,7 @@ export const COMBO_TOAST_COPY = {
   savedToMyCombos: '내 조합에 저장했어요',
   viewMyCombos: '보기',
   conflict: '최신 내용으로 불러왔어요',
+  conflictReloadFailed: '최신 내용을 불러오지 못했어요',
   saveBeforeLeave: '저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요',
   allergy: (product: string, allergen: string) =>
     `${product}에 ${allergen}${josa(allergen)} 들어 있어요`,

@@ -34,8 +34,14 @@ export default function AiCartCombo() {
   });
 
   const reloadAfterConflict = async () => {
-    const { data } = await refetch();
-    if (!data) return;
+    const { data, isError } = await refetch();
+    if (isError || !data) {
+      toast(COMBO_TOAST_COPY.conflictReloadFailed, {
+        type: 'danger',
+        action: { label: COMBO_EDIT_COPY.retry, onClick: () => void reloadAfterConflict() },
+      });
+      return;
+    }
     setReload({ comboId, count: reloadCount + 1 });
     toast(COMBO_TOAST_COPY.conflict);
   };

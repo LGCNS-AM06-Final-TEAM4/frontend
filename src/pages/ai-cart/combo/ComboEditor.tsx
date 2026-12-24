@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { generatePath, useNavigate } from 'react-router';
+import { generatePath, useBlocker, useNavigate } from 'react-router';
 import BackIcon from '@/assets/icons/back.svg?react';
 import CheckIcon from '@/assets/icons/check.svg?react';
 import PlusIcon from '@/assets/icons/plus.svg?react';
@@ -28,6 +28,19 @@ import SaveStatus from './SaveStatus';
 import TitleField from './TitleField';
 
 type SaveMock = 'save-error' | 'conflict' | null;
+
+const HISTORY_SETTLE_MS = 150;
+
+const waitForHistorySettle = () =>
+  new Promise<void>((resolve) => {
+    const done = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('popstate', done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, HISTORY_SETTLE_MS);
+    window.addEventListener('popstate', done);
+  });
 
 interface ComboEditorProps {
   combo: Combo;
@@ -128,11 +141,56 @@ export default function ComboEditor({
 
   const leaving = addingToCart || buying;
 
-  const goBack = async () => {
-    await flush();
-    if (hasPending()) setLeaveOpen(true);
-    else navigate(-1);
+  const leavingAnyway = useRef(false);
+  const blockedNav = useRef<{ action: string; to: string } | null>(null);
+  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => {
+    const block =
+      !leavingAnyway.current &&
+      currentLocation.pathname !== nextLocation.pathname &&
+      (hasPending() || conflicted.current);
+    if (block) {
+      blockedNav.current = {
+        action: historyAction,
+        to: `${nextLocation.pathname}${nextLocation.search}`,
+      };
+    }
+    return block;
+  });
+
+  const leaveAnyway = async () => {
+    const target = blockedNav.current;
+    leavingAnyway.current = true;
+    setLeaveOpen(false);
+    await waitForHistorySettle();
+    if (blocker.state === 'blocked') blocker.reset();
+    if (!target || target.action === 'POP') navigate(-1);
+    else navigate(target.to, { replace: target.action === 'REPLACE' });
   };
+
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    let cancelled = false;
+    void flush().then(async () => {
+      if (cancelled) return;
+      if (!conflicted.current && !hasPending()) {
+        blocker.proceed();
+        return;
+      }
+      await waitForHistorySettle();
+      if (!cancelled) setLeaveOpen(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [blocker, flush, hasPending]);
+
+  const unsaved = status === 'saving' || status === 'error' || status === 'offline';
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsaved]);
   const price =
     draft.budgetStep === combo.budgetStep ? combo.totalPrice : combo.budgetSteps[draft.budgetStep];
   const lastIngredientIndex = combo.sections.reduce(
@@ -149,7 +207,7 @@ export default function ComboEditor({
         {combo.image && <S.HeroImage src={combo.image} alt="" />}
         <S.Scrim aria-hidden />
         <S.Actions>
-          <IconButton size="M" aria-label={COMBO_EDIT_COPY.back} onClick={goBack}>
+          <IconButton size="M" aria-label={COMBO_EDIT_COPY.back} onClick={() => navigate(-1)}>
             <BackIcon aria-hidden />
           </IconButton>
           <S.SaveButton
@@ -228,16 +286,16 @@ export default function ComboEditor({
 
       <Modal
         open={leaveOpen}
-        onOpenChange={setLeaveOpen}
+        onOpenChange={(open) => {
+          setLeaveOpen(open);
+          if (!open && blocker.state === 'blocked') blocker.reset();
+        }}
         title={COMBO_LEAVE_COPY.title}
         description={COMBO_LEAVE_COPY.description}
         cancelLabel={COMBO_LEAVE_COPY.stay}
         confirmLabel={COMBO_LEAVE_COPY.leave}
         danger
-        onConfirm={() => {
-          setLeaveOpen(false);
-          navigate(-1);
-        }}
+        onConfirm={() => void leaveAnyway()}
       />
     </S.Page>
   );
