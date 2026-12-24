@@ -35,6 +35,13 @@ const PREFETCH_REMAINING_THRESHOLD = 2;
 
 type ActiveOverlay = 'none' | 'onboarding' | 'tasteUnlocked' | 'tasteCoachmark';
 
+interface PendingSwipe {
+  seq: number;
+  productId: string;
+  feed: SwipeFeed;
+  promise: Promise<string>;
+}
+
 export default function Home() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -59,15 +66,19 @@ export default function Home() {
 
   const [lockTooltipOpen, setLockTooltipOpen] = useState(false);
   const [activeOverlay, setActiveOverlay] = useState<ActiveOverlay>('none');
+  const [undoableTarget, setUndoableTarget] = useState<{
+    productId: string;
+    feed: SwipeFeed;
+  } | null>(null);
 
-  const pendingActionIdRef = useRef<string | null>(null);
+  const pendingSwipeRef = useRef<PendingSwipe | null>(null);
   const swipeSeqRef = useRef(0);
-  const undoingRef = useRef(false);
+  const undoingSeqRef = useRef<number | null>(null);
   const wishQueueRef = useRef<Record<string, Promise<void>>>({});
   const wishSeqRef = useRef<Record<string, number>>({});
   const confirmedWishRef = useRef<Record<string, boolean>>({});
   const lockTimerRef = useRef<number | null>(null);
-  const coachmarkTimerRef = useRef<number | null>(null);
+  const pendingTasteCoachmarkRef = useRef(false);
   const tasteTabRef = useRef<HTMLButtonElement>(null);
   const wishButtonRef = useRef<HTMLButtonElement>(null);
   const undoButtonRef = useRef<HTMLButtonElement>(null);
@@ -75,8 +86,16 @@ export default function Home() {
 
   const isForcedLoading = import.meta.env.DEV && searchParams.get('mock') === 'loading';
 
-  const { data, isPending, isError, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
-    useInfiniteQuery(homeSwipeQueries.feed({ feed, category }));
+  const {
+    data,
+    isPending,
+    isError,
+    isFetchNextPageError,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+    refetch,
+  } = useInfiniteQuery(homeSwipeQueries.feed({ feed, category }));
   const isLoading = isForcedLoading || isPending;
 
   useEffect(() => {
@@ -84,8 +103,10 @@ export default function Home() {
     setExtraBottomInset(HOME_TOAST_EXTRA_OFFSET_PX);
     return () => {
       setExtraBottomInset(0);
+      swipeSeqRef.current += 1;
+      pendingSwipeRef.current = null;
+      pendingTasteCoachmarkRef.current = false;
       if (lockTimerRef.current !== null) window.clearTimeout(lockTimerRef.current);
-      if (coachmarkTimerRef.current !== null) window.clearTimeout(coachmarkTimerRef.current);
     };
   }, []);
 
@@ -118,11 +139,18 @@ export default function Home() {
 
   // 남은 카드가 적고 다음 페이지가 남아 있으면 미리 이어받아 조기 소진을 방지
   useEffect(() => {
-    if (isLoading || isFetchingNextPage || !hasNextPage) return;
+    if (isLoading || isFetchingNextPage || isFetchNextPageError || !hasNextPage) return;
     if (visibleCards.length <= PREFETCH_REMAINING_THRESHOLD) {
       void fetchNextPage();
     }
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, visibleCards.length]);
+  }, [
+    fetchNextPage,
+    hasNextPage,
+    isFetchNextPageError,
+    isFetchingNextPage,
+    isLoading,
+    visibleCards.length,
+  ]);
 
   const currentProduct = visibleCards[0] ?? null;
   const hasNextCard = visibleCards.length > 1 || hasNextPage;
@@ -152,7 +180,8 @@ export default function Home() {
     if (nextFeed === feed) return;
     setLockTooltipOpen(false);
     swipeSeqRef.current += 1;
-    pendingActionIdRef.current = null;
+    pendingSwipeRef.current = null;
+    setUndoableTarget(null);
 
     if (nextFeed === 'taste' && category !== '전체') {
       setCategory('전체');
@@ -167,25 +196,25 @@ export default function Home() {
 
       setLockTooltipOpen(false);
       const seq = ++swipeSeqRef.current;
-      pendingActionIdRef.current = null;
-      const record: SwipeRecord = { productId: currentProduct.id, direction };
+      const productId = currentProduct.id;
+      const record: SwipeRecord = { productId, direction };
       // 해금 판정과 최초 1회 해금 모달 트리거는 스토어 단일 경로에서만 처리
       const { unlockedNow, showSkipNotice } = recordSwipe(record);
-      dismissCard(feed, currentProduct.id);
+      dismissCard(feed, productId);
 
-      void submitHomeSwipe({
-        productId: currentProduct.id,
+      const promise = submitHomeSwipe({
+        productId,
         direction,
         cardToken: currentProduct.cardToken,
-      })
-        .then(({ pendingActionId }) => {
-          if (swipeSeqRef.current !== seq) return;
-          pendingActionIdRef.current = pendingActionId;
-        })
-        .catch(() => {
-          if (swipeSeqRef.current !== seq) return;
-          pendingActionIdRef.current = null;
-        });
+      }).then(({ pendingActionId }) => {
+        if (!pendingActionId) {
+          throw new Error('Missing pendingActionId');
+        }
+        return pendingActionId;
+      });
+      void promise.catch(() => undefined);
+      pendingSwipeRef.current = { seq, productId, feed, promise };
+      setUndoableTarget({ productId, feed });
 
       if (showSkipNotice) {
         toast('넘긴 카드는 취향에 반영되지 않아요');
@@ -199,23 +228,37 @@ export default function Home() {
   );
 
   const handleUndoClick = useCallback(async () => {
-    if (!lastSwipe || undoingRef.current) return;
-    undoingRef.current = true;
-    const pendingActionId = pendingActionIdRef.current ?? `pending-${lastSwipe.productId}`;
-    swipeSeqRef.current += 1;
+    if (!lastSwipe) return;
+    const pending = pendingSwipeRef.current;
+    if (!pending || pending.productId !== lastSwipe.productId) {
+      toast('되돌리기에 실패했어요', { type: 'danger' });
+      return;
+    }
+    if (undoingSeqRef.current === pending.seq) return;
+    undoingSeqRef.current = pending.seq;
+
     try {
-      await undoHomeSwipe({ pendingActionId, productId: lastSwipe.productId });
+      const pendingActionId = await pending.promise;
+      if (swipeSeqRef.current !== pending.seq) return;
+
+      await undoHomeSwipe({ pendingActionId, productId: pending.productId });
+      if (swipeSeqRef.current !== pending.seq) return;
+
       const undone = undoSwipe();
       if (!undone) return;
-      pendingActionIdRef.current = null;
-      restoreCard(feed, undone.productId);
+      pendingSwipeRef.current = null;
+      setUndoableTarget(null);
+      restoreCard(pending.feed, undone.productId);
       toast('직전 카드를 되돌렸어요');
     } catch {
+      if (swipeSeqRef.current !== pending.seq) return;
       toast('되돌리기에 실패했어요', { type: 'danger' });
     } finally {
-      undoingRef.current = false;
+      if (undoingSeqRef.current === pending.seq) {
+        undoingSeqRef.current = null;
+      }
     }
-  }, [feed, lastSwipe, restoreCard, undoSwipe]);
+  }, [lastSwipe, restoreCard, undoSwipe]);
 
   const updateWishlistCache = useCallback(
     (productId: string, nextWished: boolean) => {
@@ -279,35 +322,40 @@ export default function Home() {
 
   const handleCartAdd = useCallback(() => {
     if (!currentProduct || currentProduct.soldOut) return;
-    useCartStore.getState().setCount(useCartStore.getState().count + 1);
-    toast('장바구니에 담았어요', { type: 'positive' });
 
     void addHomeProductToCart(currentProduct.id, currentProduct.skuId)
       .then(({ cartCount }) => {
-        if (typeof cartCount === 'number') {
-          useCartStore.getState().setCount(cartCount);
-        }
+        useCartStore
+          .getState()
+          .setCount(typeof cartCount === 'number' ? cartCount : useCartStore.getState().count + 1);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.cart.all });
+        toast('장바구니에 담았어요', { type: 'positive' });
       })
       .catch(() => {
-        useCartStore.getState().setCount(Math.max(0, useCartStore.getState().count - 1));
         toast('장바구니에 담지 못했어요', { type: 'danger' });
       });
-  }, [currentProduct]);
+  }, [currentProduct, queryClient]);
 
   const handleGoToTasteFromModal = () => {
+    swipeSeqRef.current += 1;
+    pendingSwipeRef.current = null;
+    setUndoableTarget(null);
+    pendingTasteCoachmarkRef.current = !tasteCoachmarkSeen;
     setActiveOverlay('none');
-    pendingActionIdRef.current = null;
     if (category !== '전체') setCategory('전체');
     setFeed('taste');
-    if (!tasteCoachmarkSeen) {
-      // TasteUnlockedModal 닫힘 시 useBackToClose의 history.back()과 겹치지 않게 한 틱 뒤에 노출
-      if (coachmarkTimerRef.current !== null) window.clearTimeout(coachmarkTimerRef.current);
-      coachmarkTimerRef.current = window.setTimeout(() => {
-        coachmarkTimerRef.current = null;
-        setActiveOverlay('tasteCoachmark');
-      }, 60);
-    }
   };
+
+  const handleLaterFromModal = () => {
+    pendingTasteCoachmarkRef.current = false;
+    setActiveOverlay('none');
+  };
+
+  const handleTasteModalClosed = useCallback(() => {
+    if (!pendingTasteCoachmarkRef.current) return;
+    pendingTasteCoachmarkRef.current = false;
+    setActiveOverlay((prev) => (prev === 'none' ? 'tasteCoachmark' : prev));
+  }, []);
 
   const handleCloseTasteCoachmark = () => {
     markCoachmarkSeen('taste');
@@ -319,7 +367,12 @@ export default function Home() {
     setActiveOverlay('none');
   };
 
-  const canUndo = lastSwipe !== null && dismissedIds.includes(lastSwipe.productId);
+  const canUndo =
+    lastSwipe !== null &&
+    undoableTarget !== null &&
+    undoableTarget.productId === lastSwipe.productId &&
+    undoableTarget.feed === feed &&
+    dismissedIds.includes(lastSwipe.productId);
   const showSkeleton = isLoading || (!currentProduct && isFetchingNextPage);
 
   return (
@@ -342,7 +395,7 @@ export default function Home() {
       <S.Content>
         {showSkeleton ? (
           <SwipeCardSkeleton />
-        ) : isError ? (
+        ) : !currentProduct && (isError || isFetchNextPageError) ? (
           <S.EmptyCardWrap>
             <EmptyState
               pose="surprised"
@@ -351,7 +404,7 @@ export default function Home() {
               action={{
                 label: '다시 시도',
                 onClick: () => {
-                  void refetch();
+                  void (isFetchNextPageError ? fetchNextPage() : refetch());
                 },
               }}
             />
@@ -393,6 +446,9 @@ export default function Home() {
                   ? {
                       label: '다시 불러오기',
                       onClick: () => {
+                        swipeSeqRef.current += 1;
+                        pendingSwipeRef.current = null;
+                        setUndoableTarget(null);
                         clearDismissed(feed);
                         void refetch();
                       },
@@ -407,7 +463,8 @@ export default function Home() {
       <TasteUnlockedModal
         open={activeOverlay === 'tasteUnlocked'}
         onGoToTaste={handleGoToTasteFromModal}
-        onLater={() => setActiveOverlay('none')}
+        onLater={handleLaterFromModal}
+        onAfterClose={handleTasteModalClosed}
       />
 
       <TasteCoachmarkOverlay

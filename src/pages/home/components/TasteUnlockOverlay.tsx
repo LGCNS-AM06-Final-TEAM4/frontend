@@ -17,10 +17,16 @@ interface TasteUnlockedModalProps {
   open: boolean;
   onGoToTaste: () => void;
   onLater: () => void;
+  onAfterClose?: () => void;
 }
 
-export function TasteUnlockedModal({ open, onGoToTaste, onLater }: TasteUnlockedModalProps) {
-  useBackToClose(open, onLater);
+export function TasteUnlockedModal({
+  open,
+  onGoToTaste,
+  onLater,
+  onAfterClose,
+}: TasteUnlockedModalProps) {
+  useBackToClose(open, onLater, onAfterClose);
   const focusReturn = useFocusReturn();
 
   return (
