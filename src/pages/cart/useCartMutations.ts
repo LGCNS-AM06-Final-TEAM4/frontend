@@ -118,5 +118,5 @@ export function useCartMutations() {
     onSettled: () => refetchWhenIdle(1),
   });
 
-  return { changeQuantity, removeLines };
+  return { changeQuantity, removeLines, dropPendingQuantity };
 }
