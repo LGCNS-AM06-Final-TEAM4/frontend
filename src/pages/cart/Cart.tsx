@@ -7,9 +7,9 @@ import EmptyState from '@/components/EmptyState';
 import TextButton from '@/components/TextButton';
 import { CART_COPY, CART_EMPTY_COPY, CART_ERROR_COPY } from '@/constants/cart';
 import { ROUTES } from '@/constants/routes';
-import { queryKeys } from '@/lib';
+import { queryKeys, toApiError } from '@/lib';
 import { getCart } from '@/services/cartService';
-import { useCartStore } from '@/stores/useCartStore';
+import { toast } from '@/stores/useToastStore';
 import * as S from './Cart.styles';
 import CartSkeleton from './CartSkeleton';
 import { formatPrice, summarize, toLines } from './cartSelection';
@@ -29,15 +29,15 @@ export default function Cart() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const mockEmpty = import.meta.env.DEV && searchParams.get('mock') === 'empty';
-  const setCartCount = useCartStore((state) => state.setCount);
   const [deselected, setDeselected] = useState<ReadonlySet<string>>(new Set());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const { changeQuantity, removeLines } = useCartMutations();
 
   const {
     data: cart,
+    error,
     isPending,
-    isError,
+    isRefetchError,
     refetch,
   } = useQuery({
     queryKey: mockEmpty ? [...queryKeys.cart.detail(), 'mock-empty'] : queryKeys.cart.detail(),
@@ -47,8 +47,8 @@ export default function Cart() {
   const summary = useMemo(() => cart && summarize(cart, deselected), [cart, deselected]);
 
   useEffect(() => {
-    if (cart) setCartCount(cart.combos.length + cart.items.length);
-  }, [cart, setCartCount]);
+    if (isRefetchError) toast(toApiError(error).message, { type: 'danger' });
+  }, [isRefetchError, error]);
 
   const setChecked = (id: string, checked: boolean) =>
     setDeselected((prev) => toggleIn(prev, id, !checked));
@@ -69,7 +69,7 @@ export default function Cart() {
   const renderBody = () => {
     if (isPending) return <CartSkeleton />;
 
-    if (isError || !cart || !summary) {
+    if (!cart || !summary) {
       return (
         <S.Centered>
           <EmptyState
