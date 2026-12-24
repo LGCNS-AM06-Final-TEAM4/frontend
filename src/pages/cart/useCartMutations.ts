@@ -6,6 +6,7 @@ import {
   removeCartLines,
   removeCombos,
   removeItems,
+  restoreLines,
   updateCartItemQuantity,
   updateQuantity,
 } from '@/services/cartService';
@@ -104,8 +105,14 @@ export function useCartMutations() {
       }
       return { previous };
     },
-    onError: (error, _variables, context) => {
-      if (context?.previous) queryClient.setQueryData(CART_KEY, context.previous);
+    onError: (error, variables, context) => {
+      const previous = context?.previous;
+      if (previous) {
+        queryClient.setQueryData<Cart>(
+          CART_KEY,
+          (current) => current && restoreLines(current, previous, variables),
+        );
+      }
       toast(toApiError(error).message, { type: 'danger' });
     },
     onSettled: () => refetchWhenIdle(1),
