@@ -1,6 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import styled from 'styled-components';
 import { CenterSheetBase } from '@/components/CenterSheet';
+import IconButton from '@/components/IconButton';
 
 export const Sheet = styled(CenterSheetBase)<{ $editing: boolean }>`
   gap: ${({ theme, $editing }) => ($editing ? theme.spacing.s16 : theme.spacing.s24)};
@@ -62,12 +63,7 @@ export const SummaryValue = styled.dd`
   color: ${({ theme }) => theme.colors.grayScale.gy800};
 `;
 
-export const EditButton = styled.button`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
+export const EditButton = styled(IconButton)`
   color: ${({ theme }) => theme.colors.grayScale.gy600};
 
   svg {
@@ -117,11 +113,7 @@ export const EditableChipLabel = styled.button`
   white-space: nowrap;
 `;
 
-export const RemoveButton = styled.button<{ $size?: 'S' | 'M' }>`
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
+export const RemoveButton = styled(IconButton)<{ $size?: 'S' | 'M' }>`
   width: ${({ $size = 'S' }) => ($size === 'M' ? '1.25rem' : '1rem')};
   height: ${({ $size = 'S' }) => ($size === 'M' ? '1.25rem' : '1rem')};
   color: inherit;
@@ -147,16 +139,6 @@ export const EditTitleRow = styled.div`
   align-items: center;
 `;
 
-export const BackButton = styled.button`
-  display: inline-flex;
-  color: ${({ theme }) => theme.colors.grayScale.gy800};
-
-  svg {
-    width: 1.5rem;
-    height: 1.5rem;
-  }
-`;
-
 export const EditContent = styled.div`
   display: flex;
   flex: 1;
@@ -173,6 +155,11 @@ export const InputBox = styled.label`
   color: ${({ theme }) => theme.colors.grayScale.gy400};
   background-color: ${({ theme }) => theme.colors.grayScale.gy50};
   border-radius: ${({ theme }) => theme.radius.r12};
+  transition: box-shadow 150ms ease-out;
+
+  &:focus-within {
+    box-shadow: ${({ theme }) => theme.dropShadow.dsFocus};
+  }
 
   svg {
     flex-shrink: 0;

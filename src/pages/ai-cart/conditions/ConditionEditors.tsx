@@ -20,6 +20,10 @@ interface EditorProps<K extends keyof SituationConditions> {
   onChange: (value: Draft<K>) => void;
 }
 
+interface ListEditorProps<K extends keyof SituationConditions> extends EditorProps<K> {
+  onPendingChange: (pending: string) => void;
+}
+
 const onEnter = (callback: () => void) => (event: KeyboardEvent<HTMLInputElement>) => {
   if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
   event.preventDefault();
@@ -119,7 +123,8 @@ function PresetOrInput({
             onChange={(event) => {
               const next = numeric ? event.target.value.replace(/\D/g, '') : event.target.value;
               setInput(next);
-              onChange(numeric && next ? `${Number(next).toLocaleString()}원 이하` : next);
+              if (!numeric) onChange(next);
+              else onChange(Number(next) > 0 ? `${Number(next).toLocaleString()}원 이하` : '');
             }}
           />
           {unit && <S.InputUnit>{unit}</S.InputUnit>}
@@ -158,13 +163,25 @@ export function BudgetEditor({ value, onChange }: EditorProps<'budget'>) {
   );
 }
 
-function AddInput({ placeholder, onAdd }: { placeholder: string; onAdd: (value: string) => void }) {
+function AddInput({
+  placeholder,
+  onAdd,
+  onPendingChange,
+}: {
+  placeholder: string;
+  onAdd: (value: string) => void;
+  onPendingChange: (pending: string) => void;
+}) {
   const [input, setInput] = useState('');
+  const update = (next: string) => {
+    setInput(next);
+    onPendingChange(next);
+  };
   const add = () => {
     const next = input.trim();
     if (!next) return;
     onAdd(next);
-    setInput('');
+    update('');
   };
 
   return (
@@ -175,15 +192,14 @@ function AddInput({ placeholder, onAdd }: { placeholder: string; onAdd: (value: 
         placeholder={placeholder}
         aria-label={placeholder}
         enterKeyHint="done"
-        onChange={(event) => setInput(event.target.value)}
+        onChange={(event) => update(event.target.value)}
         onKeyDown={onEnter(add)}
-        onBlur={add}
       />
     </S.InputBox>
   );
 }
 
-export function DishEditor({ value, onChange }: EditorProps<'dishes'>) {
+export function DishEditor({ value, onChange, onPendingChange }: ListEditorProps<'dishes'>) {
   return (
     <S.Section>
       <S.SectionLabel>{LABELS.requestedDishes}</S.SectionLabel>
@@ -193,7 +209,6 @@ export function DishEditor({ value, onChange }: EditorProps<'dishes'>) {
             <S.DishRow key={dish}>
               <span>{dish}</span>
               <S.RemoveButton
-                type="button"
                 $size="M"
                 aria-label={`${dish} 지우기`}
                 onClick={() => onChange(value.filter((item) => item !== dish))}
@@ -207,12 +222,13 @@ export function DishEditor({ value, onChange }: EditorProps<'dishes'>) {
       <AddInput
         placeholder={LABELS.dishPlaceholder}
         onAdd={(dish) => !value.includes(dish) && onChange([...value, dish])}
+        onPendingChange={onPendingChange}
       />
     </S.Section>
   );
 }
 
-export function ExcludeEditor({ value, onChange }: EditorProps<'exclude'>) {
+export function ExcludeEditor({ value, onChange, onPendingChange }: ListEditorProps<'exclude'>) {
   const [adding, setAdding] = useState(false);
   const addIngredient = (ingredient: string) => {
     if (!value.ingredients.includes(ingredient)) {
@@ -247,7 +263,13 @@ export function ExcludeEditor({ value, onChange }: EditorProps<'exclude'>) {
             {LABELS.addIngredient}
           </Chip>
         </S.ChipGroup>
-        {adding && <AddInput placeholder={LABELS.ingredientPlaceholder} onAdd={addIngredient} />}
+        {adding && (
+          <AddInput
+            placeholder={LABELS.ingredientPlaceholder}
+            onAdd={addIngredient}
+            onPendingChange={onPendingChange}
+          />
+        )}
       </S.Section>
       <S.Section>
         <S.SectionLabel>{LABELS.cookTime}</S.SectionLabel>

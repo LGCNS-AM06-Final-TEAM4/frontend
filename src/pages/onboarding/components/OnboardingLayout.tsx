@@ -64,7 +64,7 @@ export default function OnboardingLayout({
       <S.Header>
         {onBack ? (
           <S.BackButton
-            type="button"
+            size="M"
             aria-label={isEditMode ? '수정 취소하고 돌아가기' : '이전 단계로 이동'}
             onClick={onBack}
           >

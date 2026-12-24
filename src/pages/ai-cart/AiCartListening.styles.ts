@@ -1,4 +1,5 @@
 import styled, { css } from 'styled-components';
+import IconButton from '@/components/IconButton';
 import MoleSticker from '@/components/MoleSticker';
 
 const LISTENING_GRADIENT = `linear-gradient(
@@ -10,8 +11,8 @@ const LISTENING_GRADIENT = `linear-gradient(
 
 export const Page = styled.main<{ $tinted: boolean }>`
   display: flex;
+  flex: 1;
   flex-direction: column;
-  min-height: 100dvh;
   background-color: ${({ theme }) => theme.colors.grayScale.gy50};
   background-image: ${({ $tinted }) => ($tinted ? LISTENING_GRADIENT : 'none')};
 `;
@@ -42,22 +43,9 @@ export const StatusTitle = styled.h1`
   color: ${({ theme }) => theme.colors.grayScale.black};
 `;
 
-export const CloseButton = styled.button`
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  color: ${({ theme }) => theme.colors.grayScale.gy800};
+export const CloseButton = styled(IconButton)`
   background-color: ${({ theme }) => theme.colors.grayScale.white};
-  border-radius: 1.375rem;
   box-shadow: ${({ theme }) => theme.dropShadow.ds100};
-
-  svg {
-    width: 1.5rem;
-    height: 1.5rem;
-  }
 `;
 
 export const Content = styled.section<{ $centered: boolean }>`
@@ -117,7 +105,8 @@ export const Controls = styled.div`
   flex-direction: column;
   gap: ${({ theme }) => theme.spacing.s24};
   align-items: center;
-  padding: 0 ${({ theme }) => theme.spacing.s24} ${({ theme }) => theme.spacing.s24};
+  padding: 0 ${({ theme }) => theme.spacing.s24}
+    max(${({ theme }) => theme.spacing.s24}, env(safe-area-inset-bottom));
 `;
 
 export const OrbStack = styled.div`

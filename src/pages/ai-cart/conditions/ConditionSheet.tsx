@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import BackIcon from '@/assets/icons/back.svg?react';
 import CloseIcon from '@/assets/icons/close.svg?react';
 import EditIcon from '@/assets/icons/edit.svg?react';
 import Button from '@/components/Button';
+import IconButton from '@/components/IconButton';
 import MoleSticker from '@/components/MoleSticker';
 import {
   ANY_OPTION,
@@ -55,24 +56,63 @@ const normalize = (kind: ConditionKind, draft: unknown): SituationConditions[Con
   return draft as SituationConditions[ConditionKind];
 };
 
+const withPending = (kind: ConditionKind, draft: unknown, pending: string) => {
+  const next = pending.trim();
+  if (!next) return draft;
+  if (kind === 'dishes') {
+    const dishes = draft as string[];
+    return dishes.includes(next) ? dishes : [...dishes, next];
+  }
+  if (kind === 'exclude') {
+    const exclude = draft as NonNullable<SituationConditions['exclude']>;
+    return exclude.ingredients.includes(next)
+      ? exclude
+      : { ...exclude, ingredients: [...exclude.ingredients, next] };
+  }
+  return draft;
+};
+
 export default function ConditionSheet({
   open,
   situation,
   onRetry,
   onConfirm,
 }: ConditionSheetProps) {
+  // TODO: 2.9.11 상황 추출 API 연결 시 새 상황이 오면 key로 리마운트해 conditions, editing 초기화
   const [conditions, setConditions] = useState<SituationConditions>(situation.conditions ?? {});
   const [editing, setEditing] = useState<ConditionKind | null>(null);
   const [draft, setDraft] = useState<unknown>(null);
+  const [pending, setPending] = useState('');
+  const lastEdited = useRef<ConditionKind | null>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const chipGroupRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (editing) {
+      backRef.current?.focus();
+      return;
+    }
+    const kind = lastEdited.current;
+    if (!kind) return;
+    lastEdited.current = null;
+    const chips = chipGroupRef.current;
+    const target =
+      chips?.querySelector<HTMLButtonElement>(`[data-kind="${kind}"]`) ??
+      chips?.querySelector<HTMLButtonElement>('[data-kind]');
+    target?.focus();
+  }, [editing]);
 
   const startEdit = (kind: ConditionKind) => {
     setDraft(defaultDraft(kind, conditions));
+    setPending('');
+    lastEdited.current = kind;
     setEditing(kind);
   };
   const cancelEdit = () => setEditing(null);
   const applyEdit = () => {
     if (!editing) return;
-    setConditions((current) => ({ ...current, [editing]: normalize(editing, draft) }));
+    const next = normalize(editing, withPending(editing, draft, pending));
+    setConditions((current) => ({ ...current, [editing]: next }));
     setEditing(null);
   };
   const removeCondition = (kind: ConditionKind) =>
@@ -89,9 +129,13 @@ export default function ConditionSheet({
       case 'budget':
         return <BudgetEditor value={draft as never} onChange={setDraft} />;
       case 'dishes':
-        return <DishEditor value={draft as never} onChange={setDraft} />;
+        return (
+          <DishEditor value={draft as never} onChange={setDraft} onPendingChange={setPending} />
+        );
       case 'exclude':
-        return <ExcludeEditor value={draft as never} onChange={setDraft} />;
+        return (
+          <ExcludeEditor value={draft as never} onChange={setDraft} onPendingChange={setPending} />
+        );
       default:
         return null;
     }
@@ -100,7 +144,9 @@ export default function ConditionSheet({
   return (
     <S.Sheet
       open={open}
-      onOpenChange={() => undefined}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && editing) cancelEdit();
+      }}
       closeOnBack={false}
       describedBy={!editing}
       $editing={!!editing}
@@ -108,9 +154,9 @@ export default function ConditionSheet({
       {editing ? (
         <>
           <S.EditTitleRow>
-            <S.BackButton type="button" aria-label="조건 확인으로 돌아가기" onClick={cancelEdit}>
+            <IconButton ref={backRef} aria-label="조건 확인으로 돌아가기" onClick={cancelEdit}>
               <BackIcon />
-            </S.BackButton>
+            </IconButton>
             <S.Title>{CONDITION_EDIT_COPY[editing].title}</S.Title>
           </S.EditTitleRow>
           <S.EditContent>{editor}</S.EditContent>
@@ -136,24 +182,27 @@ export default function ConditionSheet({
               <S.SummaryLabel>{COPY.people}</S.SummaryLabel>
               <S.SummaryValue>{situation.people}</S.SummaryValue>
               {/* TODO: 인원 수정(S-05d)은 조건 확인 2.9.11에서 연결 */}
-              <S.EditButton type="button" aria-label={`${COPY.people} 수정`}>
+              <S.EditButton aria-label={`${COPY.people} 수정`}>
                 <EditIcon />
               </S.EditButton>
             </S.SummaryRow>
           </S.SummaryList>
           <S.Section>
             <S.SectionLabel $weight="medium">{COPY.conditions}</S.SectionLabel>
-            <S.ChipGroup>
+            <S.ChipGroup ref={chipGroupRef}>
               {CONDITION_ORDER.map((kind) => {
                 const label = conditionLabel(kind, conditions);
                 if (!label) return null;
                 return (
                   <S.EditableChip key={kind}>
-                    <S.EditableChipLabel type="button" onClick={() => startEdit(kind)}>
+                    <S.EditableChipLabel
+                      type="button"
+                      data-kind={kind}
+                      onClick={() => startEdit(kind)}
+                    >
                       {label}
                     </S.EditableChipLabel>
                     <S.RemoveButton
-                      type="button"
                       aria-label={`${label} 지우기`}
                       onClick={() => removeCondition(kind)}
                     >

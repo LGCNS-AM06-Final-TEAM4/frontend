@@ -5,6 +5,13 @@ export interface SituationRequest {
   cookMode: CookMode;
 }
 
+export interface PopularCombo {
+  id: string;
+  title: string;
+  likes: number;
+  image?: string;
+}
+
 export interface SituationResult {
   sufficient: boolean;
   text: string;

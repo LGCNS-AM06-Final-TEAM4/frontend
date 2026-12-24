@@ -6,11 +6,10 @@ const GOOGLE_BUTTON_TEXT = '#1F1F1F';
 export const Page = styled.main`
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  flex: 1;
 
   /* Layout 안전 영역 패딩 위로 그라데이션이 화면 끝까지 채워지도록 보정 */
-  margin: calc(-1 * env(safe-area-inset-top)) calc(-1 * env(safe-area-inset-right))
-    calc(-1 * env(safe-area-inset-bottom)) calc(-1 * env(safe-area-inset-left));
+  margin-top: calc(-1 * env(safe-area-inset-top));
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
   background: linear-gradient(
