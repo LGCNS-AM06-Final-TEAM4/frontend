@@ -45,6 +45,7 @@ export default function SummaryBar({ sum, action }: SummaryBarProps) {
   return (
     <S.Bar
       ref={barRef}
+      inert={scrolling}
       $hidden={scrolling}
       style={navHidden ? undefined : { bottom: navInset + NAV_GAP_PX }}
     >

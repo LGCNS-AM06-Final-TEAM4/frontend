@@ -13,12 +13,12 @@ interface CheckboxProps extends Omit<ComponentProps<'button'>, 'onChange'> {
 export default function Checkbox({ checked, onChange, type = 'button', ...rest }: CheckboxProps) {
   return (
     <S.Checkbox
+      {...rest}
       type={type}
       role="checkbox"
       aria-checked={checked}
       $on={checked !== false}
       onClick={() => onChange(checked !== true)}
-      {...rest}
     >
       {checked === true && <CheckIcon aria-hidden />}
       {checked === 'mixed' && <S.Partial aria-hidden />}
