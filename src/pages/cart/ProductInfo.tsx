@@ -3,6 +3,7 @@ import Stepper from '@/components/Stepper';
 import { CART_COPY } from '@/constants/cart';
 import type { CartProduct } from '@/services/cartService';
 import { formatPrice } from './cartSelection';
+import { RemoveButton } from './cartParts.styles';
 import * as S from './ProductInfo.styles';
 
 interface ProductInfoProps {
@@ -18,9 +19,9 @@ export default function ProductInfo({ product, onQuantityChange, onRemove }: Pro
     <S.Content>
       <S.NameRow>
         <S.Name $dimmed={soldOut}>{name}</S.Name>
-        <S.RemoveButton aria-label={`${name} 삭제`} onClick={onRemove}>
+        <RemoveButton aria-label={`${name} 삭제`} onClick={onRemove}>
           <CloseIcon aria-hidden />
-        </S.RemoveButton>
+        </RemoveButton>
       </S.NameRow>
       {soldOut ? (
         <>

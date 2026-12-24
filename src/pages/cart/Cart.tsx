@@ -144,7 +144,8 @@ export default function Cart() {
           {cart.items.length > 0 && (
             <S.Section aria-labelledby="cart-items">
               <S.Heading id="cart-items">
-                {CART_COPY.itemHeading} {cart.items.length}
+                {CART_COPY.itemHeading}
+                <S.HeadingCount>{cart.items.length}</S.HeadingCount>
               </S.Heading>
               {cart.items.map((item) => (
                 <ItemRow

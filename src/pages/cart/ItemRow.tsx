@@ -2,7 +2,7 @@ import Checkbox from '@/components/Checkbox';
 import type { CartProduct } from '@/services/cartService';
 import * as S from './ItemRow.styles';
 import ProductInfo from './ProductInfo';
-import { Thumb } from './ProductInfo.styles';
+import { Thumb } from './cartParts.styles';
 
 interface ItemRowProps {
   item: CartProduct;

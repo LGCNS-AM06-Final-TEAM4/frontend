@@ -1,5 +1,5 @@
 import styled from 'styled-components';
-import { Thumb } from './ProductInfo.styles';
+import { Thumb } from './cartParts.styles';
 
 export const Card = styled.article`
   display: flex;
@@ -64,11 +64,24 @@ export const MetaLine = styled.span`
   display: flex;
   gap: ${({ theme }) => theme.spacing.s4};
   align-items: center;
+  min-width: 0;
+  overflow: hidden;
   color: ${({ theme }) => theme.colors.grayScale.gy600};
   white-space: nowrap;
 `;
 
+export const Author = styled.span`
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+`;
+
+export const MetaValue = styled.span`
+  flex-shrink: 0;
+`;
+
 export const Slash = styled.span`
+  flex-shrink: 0;
   color: ${({ theme }) => theme.colors.grayScale.gy400};
 `;
 

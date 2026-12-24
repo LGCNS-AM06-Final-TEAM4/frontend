@@ -4,7 +4,7 @@ import * as S from './Checkbox.styles';
 
 export type CheckboxState = boolean | 'mixed';
 
-interface CheckboxProps extends Omit<ComponentProps<'button'>, 'onChange'> {
+interface CheckboxProps extends Omit<ComponentProps<'button'>, 'onChange' | 'onClick'> {
   'aria-label': string;
   checked: CheckboxState;
   onChange: (checked: boolean) => void;

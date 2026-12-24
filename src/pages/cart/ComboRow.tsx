@@ -9,7 +9,7 @@ import type { CartCombo } from '@/services/cartService';
 import { formatPrice, sumPrice } from './cartSelection';
 import * as S from './ComboRow.styles';
 import ProductInfo from './ProductInfo';
-import { RemoveButton, Thumb } from './ProductInfo.styles';
+import { RemoveButton, Thumb } from './cartParts.styles';
 
 interface ComboRowProps {
   combo: CartCombo;
@@ -51,11 +51,11 @@ export default function ComboRow({
           <S.TextGroup>
             <S.Title>{title}</S.Title>
             <S.MetaLine>
-              <span>by {author}</span>
+              <S.Author>by {author}</S.Author>
               <S.Slash aria-hidden>/</S.Slash>
-              <span>{items.length}개</span>
+              <S.MetaValue>{items.length}개</S.MetaValue>
               <S.Slash aria-hidden>/</S.Slash>
-              <span>{formatPrice(sumPrice(items))}</span>
+              <S.MetaValue>{formatPrice(sumPrice(items))}</S.MetaValue>
             </S.MetaLine>
           </S.TextGroup>
           <S.Chevron $expanded={expanded} aria-hidden>
