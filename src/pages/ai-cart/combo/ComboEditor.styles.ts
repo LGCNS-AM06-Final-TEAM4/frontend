@@ -118,8 +118,8 @@ export const AddRow = styled.button`
   justify-content: center;
   padding: ${({ theme }) => theme.spacing.s16};
   color: ${({ theme }) => theme.colors.grayScale.gy800};
-  border: 0.0938rem dashed ${({ theme }) => theme.colors.grayScale.gy400};
-  border-radius: ${({ theme }) => theme.radius.r4};
+  border: 0.0938rem dashed ${({ theme }) => theme.colors.grayScale.gy200};
+  border-radius: ${({ theme }) => theme.radius.r16};
 
   svg {
     width: 1.245rem;
@@ -133,7 +133,7 @@ export const Pantry = styled.section`
   gap: ${({ theme }) => theme.spacing.s8};
   padding: ${({ theme }) => theme.spacing.s16};
   background-color: ${({ theme }) => theme.colors.grayScale.white};
-  border-radius: ${({ theme }) => theme.radius.r4};
+  border-radius: ${({ theme }) => theme.radius.r16};
   box-shadow: ${({ theme }) => theme.dropShadow.ds200};
 `;
 

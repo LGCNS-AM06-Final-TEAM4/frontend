@@ -9,7 +9,7 @@ export const Row = styled.li<{ $warning: boolean }>`
   padding: ${({ theme }) => theme.spacing.s16};
   background-color: ${({ theme, $warning }) =>
     $warning ? theme.colors.transparency.rd6 : theme.colors.grayScale.white};
-  border-radius: ${({ theme }) => theme.radius.r4};
+  border-radius: ${({ theme }) => theme.radius.r16};
   box-shadow: ${({ theme }) => theme.dropShadow.ds200};
 `;
 

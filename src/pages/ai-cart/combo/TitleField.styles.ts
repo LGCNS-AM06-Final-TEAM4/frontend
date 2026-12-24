@@ -6,7 +6,7 @@ export const Field = styled.div`
   align-items: center;
   justify-content: space-between;
   padding: ${({ theme }) => theme.spacing.s16};
-  border-radius: ${({ theme }) => theme.radius.r4};
+  border-radius: ${({ theme }) => theme.radius.r16};
 `;
 
 export const Stack = styled.div`
