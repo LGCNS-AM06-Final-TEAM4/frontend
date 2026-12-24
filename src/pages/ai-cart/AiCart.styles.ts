@@ -3,14 +3,10 @@ import MoleSticker from '@/components/MoleSticker';
 
 const COMBO_GRADIENT_END = 'rgb(17 17 17 / 60%)';
 
-const NAV_BACKDROP = '10rem';
-
 export const Page = styled.main`
   display: flex;
   flex: 1;
   flex-direction: column;
-  margin-bottom: -${NAV_BACKDROP};
-  padding-bottom: ${NAV_BACKDROP};
   background-color: ${({ theme }) => theme.colors.grayScale.gy50};
 `;
 

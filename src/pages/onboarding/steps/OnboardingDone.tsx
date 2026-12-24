@@ -243,7 +243,7 @@ export default function OnboardingDone() {
     <S.Page>
       <S.Header>
         <S.BackButton
-          type="button"
+          size="M"
           aria-label="이전 단계로 이동"
           disabled={saveMutation.isPending}
           onClick={handleBack}
@@ -271,7 +271,7 @@ export default function OnboardingDone() {
                 <S.RowLabel>장보기 유형</S.RowLabel>
                 <S.RowValue>{shoppingTypeLabel}</S.RowValue>
                 <S.EditButton
-                  type="button"
+                  size="M"
                   aria-label="장보기 유형 수정"
                   disabled={saveMutation.isPending}
                   onClick={() => handleEdit('type')}
@@ -284,7 +284,7 @@ export default function OnboardingDone() {
                 <S.RowLabel>우리 집 인원</S.RowLabel>
                 <S.RowValue>{householdSizeLabel}</S.RowValue>
                 <S.EditButton
-                  type="button"
+                  size="M"
                   aria-label="우리 집 인원 수정"
                   disabled={saveMutation.isPending}
                   onClick={() => handleEdit('household')}
@@ -297,7 +297,7 @@ export default function OnboardingDone() {
                 <S.RowLabel>요리</S.RowLabel>
                 <S.RowValue>{cookingFrequencyLabel}</S.RowValue>
                 <S.EditButton
-                  type="button"
+                  size="M"
                   aria-label="요리 빈도 수정"
                   disabled={saveMutation.isPending}
                   onClick={() => handleEdit('cookingFrequency')}
@@ -315,7 +315,7 @@ export default function OnboardingDone() {
                 <S.BlockHeader>
                   <S.RowLabel>알레르기</S.RowLabel>
                   <S.EditButton
-                    type="button"
+                    size="M"
                     aria-label="알레르기 수정"
                     disabled={saveMutation.isPending}
                     onClick={() => handleEdit('allergy')}
@@ -341,7 +341,7 @@ export default function OnboardingDone() {
                 <S.BlockHeader>
                   <S.RowLabel>못 먹는 재료</S.RowLabel>
                   <S.EditButton
-                    type="button"
+                    size="M"
                     aria-label="못 먹는 재료 수정"
                     disabled={saveMutation.isPending}
                     onClick={() => handleEdit('dislike')}
@@ -375,7 +375,7 @@ export default function OnboardingDone() {
                 {tasteLabels.length > 0 ? tasteLabels.join(', ') : '선택 안 함'}
               </S.LikesText>
               <S.EditButton
-                type="button"
+                size="M"
                 aria-label="좋아하는 음식 수정"
                 disabled={saveMutation.isPending}
                 onClick={() => handleEdit('taste')}

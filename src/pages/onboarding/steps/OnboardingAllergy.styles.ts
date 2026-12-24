@@ -1,5 +1,6 @@
 import styled from 'styled-components';
 import Card from '@/components/Card';
+import IconButton from '@/components/IconButton';
 
 export const SearchBox = styled.div<{ $filled: boolean }>`
   display: flex;
@@ -48,27 +49,15 @@ export const SearchInput = styled.input`
   }
 `;
 
-export const ClearButton = styled.button`
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
+export const ClearButton = styled(IconButton)`
   width: 1.75rem;
   height: 1.75rem;
   margin-right: -0.25rem;
   color: ${({ theme }) => theme.colors.grayScale.gy400};
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-  border-radius: ${({ theme }) => theme.radius.full};
 
   svg {
     width: 1.25rem;
     height: 1.25rem;
-  }
-
-  &:active {
-    opacity: 0.65;
   }
 `;
 
