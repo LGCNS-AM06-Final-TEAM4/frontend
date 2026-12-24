@@ -16,7 +16,34 @@ export const CONDITION_CONFIRM_COPY = {
   conditions: '말씀하신 조건',
   hint: '칩을 누르면 고칠 수 있고 ×로 지울 수 있어요',
   retry: '다시 말하기',
+  back: '이전',
   confirm: '확인',
+};
+
+export const PEOPLE_RANGE = { min: 1, max: 20 } as const;
+
+export const isPeopleInRange = (count: number) =>
+  Number.isInteger(count) && count >= PEOPLE_RANGE.min && count <= PEOPLE_RANGE.max;
+
+export const clampPeople = (count: number) =>
+  Math.min(PEOPLE_RANGE.max, Math.max(PEOPLE_RANGE.min, Math.round(count)));
+
+export const peopleLabel = (count: number) => `${count}명`;
+
+export const PEOPLE_ASK_COPY = {
+  title: '몇 명이 먹나요?',
+  description: '말씀 안 하셔서 우리 집 인원 수 기준으로 채웠어요',
+  saveDefault: '다음에도 이 인원으로 추천받기',
+  decrease: '인원 줄이기',
+  increase: '인원 늘리기',
+  retry: '다시 말하기',
+  next: '다음',
+};
+
+export const CONFIRM_BACKGROUND_COPY = {
+  title: '정리하고 있어요',
+  hint: '보통 3초 안에 끝나요',
+  close: '닫기',
 };
 
 export const CONDITION_EDIT_COPY: Record<ConditionKind, { title: string }> = {
