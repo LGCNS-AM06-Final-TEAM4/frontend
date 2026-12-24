@@ -1,0 +1,58 @@
+import { queryClient, queryKeys, toApiError } from '@/lib';
+import { type Cart, updateCartItemQuantity, updateQuantity } from '@/services/cartService';
+import { toast } from '@/stores/useToastStore';
+
+export const CART_KEY = queryKeys.cart.detail();
+const QUANTITY_DEBOUNCE_MS = 400;
+
+const timers = new Map<string, number>();
+const latest = new Map<string, number>();
+let queue: Promise<void> = Promise.resolve();
+let inFlight = 0;
+
+export const refetchCartWhenIdle = (ownMutations = 0) => {
+  const idle =
+    timers.size === 0 &&
+    inFlight === 0 &&
+    queryClient.isMutating({ mutationKey: CART_KEY }) <= ownMutations;
+  if (idle) queryClient.invalidateQueries({ queryKey: CART_KEY });
+};
+
+export const dropPendingQuantity = (itemIds: string[]) => {
+  for (const itemId of itemIds) {
+    window.clearTimeout(timers.get(itemId));
+    timers.delete(itemId);
+    latest.delete(itemId);
+  }
+};
+
+const sendQuantity = (itemId: string) => {
+  const quantity = latest.get(itemId);
+  latest.delete(itemId);
+  timers.delete(itemId);
+  if (quantity === undefined) return;
+  inFlight += 1;
+  queue = queue
+    .then(() => updateCartItemQuantity({ itemId, quantity }))
+    .catch((error) => {
+      toast(toApiError(error).message, { type: 'danger' });
+    })
+    .finally(() => {
+      inFlight -= 1;
+      refetchCartWhenIdle(0);
+    });
+};
+
+export const changeQuantity = ({ itemId, quantity }: { itemId: string; quantity: number }) => {
+  queryClient.cancelQueries({ queryKey: CART_KEY });
+  queryClient.setQueryData<Cart>(
+    CART_KEY,
+    (cart) => cart && updateQuantity(cart, itemId, quantity),
+  );
+  latest.set(itemId, quantity);
+  window.clearTimeout(timers.get(itemId));
+  timers.set(
+    itemId,
+    window.setTimeout(() => sendQuantity(itemId), QUANTITY_DEBOUNCE_MS),
+  );
+};

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { generatePath, useNavigate, useSearchParams } from 'react-router';
 import Button from '@/components/Button';
@@ -73,7 +73,9 @@ export default function Cart() {
   const setAllChecked = (checked: boolean) =>
     setDeselected(checked || !cart ? new Set() : new Set(toLines(cart).map(({ id }) => id)));
 
-  const { mutate: order, isPending: ordering } = useMutation({
+  const ordering = useIsMutating({ mutationKey: queryKeys.orders.create() }) > 0;
+  const { mutate: order } = useMutation({
+    mutationKey: queryKeys.orders.create(),
     mutationFn: createOrder,
     onSuccess: ({ orderId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.cart.detail() });
