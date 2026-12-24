@@ -23,7 +23,7 @@ export default function TopBar({
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const headerRef = useRef<HTMLElement>(null);
-  const hideStyle = useHideOnScroll(headerRef, 'top', pathname, hideOnScroll);
+  const { style: hideStyle } = useHideOnScroll(headerRef, 'top', pathname, hideOnScroll);
 
   return (
     <S.Header ref={headerRef} style={hideStyle} $transparent={transparent}>

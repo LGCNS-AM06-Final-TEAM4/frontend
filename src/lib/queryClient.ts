@@ -1,4 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { useCartStore } from '@/stores/useCartStore';
 import { ApiError, CLIENT_ERROR_CODE } from './apiError';
 
 // 다시 보내도 결과가 같거나 사용자가 그만둔 요청
@@ -20,4 +22,10 @@ export const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
     },
   },
+});
+
+useAuthStore.subscribe((state, prev) => {
+  if (!prev.userId || state.userId === prev.userId) return;
+  queryClient.clear();
+  useCartStore.getState().setCount(0);
 });

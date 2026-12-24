@@ -32,6 +32,7 @@ export const queryKeys = {
   },
   cart: {
     all: ['cart'] as const,
+    detail: () => [...queryKeys.cart.all, 'detail'] as const,
   },
   orders: {
     all: ['orders'] as const,
