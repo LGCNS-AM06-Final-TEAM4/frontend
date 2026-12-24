@@ -2,7 +2,12 @@ import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import CloseIcon from '@/assets/icons/close.svg?react';
 import orbThinking from '@/assets/images/orb/orb-thinking.webp';
-import { CONFIRM_BACKGROUND_COPY as COPY, peopleLabel } from '@/constants/aiCartConditions';
+import {
+  clampPeople,
+  CONFIRM_BACKGROUND_COPY as COPY,
+  isPeopleInRange,
+  peopleLabel,
+} from '@/constants/aiCartConditions';
 import { ROUTES } from '@/constants/routes';
 import { MOCK_SITUATION_SUMMARY } from '@/mocks/aiCartConditions';
 import {
@@ -10,6 +15,7 @@ import {
   saveDefaultPeople,
   type SituationResult,
 } from '@/services/aiCartService';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useOnboardingStore } from '@/stores/useOnboardingStore';
 import * as S from './AiCartConfirm.styles';
 import { CONDITION_ORDER, conditionLabel } from './conditions/conditionLabel';
@@ -26,14 +32,16 @@ export default function AiCartConfirm() {
     key: string;
   };
   const householdSize = useOnboardingStore((store) => store.householdSize);
+  const userId = useAuthStore((store) => store.userId);
   const [situation] = useState<SituationSummary>(() => ({
     ...MOCK_SITUATION_SUMMARY,
     ...state?.situation,
     text: state?.situation?.text || MOCK_SITUATION_SUMMARY.text,
   }));
-  const [defaultPeople] = useState(() => getDefaultPeople(householdSize));
-  const askedPeople = situation.people === undefined;
-  const [people, setPeople] = useState(situation.people);
+  const [defaultPeople] = useState(() => getDefaultPeople(userId, householdSize));
+  const spokenPeople = situation.people;
+  const askedPeople = spokenPeople === undefined || !isPeopleInRange(spokenPeople);
+  const [people, setPeople] = useState(askedPeople ? undefined : spokenPeople);
   const [step, setStep] = useState<Step>(askedPeople ? 'people' : 'confirm');
 
   const retry = () =>
@@ -71,11 +79,13 @@ export default function AiCartConfirm() {
       <PeopleSheet
         key={`people-${key}`}
         open={step === 'people'}
-        initialPeople={people ?? defaultPeople}
-        filledByDefault={askedPeople}
+        initialPeople={
+          people ?? (spokenPeople === undefined ? defaultPeople : clampPeople(spokenPeople))
+        }
+        filledByDefault={spokenPeople === undefined}
         onRetry={retry}
         onNext={(count, saveAsDefault) => {
-          if (saveAsDefault) saveDefaultPeople(count);
+          if (saveAsDefault) saveDefaultPeople(userId, count);
           setPeople(count);
           setStep('confirm');
         }}

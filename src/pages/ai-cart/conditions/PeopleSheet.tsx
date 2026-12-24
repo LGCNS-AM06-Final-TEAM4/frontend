@@ -1,11 +1,8 @@
 import { useState } from 'react';
 import Button from '@/components/Button';
 import MoleSticker from '@/components/MoleSticker';
-import { PEOPLE_ASK_COPY as COPY } from '@/constants/aiCartConditions';
+import { PEOPLE_ASK_COPY as COPY, PEOPLE_RANGE } from '@/constants/aiCartConditions';
 import * as S from './PeopleSheet.styles';
-
-const MIN_PEOPLE = 1;
-const MAX_PEOPLE = 20;
 
 interface PeopleSheetProps {
   open: boolean;
@@ -35,7 +32,7 @@ export default function PeopleSheet({
       <S.Stepper>
         <S.Step
           aria-label={COPY.decrease}
-          disabled={people <= MIN_PEOPLE}
+          disabled={people <= PEOPLE_RANGE.min}
           onClick={() => setPeople((value) => value - 1)}
         >
           −
@@ -43,7 +40,7 @@ export default function PeopleSheet({
         <S.Count aria-live="polite">{people}</S.Count>
         <S.Step
           aria-label={COPY.increase}
-          disabled={people >= MAX_PEOPLE}
+          disabled={people >= PEOPLE_RANGE.max}
           onClick={() => setPeople((value) => value + 1)}
         >
           +

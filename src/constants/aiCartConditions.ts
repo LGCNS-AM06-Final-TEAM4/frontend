@@ -20,6 +20,14 @@ export const CONDITION_CONFIRM_COPY = {
   confirm: '확인',
 };
 
+export const PEOPLE_RANGE = { min: 1, max: 20 } as const;
+
+export const isPeopleInRange = (count: number) =>
+  Number.isInteger(count) && count >= PEOPLE_RANGE.min && count <= PEOPLE_RANGE.max;
+
+export const clampPeople = (count: number) =>
+  Math.min(PEOPLE_RANGE.max, Math.max(PEOPLE_RANGE.min, Math.round(count)));
+
 export const peopleLabel = (count: number) => `${count}명`;
 
 export const PEOPLE_ASK_COPY = {

@@ -1,4 +1,5 @@
 import type { CookMode } from '@/constants/aiCart';
+import { isPeopleInRange } from '@/constants/aiCartConditions';
 import { MOCK_SITUATION_SUMMARY } from '@/mocks/aiCartConditions';
 import type { SituationSummary } from '@/pages/ai-cart/conditions/types';
 
@@ -35,15 +36,15 @@ export const extractSituation = async ({ text, cookMode }: SituationRequest) => 
   } satisfies SituationResult;
 };
 
-const DEFAULT_PEOPLE_KEY = 'yorijori:default-people';
+const defaultPeopleKey = (userId: string | null) => `yorijori:default-people:${userId ?? 'guest'}`;
 const HOUSEHOLD_PEOPLE: Record<string, number> = { ONE: 1, TWO: 2, THREE_FOUR: 4, FIVE_PLUS: 5 };
 const FALLBACK_PEOPLE = 4;
 
-// TODO: 사용자 기본 인원 API 나오면 서버 값으로 교체
-export const getDefaultPeople = (householdSize: string | null) => {
+// TODO: 사용자 기본 인원 API 나오면 서버 값으로 교체, 온보딩 저장 후에는 저장소가 비워지므로 가구 인원도 사용자 정보 API에서 받기
+export const getDefaultPeople = (userId: string | null, householdSize: string | null) => {
   try {
-    const saved = Number(localStorage.getItem(DEFAULT_PEOPLE_KEY));
-    if (saved > 0) return saved;
+    const saved = Number(localStorage.getItem(defaultPeopleKey(userId)));
+    if (isPeopleInRange(saved)) return saved;
   } catch {
     /* 저장소를 못 쓰면 가구 인원으로 */
   }
@@ -51,9 +52,10 @@ export const getDefaultPeople = (householdSize: string | null) => {
 };
 
 // TODO: 사용자 기본 인원 저장 API 나오면 api.put으로 교체
-export const saveDefaultPeople = (count: number) => {
+export const saveDefaultPeople = (userId: string | null, count: number) => {
+  if (!isPeopleInRange(count)) return;
   try {
-    localStorage.setItem(DEFAULT_PEOPLE_KEY, String(count));
+    localStorage.setItem(defaultPeopleKey(userId), String(count));
   } catch {
     /* 저장소를 못 쓰면 이번 추천에만 적용 */
   }
