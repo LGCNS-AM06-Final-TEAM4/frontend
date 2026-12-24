@@ -1,549 +1,317 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
-import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import {
+  useInfiniteQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from '@tanstack/react-query';
 import EmptyState from '@/components/EmptyState';
 import { toast } from '@/components/Toast';
 import { queryKeys } from '@/lib/queryKeys';
-import {
-  addHomeProductToCart,
-  homeSwipeQueries,
-  submitHomeSwipe,
-  toggleHomeWishlist,
-  undoHomeSwipe,
-  type HomeFeedPage,
-  type HomeSwipeProduct,
-} from '@/services/homeSwipeService';
+import * as svc from '@/services/homeSwipeService';
 import { useCartStore } from '@/stores/useCartStore';
-import {
-  useSwipeStore,
-  type SwipeDirection,
-  type SwipeFeed,
-  type SwipeRecord,
-} from '@/stores/useSwipeStore';
+import { useSwipeStore, type SwipeDirection, type SwipeFeed } from '@/stores/useSwipeStore';
 import { useToastStore } from '@/stores/useToastStore';
-import HomeCoachmarkTour from './components/HomeCoachmarkTour';
 import HomeHeader from './components/HomeHeader';
-import SwipeCardDeck from './components/SwipeCardDeck';
-import SwipeCardSkeleton from './components/SwipeCardSkeleton';
-import { TasteCoachmarkOverlay, TasteUnlockedModal } from './components/TasteUnlockOverlay';
-import * as S from './Home.styles';
+import HomeOverlays, {
+  type HomeOverlayKind,
+  type HomeTargetKey,
+  type OverlayAction,
+} from './components/HomeOverlays';
+import SwipeCardDeck, { SwipeCardSkeleton } from './components/SwipeCardDeck';
+import { Page } from './Home.styles';
 
-const LOCK_TOOLTIP_MS = 3000;
-// 하단 CardActions(56px + 카드 하단/여백) 위에 토스트가 겹치지 않게 오프셋 확보(H-01d)
-const HOME_TOAST_EXTRA_OFFSET_PX = 96;
-const PREFETCH_REMAINING_THRESHOLD = 2;
+type PendingSwipe = { seq: number; productId: string; feed: SwipeFeed; promise: Promise<string> };
+type NextOv = Exclude<HomeOverlayKind, 'none'>;
+const EMPTY = {
+  error: ['surprised', '추천 상품을 불러오지 못했어요', '잠시 후 다시 시도해 주세요', '다시 시도'],
+  done: [
+    'sleep',
+    '준비된 상품을 모두 봤어요',
+    '다시 불러오면 처음부터 탐색할 수 있어요',
+    '다시 불러오기',
+  ],
+  idle: ['sleep', '추천 상품을 준비 중이에요', '곧 취향에 맞는 상품을 만나보실 수 있어요', ''],
+} as const;
 
-type ActiveOverlay = 'none' | 'onboarding' | 'tasteUnlocked' | 'tasteCoachmark';
-
-interface PendingSwipe {
-  seq: number;
-  productId: string;
-  feed: SwipeFeed;
-  promise: Promise<string>;
-}
+const patchWishlist = (qc: QueryClient, id: string, next: boolean) =>
+  qc.setQueriesData<InfiniteData<svc.HomeFeedPage>>({ queryKey: queryKeys.products.all }, (c) => {
+    if (
+      !Array.isArray(c?.pages) ||
+      !c.pages.some(
+        (p) => Array.isArray(p?.items) && p.items.some((i) => i.id === id && i.isWished !== next),
+      )
+    )
+      return c;
+    const d = next ? 1 : -1;
+    return {
+      ...c,
+      pages: c.pages.map((p) => ({
+        ...p,
+        wishlistCount: Math.max(0, p.wishlistCount + d),
+        items: p.items.map((i) => (i.id === id ? { ...i, isWished: next } : i)),
+      })),
+    };
+  });
 
 export default function Home() {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const [searchParams] = useSearchParams();
+  const qc = useQueryClient();
+  const [params] = useSearchParams();
+  const s = useSwipeStore();
+  const { feed, category, tasteUnlocked: unlocked, lastSwipe, coachmarkSeen } = s;
+  const dismissed = s.dismissedIdsByFeed[feed];
 
-  const feed = useSwipeStore((s) => s.feed);
-  const category = useSwipeStore((s) => s.category);
-  const likeCount = useSwipeStore((s) => s.likeCount);
-  const tasteUnlocked = useSwipeStore((s) => s.tasteUnlocked);
-  const lastSwipe = useSwipeStore((s) => s.lastSwipe);
-  const dismissedIds = useSwipeStore((s) => s.dismissedIdsByFeed[s.feed]);
-  const swipeCoachmarkSeen = useSwipeStore((s) => s.coachmarkSeen.swipe);
-  const tasteCoachmarkSeen = useSwipeStore((s) => s.coachmarkSeen.taste);
-  const setFeed = useSwipeStore((s) => s.setFeed);
-  const setCategory = useSwipeStore((s) => s.setCategory);
-  const recordSwipe = useSwipeStore((s) => s.swipe);
-  const undoSwipe = useSwipeStore((s) => s.undo);
-  const dismissCard = useSwipeStore((s) => s.dismissCard);
-  const restoreCard = useSwipeStore((s) => s.restoreCard);
-  const clearDismissed = useSwipeStore((s) => s.clearDismissed);
-  const markCoachmarkSeen = useSwipeStore((s) => s.markCoachmarkSeen);
+  const [tipOpen, setTipOpen] = useState(false);
+  const [overlay, setOverlay] = useState<HomeOverlayKind>('none');
+  const [undoTarget, setUndoTarget] = useState<{ productId: string; feed: SwipeFeed } | null>(null);
 
-  const [lockTooltipOpen, setLockTooltipOpen] = useState(false);
-  const [activeOverlay, setActiveOverlay] = useState<ActiveOverlay>('none');
-  const [undoableTarget, setUndoableTarget] = useState<{
-    productId: string;
-    feed: SwipeFeed;
-  } | null>(null);
+  const swRef = useRef({ seq: 0, pending: null as PendingSwipe | null, undoing: -1 });
+  const wishMap = useRef(new Map<string, { chain: Promise<void>; seq: number; ok: boolean }>());
+  const ovRef = useRef({ closing: false, queued: null as NextOv | null, tipTimer: 0 });
+  const elRefs = useRef<Partial<Record<HomeTargetKey, HTMLButtonElement | null>>>({});
+  const setRef = useCallback(
+    (k: HomeTargetKey) => (el: HTMLButtonElement | null) => void (elRefs.current[k] = el),
+    [],
+  );
 
-  const pendingSwipeRef = useRef<PendingSwipe | null>(null);
-  const swipeSeqRef = useRef(0);
-  const undoingSeqRef = useRef<number | null>(null);
-  const wishQueueRef = useRef<Record<string, Promise<void>>>({});
-  const wishSeqRef = useRef<Record<string, number>>({});
-  const confirmedWishRef = useRef<Record<string, boolean>>({});
-  const lockTimerRef = useRef<number | null>(null);
-  const pendingTasteCoachmarkRef = useRef(false);
-  const closingTasteModalRef = useRef(false);
-  const pendingTasteUnlockedRef = useRef(false);
-  const closingOnboardingRef = useRef(false);
-  const reopenOnboardingRef = useRef(false);
-  const tasteTabRef = useRef<HTMLButtonElement>(null);
-  const wishButtonRef = useRef<HTMLButtonElement>(null);
-  const undoButtonRef = useRef<HTMLButtonElement>(null);
-  const dislikeButtonRef = useRef<HTMLButtonElement>(null);
-
-  const isForcedLoading = import.meta.env.DEV && searchParams.get('mock') === 'loading';
-
-  const {
-    data,
-    isPending,
-    isError,
-    isFetchNextPageError,
-    hasNextPage,
-    isFetchingNextPage,
-    fetchNextPage,
-    refetch,
-  } = useInfiniteQuery(homeSwipeQueries.feed({ feed, category }));
-  const isLoading = isForcedLoading || isPending;
+  const q = useInfiniteQuery(svc.homeSwipeQueries.feed({ feed, category }));
+  const { fetchNextPage } = q;
+  const isLoading = (import.meta.env.DEV && params.get('mock') === 'loading') || q.isPending;
 
   useEffect(() => {
-    const setExtraBottomInset = useToastStore.getState().setExtraBottomInset;
-    setExtraBottomInset(HOME_TOAST_EXTRA_OFFSET_PX);
+    const [sw, ov] = [swRef.current, ovRef.current];
+    useToastStore.getState().setExtraBottomInset(96);
     return () => {
-      setExtraBottomInset(0);
-      swipeSeqRef.current += 1;
-      pendingSwipeRef.current = null;
-      pendingTasteCoachmarkRef.current = false;
-      closingTasteModalRef.current = false;
-      pendingTasteUnlockedRef.current = false;
-      closingOnboardingRef.current = false;
-      reopenOnboardingRef.current = false;
-      if (lockTimerRef.current !== null) window.clearTimeout(lockTimerRef.current);
+      useToastStore.getState().setExtraBottomInset(0);
+      sw.seq += 1;
+      sw.pending = null;
+      ov.closing = false;
+      ov.queued = null;
+      clearTimeout(ov.tipTimer);
     };
   }, []);
 
-  const allItems = useMemo(() => {
-    const seen = new Set<string>();
-    const list: HomeSwipeProduct[] = [];
-    for (const page of data?.pages ?? []) {
-      for (const item of page.items) {
-        if (seen.has(item.id)) continue;
-        seen.add(item.id);
-        list.push(item);
-      }
-    }
-    return list;
-  }, [data?.pages]);
+  const all = [
+    ...new Map((q.data?.pages ?? []).flatMap((p) => p.items).map((i) => [i.id, i])).values(),
+  ];
+  const dis = dismissed.length ? new Set(dismissed) : null;
+  const cards = dis ? all.filter((i) => !dis.has(i.id)) : all;
+  const cur = cards[0] ?? null;
+  const wishCount = q.data?.pages.at(-1)?.wishlistCount ?? 0;
+
+  const needMore =
+    !isLoading &&
+    q.fetchStatus === 'idle' &&
+    !q.isFetchNextPageError &&
+    q.hasNextPage &&
+    cards.length <= 2;
+  useEffect(() => {
+    if (needMore) void fetchNextPage();
+  }, [fetchNextPage, needMore]);
 
   useEffect(() => {
-    for (const item of allItems) {
-      if (!(item.id in confirmedWishRef.current)) {
-        confirmedWishRef.current[item.id] = item.isWished;
-      }
-    }
-  }, [allItems]);
+    if (!isLoading && cur && !coachmarkSeen.swipe && overlay === 'none') setOverlay('onboarding');
+  }, [coachmarkSeen.swipe, cur, isLoading, overlay]);
 
-  const visibleCards = useMemo(() => {
-    if (dismissedIds.length === 0) return allItems;
-    const dismissedSet = new Set(dismissedIds);
-    return allItems.filter((item) => !dismissedSet.has(item.id));
-  }, [allItems, dismissedIds]);
-
-  // 남은 카드가 적고 다음 페이지가 남아 있으면 미리 이어받아 조기 소진을 방지
-  useEffect(() => {
-    if (isLoading || isFetchingNextPage || isFetchNextPageError || !hasNextPage) return;
-    if (visibleCards.length <= PREFETCH_REMAINING_THRESHOLD) {
-      void fetchNextPage();
-    }
-  }, [
-    fetchNextPage,
-    hasNextPage,
-    isFetchNextPageError,
-    isFetchingNextPage,
-    isLoading,
-    visibleCards.length,
-  ]);
-
-  const currentProduct = visibleCards[0] ?? null;
-  const hasNextCard = visibleCards.length > 1 || hasNextPage;
-  const wishlistCount = data?.pages[data.pages.length - 1]?.wishlistCount ?? 0;
-  const currentWished = currentProduct?.isWished ?? false;
-
-  // 첫 진입 시 카드가 준비되면 3단계 코치마크 1회 노출
-  useEffect(() => {
-    if (isLoading || !currentProduct || swipeCoachmarkSeen || activeOverlay !== 'none') return;
-    setActiveOverlay('onboarding');
-  }, [activeOverlay, currentProduct, isLoading, swipeCoachmarkSeen]);
-
-  const showLockTooltip = useCallback(() => {
-    setLockTooltipOpen(true);
-    if (lockTimerRef.current !== null) window.clearTimeout(lockTimerRef.current);
-    lockTimerRef.current = window.setTimeout(() => {
-      setLockTooltipOpen(false);
-      lockTimerRef.current = null;
-    }, LOCK_TOOLTIP_MS);
-  }, []);
-
-  const handleFeedSelect = (nextFeed: SwipeFeed) => {
-    if (nextFeed === 'taste' && !tasteUnlocked) {
-      showLockTooltip();
-      return;
-    }
-    if (nextFeed === feed) return;
-    setLockTooltipOpen(false);
-    reopenOnboardingRef.current = false;
-    swipeSeqRef.current += 1;
-    pendingSwipeRef.current = null;
-    setUndoableTarget(null);
-
-    if (nextFeed === 'taste' && category !== '전체') {
-      setCategory('전체');
-      toast('전체 카테고리에서 내 취향을 보여드려요');
-    }
-    setFeed(nextFeed);
+  const resetPending = () => {
+    swRef.current.seq += 1;
+    swRef.current.pending = null;
+    setUndoTarget(null);
   };
 
-  const handleSwipeCommit = useCallback(
-    (direction: SwipeDirection) => {
-      if (!currentProduct) return;
+  const closeOverlay = (queued: NextOv | null = null) => {
+    ovRef.current.closing = true;
+    ovRef.current.queued = queued;
+    setOverlay('none');
+  };
 
-      setLockTooltipOpen(false);
-      reopenOnboardingRef.current = false;
-      const seq = ++swipeSeqRef.current;
-      const productId = currentProduct.id;
-      const record: SwipeRecord = { productId, direction };
-      // 해금 판정과 최초 1회 해금 모달 트리거는 스토어 단일 경로에서만 처리
-      const { unlockedNow, showSkipNotice } = recordSwipe(record);
-      dismissCard(feed, productId);
+  const onOverlayClosed = useCallback(() => {
+    ovRef.current.closing = false;
+    const next = ovRef.current.queued;
+    if (!next) return;
+    ovRef.current.queued = null;
+    setOverlay((prev) => (prev === 'none' ? next : prev));
+  }, []);
 
-      const promise = submitHomeSwipe({
-        productId,
-        direction,
-        cardToken: currentProduct.cardToken,
-      }).then(({ pendingActionId }) => {
-        if (!pendingActionId) {
-          throw new Error('Missing pendingActionId');
-        }
-        return pendingActionId;
-      });
-      void promise.catch(() => undefined);
-      pendingSwipeRef.current = { seq, productId, feed, promise };
-      setUndoableTarget({ productId, feed });
-
-      if (showSkipNotice) {
-        toast('넘긴 카드는 취향에 반영되지 않아요');
-      }
-
-      if (unlockedNow) {
-        reopenOnboardingRef.current = false;
-        setActiveOverlay((prev) => {
-          if (prev === 'onboarding') {
-            closingOnboardingRef.current = true;
-            pendingTasteUnlockedRef.current = true;
-            return 'none';
-          }
-          if (closingOnboardingRef.current) {
-            pendingTasteUnlockedRef.current = true;
-            return prev;
-          }
-          return 'tasteUnlocked';
-        });
-      }
-    },
-    [currentProduct, dismissCard, feed, recordSwipe],
-  );
-
-  const handleUndoClick = useCallback(async () => {
-    if (!lastSwipe) return;
-    const pending = pendingSwipeRef.current;
-    if (!pending || pending.productId !== lastSwipe.productId) {
-      toast('되돌리기에 실패했어요', { type: 'danger' });
+  const onFeedSelect = (next: SwipeFeed) => {
+    if (next === 'taste' && !unlocked) {
+      setTipOpen(true);
+      clearTimeout(ovRef.current.tipTimer);
+      ovRef.current.tipTimer = window.setTimeout(() => setTipOpen(false), 3000);
       return;
     }
-    if (undoingSeqRef.current === pending.seq) return;
-    undoingSeqRef.current = pending.seq;
+    if (next === feed) return;
+    setTipOpen(false);
+    if (ovRef.current.queued === 'onboarding') ovRef.current.queued = null;
+    resetPending();
+    if (next === 'taste' && category !== '전체') {
+      s.setCategory('전체');
+      toast('전체 카테고리에서 내 취향을 보여드려요');
+    }
+    s.setFeed(next);
+  };
 
+  const onSwipeCommit = (direction: SwipeDirection) => {
+    if (!cur) return;
+    setTipOpen(false);
+    if (ovRef.current.queued === 'onboarding') ovRef.current.queued = null;
+    const seq = ++swRef.current.seq;
+    const productId = cur.id;
+    const { unlockedNow, showSkipNotice } = s.swipe({ productId, direction });
+    s.dismissCard(feed, productId);
+    const promise = svc
+      .submitHomeSwipe({ productId, direction, cardToken: cur.cardToken })
+      .then((r) => {
+        if (!r.pendingActionId) throw new Error('missing');
+        return r.pendingActionId;
+      });
+    void promise.catch(() => undefined);
+    swRef.current.pending = { seq, productId, feed, promise };
+    setUndoTarget({ productId, feed });
+    if (showSkipNotice) toast('넘긴 카드는 취향에 반영되지 않아요');
+    if (!unlockedNow) return;
+    if (overlay === 'onboarding') closeOverlay('tasteUnlocked');
+    else if (ovRef.current.closing) ovRef.current.queued = 'tasteUnlocked';
+    else setOverlay('tasteUnlocked');
+  };
+
+  const onUndo = async () => {
+    const sw = swRef.current;
+    const p = sw.pending;
+    if (!lastSwipe) return;
+    if (!p || p.productId !== lastSwipe.productId)
+      return void toast('되돌리기에 실패했어요', { type: 'danger' });
+    if (sw.undoing === p.seq) return;
+    sw.undoing = p.seq;
     try {
-      const pendingActionId = await pending.promise;
-      if (swipeSeqRef.current !== pending.seq) return;
-
-      await undoHomeSwipe({ pendingActionId, productId: pending.productId });
-      if (swipeSeqRef.current !== pending.seq) return;
-
-      const undone = undoSwipe();
+      const pendingActionId = await p.promise;
+      if (sw.seq !== p.seq) return;
+      await svc.undoHomeSwipe({ pendingActionId, productId: p.productId });
+      if (sw.seq !== p.seq) return;
+      const undone = useSwipeStore.getState().undo();
       if (!undone) return;
-      pendingSwipeRef.current = null;
-      setUndoableTarget(null);
-      restoreCard(pending.feed, undone.productId);
+      sw.pending = null;
+      setUndoTarget(null);
+      useSwipeStore.getState().restoreCard(p.feed, undone.productId);
       toast('직전 카드를 되돌렸어요');
     } catch {
-      if (swipeSeqRef.current !== pending.seq) return;
-      toast('되돌리기에 실패했어요', { type: 'danger' });
+      if (sw.seq === p.seq) toast('되돌리기에 실패했어요', { type: 'danger' });
     } finally {
-      if (undoingSeqRef.current === pending.seq) {
-        undoingSeqRef.current = null;
-      }
+      if (sw.undoing === p.seq) sw.undoing = -1;
     }
-  }, [lastSwipe, restoreCard, undoSwipe]);
+  };
 
-  const updateWishlistCache = useCallback(
-    (productId: string, nextWished: boolean) => {
-      queryClient.setQueriesData<InfiniteData<HomeFeedPage>>(
-        { queryKey: queryKeys.products.all },
-        (cached) => {
-          if (!cached || !Array.isArray(cached.pages)) return cached;
-          let changed = false;
-          const pages = cached.pages.map((page) => {
-            const target = page.items.find((item) => item.id === productId);
-            if (!target || target.isWished === nextWished) return page;
-            changed = true;
-            return {
-              ...page,
-              items: page.items.map((item) =>
-                item.id === productId ? { ...item, isWished: nextWished } : item,
-              ),
-            };
-          });
-          if (!changed) return cached;
-          const delta = nextWished ? 1 : -1;
-          return {
-            ...cached,
-            pages: pages.map((page) => ({
-              ...page,
-              wishlistCount: Math.max(0, page.wishlistCount + delta),
-            })),
-          };
-        },
-      );
-    },
-    [queryClient],
-  );
-
-  const handleWishToggle = useCallback(() => {
-    if (!currentProduct) return;
-    const productId = currentProduct.id;
-    const nextWished = !currentProduct.isWished;
-    if (!(productId in confirmedWishRef.current)) {
-      confirmedWishRef.current[productId] = currentProduct.isWished;
-    }
-
-    const seq = (wishSeqRef.current[productId] ?? 0) + 1;
-    wishSeqRef.current[productId] = seq;
-
-    updateWishlistCache(productId, nextWished);
-    toast(nextWished ? '찜한 상품에 담았어요' : '찜을 해제했어요');
-
-    const prevChain = wishQueueRef.current[productId] ?? Promise.resolve();
-    wishQueueRef.current[productId] = prevChain.then(async () => {
+  const onWish = () => {
+    if (!cur) return;
+    const { id, isWished } = cur;
+    const next = !isWished;
+    const e = wishMap.current.get(id) ?? { chain: Promise.resolve(), seq: 0, ok: isWished };
+    const seq = ++e.seq;
+    wishMap.current.set(id, e);
+    patchWishlist(qc, id, next);
+    toast(next ? '찜한 상품에 담았어요' : '찜을 해제했어요');
+    e.chain = e.chain.then(async () => {
       try {
-        await toggleHomeWishlist(productId, nextWished);
-        confirmedWishRef.current[productId] = nextWished;
+        await svc.toggleHomeWishlist(id, next);
+        e.ok = next;
       } catch {
-        if (wishSeqRef.current[productId] !== seq) return;
-        updateWishlistCache(productId, confirmedWishRef.current[productId]);
+        if (e.seq !== seq) return;
+        patchWishlist(qc, id, e.ok);
         toast('찜 상태를 바꾸지 못했어요', { type: 'danger' });
       }
     });
-  }, [currentProduct, updateWishlistCache]);
+  };
 
-  const handleCartAdd = useCallback(() => {
-    if (!currentProduct || currentProduct.soldOut) return;
-
-    void addHomeProductToCart(currentProduct.id, currentProduct.skuId)
+  const onCart = () => {
+    if (!cur || cur.soldOut) return;
+    void svc
+      .addHomeProductToCart(cur.id, cur.skuId)
       .then(({ cartCount }) => {
-        useCartStore
-          .getState()
-          .setCount(typeof cartCount === 'number' ? cartCount : useCartStore.getState().count + 1);
-        void queryClient.invalidateQueries({ queryKey: queryKeys.cart.all });
+        const c = useCartStore.getState();
+        c.setCount(typeof cartCount === 'number' ? cartCount : c.count + 1);
+        void qc.invalidateQueries({ queryKey: queryKeys.cart.all });
         toast('장바구니에 담았어요', { type: 'positive' });
       })
-      .catch(() => {
-        toast('장바구니에 담지 못했어요', { type: 'danger' });
-      });
-  }, [currentProduct, queryClient]);
-
-  const handleGoToTasteFromModal = () => {
-    swipeSeqRef.current += 1;
-    pendingSwipeRef.current = null;
-    setUndoableTarget(null);
-    closingTasteModalRef.current = true;
-    reopenOnboardingRef.current = false;
-    pendingTasteCoachmarkRef.current = !tasteCoachmarkSeen;
-    setActiveOverlay('none');
-    if (category !== '전체') setCategory('전체');
-    setFeed('taste');
+      .catch(() => toast('장바구니에 담지 못했어요', { type: 'danger' }));
   };
 
-  const handleLaterFromModal = () => {
-    closingTasteModalRef.current = true;
-    reopenOnboardingRef.current = false;
-    pendingTasteCoachmarkRef.current = false;
-    setActiveOverlay('none');
-  };
-
-  const handleTasteModalClosed = useCallback(() => {
-    closingTasteModalRef.current = false;
-    if (pendingTasteCoachmarkRef.current) {
-      pendingTasteCoachmarkRef.current = false;
-      reopenOnboardingRef.current = false;
-      setActiveOverlay((prev) => (prev === 'none' ? 'tasteCoachmark' : prev));
-      return;
+  const onOverlayAction = (action: OverlayAction) => {
+    if (action === 'goToTaste') {
+      resetPending();
+      closeOverlay(coachmarkSeen.taste ? null : 'tasteCoachmark');
+      if (category !== '전체') s.setCategory('전체');
+      s.setFeed('taste');
+    } else {
+      if (action !== 'later')
+        s.markCoachmarkSeen(action === 'finishOnboarding' ? 'swipe' : 'taste');
+      closeOverlay();
     }
-    if (!reopenOnboardingRef.current) return;
-    reopenOnboardingRef.current = false;
-    setActiveOverlay((prev) => (prev === 'none' ? 'onboarding' : prev));
-  }, []);
-
-  const handleCloseTasteCoachmark = () => {
-    markCoachmarkSeen('taste');
-    setActiveOverlay('none');
   };
 
-  const handleFinishOnboarding = () => {
-    closingOnboardingRef.current = true;
-    reopenOnboardingRef.current = false;
-    markCoachmarkSeen('swipe');
-    setActiveOverlay('none');
-  };
-
-  const handleOnboardingClosed = useCallback(() => {
-    closingOnboardingRef.current = false;
-    if (pendingTasteUnlockedRef.current) {
-      pendingTasteUnlockedRef.current = false;
-      reopenOnboardingRef.current = false;
-      setActiveOverlay((prev) => (prev === 'none' ? 'tasteUnlocked' : prev));
-      return;
-    }
-    if (!reopenOnboardingRef.current) return;
-    reopenOnboardingRef.current = false;
-    setActiveOverlay((prev) => (prev === 'none' ? 'onboarding' : prev));
-  }, []);
-
-  const helpDisabled = isLoading || !currentProduct;
-
-  const handleHelpClick = () => {
-    if (helpDisabled || activeOverlay !== 'none') return;
-    setLockTooltipOpen(false);
-    if (closingOnboardingRef.current || closingTasteModalRef.current) {
-      reopenOnboardingRef.current = true;
-      return;
-    }
-    setActiveOverlay('onboarding');
+  const helpDisabled = isLoading || !cur;
+  const onHelp = () => {
+    if (helpDisabled || overlay !== 'none') return;
+    setTipOpen(false);
+    if (ovRef.current.closing) return void (ovRef.current.queued ??= 'onboarding');
+    setOverlay('onboarding');
   };
 
   const canUndo =
     lastSwipe !== null &&
-    undoableTarget !== null &&
-    undoableTarget.productId === lastSwipe.productId &&
-    undoableTarget.feed === feed &&
-    dismissedIds.includes(lastSwipe.productId);
-  const showSkeleton = isLoading || (!currentProduct && isFetchingNextPage);
+    undoTarget?.productId === lastSwipe.productId &&
+    undoTarget.feed === feed &&
+    dismissed.includes(lastSwipe.productId);
+  const showErr = !cur && (q.isError || q.isFetchNextPageError);
+  const [pose, title, desc, label] = EMPTY[showErr ? 'error' : all.length ? 'done' : 'idle'];
+  const emptyAct = label
+    ? {
+        label,
+        onClick: () =>
+          showErr
+            ? void (q.isFetchNextPageError ? fetchNextPage() : q.refetch())
+            : (resetPending(), s.clearDismissed(feed), void q.refetch()),
+      }
+    : undefined;
 
   return (
-    <S.Page>
+    <Page>
       <HomeHeader
-        feed={feed}
-        category={category}
-        wishlistCount={wishlistCount}
-        tasteUnlocked={tasteUnlocked}
-        likeCount={likeCount}
-        lockTooltipOpen={lockTooltipOpen}
+        wishlistCount={wishCount}
+        lockTooltipOpen={tipOpen}
         helpDisabled={helpDisabled}
-        tasteTabRef={tasteTabRef}
-        onHelpClick={handleHelpClick}
-        onSearchClick={() => navigate('/search')}
-        onWishlistClick={() => navigate('/my/wishlist')}
-        onCategoryClick={() => toast('카테고리 필터는 곧 지원돼요')}
-        onFeedSelect={handleFeedSelect}
-        onViewToggleClick={() => toast('리스트 보기는 곧 지원돼요')}
+        tasteTabRef={setRef('taste')}
+        onHelpClick={onHelp}
+        onFeedSelect={onFeedSelect}
       />
-
-      <S.Content>
-        {showSkeleton ? (
+      <main>
+        {isLoading || (!cur && q.isFetchingNextPage) ? (
           <SwipeCardSkeleton />
-        ) : !currentProduct && (isError || isFetchNextPageError) ? (
-          <S.EmptyCardWrap>
-            <EmptyState
-              pose="surprised"
-              title="추천 상품을 불러오지 못했어요"
-              description="잠시 후 다시 시도해 주세요"
-              action={{
-                label: '다시 시도',
-                onClick: () => {
-                  void (isFetchNextPageError ? fetchNextPage() : refetch());
-                },
-              }}
-            />
-          </S.EmptyCardWrap>
-        ) : currentProduct ? (
+        ) : cur ? (
           <SwipeCardDeck
-            product={currentProduct}
-            hasNextCard={hasNextCard}
-            isWished={currentWished}
+            product={cur}
+            hasNextCard={cards.length > 1 || q.hasNextPage}
             canUndo={canUndo}
-            highlightActions={activeOverlay === 'onboarding'}
-            gestureDisabled={activeOverlay !== 'none'}
-            wishButtonRef={wishButtonRef}
-            undoButtonRef={undoButtonRef}
-            dislikeButtonRef={dislikeButtonRef}
-            onSwipeCommit={handleSwipeCommit}
-            onUndoClick={() => {
-              void handleUndoClick();
-            }}
-            onDislikeClick={() => toast('싫어요 사유 선택은 준비 중이에요')}
-            onWishToggle={handleWishToggle}
-            onCartAdd={handleCartAdd}
-            onProductOpen={(productId) => navigate(`/product/${productId}`)}
+            highlightActions={overlay === 'onboarding'}
+            gestureDisabled={overlay !== 'none'}
+            setTargetRef={setRef}
+            onSwipeCommit={onSwipeCommit}
+            onUndoClick={() => void onUndo()}
+            onWishToggle={onWish}
+            onCartAdd={onCart}
           />
         ) : (
-          <S.EmptyCardWrap>
-            <EmptyState
-              pose="sleep"
-              title={
-                allItems.length > 0 ? '준비된 상품을 모두 봤어요' : '추천 상품을 준비 중이에요'
-              }
-              description={
-                allItems.length > 0
-                  ? '다시 불러오면 처음부터 탐색할 수 있어요'
-                  : '곧 취향에 맞는 상품을 만나보실 수 있어요'
-              }
-              action={
-                allItems.length > 0
-                  ? {
-                      label: '다시 불러오기',
-                      onClick: () => {
-                        swipeSeqRef.current += 1;
-                        pendingSwipeRef.current = null;
-                        setUndoableTarget(null);
-                        clearDismissed(feed);
-                        void refetch();
-                      },
-                    }
-                  : undefined
-              }
-            />
-          </S.EmptyCardWrap>
+          <div className="empty">
+            <EmptyState pose={pose} title={title} description={desc} action={emptyAct} />
+          </div>
         )}
-      </S.Content>
-
-      <TasteUnlockedModal
-        open={activeOverlay === 'tasteUnlocked'}
-        onGoToTaste={handleGoToTasteFromModal}
-        onLater={handleLaterFromModal}
-        onAfterClose={handleTasteModalClosed}
+      </main>
+      <HomeOverlays
+        overlay={overlay}
+        elRefs={elRefs}
+        onAction={onOverlayAction}
+        onAfterClose={onOverlayClosed}
       />
-
-      <TasteCoachmarkOverlay
-        open={activeOverlay === 'tasteCoachmark'}
-        targetRef={tasteTabRef}
-        onClose={handleCloseTasteCoachmark}
-      />
-
-      <HomeCoachmarkTour
-        open={activeOverlay === 'onboarding'}
-        wishButtonRef={wishButtonRef}
-        undoButtonRef={undoButtonRef}
-        dislikeButtonRef={dislikeButtonRef}
-        tasteTabRef={tasteTabRef}
-        onFinish={handleFinishOnboarding}
-        onAfterClose={handleOnboardingClosed}
-      />
-    </S.Page>
+    </Page>
   );
 }
