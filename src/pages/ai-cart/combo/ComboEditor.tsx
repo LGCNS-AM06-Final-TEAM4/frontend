@@ -19,7 +19,7 @@ import {
   type ComboDraft,
   type ComboProduct,
   saveToMyCombos,
-  sumItems,
+  comboPrice,
   updateCombo,
 } from '@/services/comboService';
 import { toast } from '@/stores/useToastStore';
@@ -42,6 +42,7 @@ const toComboProduct = (candidate: ComboCandidate, quantity = 1): ComboProduct =
   price: candidate.price,
   quantity,
   image: candidate.image,
+  allergen: candidate.allergen,
 });
 
 const waitForHistorySettle = () =>
@@ -116,8 +117,9 @@ export default function ComboEditor({
   useEffect(() => {
     if (!warnAllergy || allergyWarned.current) return;
     allergyWarned.current = true;
-    const section = combo.sections.find(({ items }) => items.some(({ allergen }) => allergen));
-    const warned = section?.items.find(({ allergen }) => allergen);
+    const isWarned = ({ allergen, removed }: ComboProduct) => !!allergen && !removed;
+    const section = combo.sections.find(({ items }) => items.some(isWarned));
+    const warned = section?.items.find(isWarned);
     if (!section || !warned?.allergen) return;
     toast(COMBO_TOAST_COPY.allergy(warned.name, warned.allergen), {
       type: 'danger',
@@ -246,9 +248,7 @@ export default function ComboEditor({
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [hasPending]);
-  const basePrice =
-    draft.budgetStep === combo.budgetStep ? combo.totalPrice : combo.budgetSteps[draft.budgetStep];
-  const price = basePrice + sumItems(draft.sections) - sumItems(combo.sections);
+  const price = comboPrice(combo, draft);
   const lastIngredientIndex = combo.sections.reduce(
     (last, { addLabel }, index) => (addLabel === 'ingredient' ? index : last),
     -1,

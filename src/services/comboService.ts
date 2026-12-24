@@ -27,6 +27,7 @@ export interface Combo {
   version: number;
   savedToMyCombos: boolean;
   totalPrice: number;
+  baseItemsTotal: number;
   budgetSteps: number[];
   budgetStep: number;
   reason: string;
@@ -53,6 +54,7 @@ export interface ComboCandidate {
   originalPrice?: number;
   rating: number;
   reviewCount: number;
+  allergen?: string;
 }
 
 export interface ComboAlternatives {
@@ -66,6 +68,12 @@ export const sumItems = (sections: ComboDraftSection[]) =>
   sections
     .flatMap(({ items }) => items)
     .reduce((sum, { price, quantity, removed }) => (removed ? sum : sum + price * quantity), 0);
+
+// TODO: 조합 수정 API가 금액을 돌려주면 그 값으로 교체, 지금은 금액 단계 값에 AI가 처음 짠 구성 대비 바뀐 만큼을 더함
+export const comboPrice = (
+  { budgetSteps, baseItemsTotal }: Pick<Combo, 'budgetSteps' | 'baseItemsTotal'>,
+  { budgetStep, sections }: Pick<ComboDraft, 'budgetStep' | 'sections'>,
+) => Math.max(0, budgetSteps[budgetStep] + sumItems(sections) - baseItemsTotal);
 
 const MOCK_DELAY = 400;
 
@@ -103,17 +111,13 @@ export const updateCombo = async (
   if (draft.version !== combo.version) {
     throw new ApiError('COMBO_VERSION_CONFLICT', '다른 곳에서 먼저 바뀌었어요', 409);
   }
-  const before = sumItems(combo.sections);
-  if (draft.budgetStep !== combo.budgetStep) {
-    combo.totalPrice = combo.budgetSteps[draft.budgetStep];
-  }
   combo.title = draft.title;
   combo.budgetStep = draft.budgetStep;
   combo.sections = combo.sections.map((section) => ({
     ...section,
     items: draft.sections.find(({ id }) => id === section.id)?.items ?? section.items,
   }));
-  combo.totalPrice += sumItems(combo.sections) - before;
+  combo.totalPrice = comboPrice(combo, combo);
   combo.version += 1;
   return structuredClone(combo);
 };
@@ -124,7 +128,9 @@ export const getAlternatives = async (
   sort: AlternativeSort,
 ): Promise<ComboAlternatives> => {
   await delay();
-  const found = MOCK_ALTERNATIVES[productId] ?? { category: '', items: [] };
+  const found = Object.values(MOCK_ALTERNATIVES).find(({ items }) =>
+    items.some((candidate) => candidate.productId === productId),
+  ) ?? { category: '', items: [] };
   const items =
     sort === 'price'
       ? [...found.items].sort((a, b) => a.price - b.price)
