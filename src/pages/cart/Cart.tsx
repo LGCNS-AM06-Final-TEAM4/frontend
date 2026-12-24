@@ -40,7 +40,7 @@ export default function Cart() {
     isError,
     refetch,
   } = useQuery({
-    queryKey: queryKeys.cart.detail(),
+    queryKey: mockEmpty ? [...queryKeys.cart.detail(), 'mock-empty'] : queryKeys.cart.detail(),
     queryFn: () => getCart({ empty: mockEmpty }),
   });
 
@@ -162,13 +162,13 @@ export default function Cart() {
         <SummaryBar
           sum={
             <>
-              <S.SumCount>총 {summary.selectedCount}개</S.SumCount>
+              <S.SumCount>총 {summary.orderableCount}개</S.SumCount>
               <S.SumPrice>{formatPrice(summary.selectedPrice)}</S.SumPrice>
             </>
           }
           action={
             // TODO: 2.9.18 바로 구매 요청 후 주문 완료로 이동
-            <Button disabled={summary.selectedCount === 0}>{CART_COPY.order}</Button>
+            <Button disabled={summary.orderableCount === 0}>{CART_COPY.order}</Button>
           }
         />
       </>

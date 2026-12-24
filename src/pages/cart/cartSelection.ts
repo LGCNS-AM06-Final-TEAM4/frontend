@@ -27,6 +27,7 @@ export const summarize = (cart: Cart, deselected: ReadonlySet<string>) => {
   return {
     total: lines.reduce((sum, line) => sum + line.products.length, 0),
     selectedCount: products.length,
+    orderableCount: products.filter(({ soldOut }) => !soldOut).length,
     selectedPrice: sumPrice(products),
     selectedIds: selected.map(({ id }) => id),
     allState,
