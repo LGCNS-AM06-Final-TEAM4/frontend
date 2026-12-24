@@ -31,6 +31,7 @@ interface HomeCoachmarkTourProps {
   dislikeButtonRef: RefObject<HTMLButtonElement | null>;
   tasteTabRef: RefObject<HTMLButtonElement | null>;
   onFinish: () => void;
+  onAfterClose?: () => void;
 }
 
 export default function HomeCoachmarkTour({
@@ -40,16 +41,23 @@ export default function HomeCoachmarkTour({
   dislikeButtonRef,
   tasteTabRef,
   onFinish,
+  onAfterClose,
 }: HomeCoachmarkTourProps) {
   const [stepIndex, setStepIndex] = useState(0);
+  const [prevOpen, setPrevOpen] = useState(open);
   const focusReturn = useFocusReturn();
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setStepIndex(0);
+  }
 
   const handleClose = () => {
     setStepIndex(0);
     onFinish();
   };
 
-  useBackToClose(open, handleClose);
+  useBackToClose(open, handleClose, onAfterClose);
 
   const measureTargets = useCallback((): SpotlightTarget[] => {
     if (stepIndex === 0) return [];

@@ -25,6 +25,7 @@ export const Logo = styled.img`
 
 export const TopActions = styled.div`
   display: flex;
+  flex-shrink: 0;
   gap: ${({ theme }) => theme.spacing.s4};
   align-items: center;
 `;
@@ -41,7 +42,8 @@ const iconButtonBase = css`
   border-radius: ${({ theme }) => theme.radius.full};
   transition:
     transform 100ms ease-out,
-    background-color 150ms ease;
+    background-color 150ms ease,
+    color 150ms ease;
 
   &::before {
     position: absolute;
@@ -49,12 +51,17 @@ const iconButtonBase = css`
     content: '';
   }
 
-  &:active {
+  &:disabled {
+    color: ${({ theme }) => theme.colors.grayScale.gy400};
+    cursor: not-allowed;
+  }
+
+  &:active:not(:disabled) {
     transform: scale(0.94);
   }
 
   @media (hover: hover) and (pointer: fine) {
-    &:hover {
+    &:hover:not(:disabled) {
       background-color: ${({ theme }) => theme.colors.grayScale.gy100};
     }
   }

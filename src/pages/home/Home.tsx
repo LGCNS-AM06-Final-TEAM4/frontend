@@ -79,6 +79,10 @@ export default function Home() {
   const confirmedWishRef = useRef<Record<string, boolean>>({});
   const lockTimerRef = useRef<number | null>(null);
   const pendingTasteCoachmarkRef = useRef(false);
+  const closingTasteModalRef = useRef(false);
+  const pendingTasteUnlockedRef = useRef(false);
+  const closingOnboardingRef = useRef(false);
+  const reopenOnboardingRef = useRef(false);
   const tasteTabRef = useRef<HTMLButtonElement>(null);
   const wishButtonRef = useRef<HTMLButtonElement>(null);
   const undoButtonRef = useRef<HTMLButtonElement>(null);
@@ -106,6 +110,10 @@ export default function Home() {
       swipeSeqRef.current += 1;
       pendingSwipeRef.current = null;
       pendingTasteCoachmarkRef.current = false;
+      closingTasteModalRef.current = false;
+      pendingTasteUnlockedRef.current = false;
+      closingOnboardingRef.current = false;
+      reopenOnboardingRef.current = false;
       if (lockTimerRef.current !== null) window.clearTimeout(lockTimerRef.current);
     };
   }, []);
@@ -179,6 +187,7 @@ export default function Home() {
     }
     if (nextFeed === feed) return;
     setLockTooltipOpen(false);
+    reopenOnboardingRef.current = false;
     swipeSeqRef.current += 1;
     pendingSwipeRef.current = null;
     setUndoableTarget(null);
@@ -195,6 +204,7 @@ export default function Home() {
       if (!currentProduct) return;
 
       setLockTooltipOpen(false);
+      reopenOnboardingRef.current = false;
       const seq = ++swipeSeqRef.current;
       const productId = currentProduct.id;
       const record: SwipeRecord = { productId, direction };
@@ -221,7 +231,19 @@ export default function Home() {
       }
 
       if (unlockedNow) {
-        setActiveOverlay('tasteUnlocked');
+        reopenOnboardingRef.current = false;
+        setActiveOverlay((prev) => {
+          if (prev === 'onboarding') {
+            closingOnboardingRef.current = true;
+            pendingTasteUnlockedRef.current = true;
+            return 'none';
+          }
+          if (closingOnboardingRef.current) {
+            pendingTasteUnlockedRef.current = true;
+            return prev;
+          }
+          return 'tasteUnlocked';
+        });
       }
     },
     [currentProduct, dismissCard, feed, recordSwipe],
@@ -340,6 +362,8 @@ export default function Home() {
     swipeSeqRef.current += 1;
     pendingSwipeRef.current = null;
     setUndoableTarget(null);
+    closingTasteModalRef.current = true;
+    reopenOnboardingRef.current = false;
     pendingTasteCoachmarkRef.current = !tasteCoachmarkSeen;
     setActiveOverlay('none');
     if (category !== '전체') setCategory('전체');
@@ -347,14 +371,23 @@ export default function Home() {
   };
 
   const handleLaterFromModal = () => {
+    closingTasteModalRef.current = true;
+    reopenOnboardingRef.current = false;
     pendingTasteCoachmarkRef.current = false;
     setActiveOverlay('none');
   };
 
   const handleTasteModalClosed = useCallback(() => {
-    if (!pendingTasteCoachmarkRef.current) return;
-    pendingTasteCoachmarkRef.current = false;
-    setActiveOverlay((prev) => (prev === 'none' ? 'tasteCoachmark' : prev));
+    closingTasteModalRef.current = false;
+    if (pendingTasteCoachmarkRef.current) {
+      pendingTasteCoachmarkRef.current = false;
+      reopenOnboardingRef.current = false;
+      setActiveOverlay((prev) => (prev === 'none' ? 'tasteCoachmark' : prev));
+      return;
+    }
+    if (!reopenOnboardingRef.current) return;
+    reopenOnboardingRef.current = false;
+    setActiveOverlay((prev) => (prev === 'none' ? 'onboarding' : prev));
   }, []);
 
   const handleCloseTasteCoachmark = () => {
@@ -363,8 +396,35 @@ export default function Home() {
   };
 
   const handleFinishOnboarding = () => {
+    closingOnboardingRef.current = true;
+    reopenOnboardingRef.current = false;
     markCoachmarkSeen('swipe');
     setActiveOverlay('none');
+  };
+
+  const handleOnboardingClosed = useCallback(() => {
+    closingOnboardingRef.current = false;
+    if (pendingTasteUnlockedRef.current) {
+      pendingTasteUnlockedRef.current = false;
+      reopenOnboardingRef.current = false;
+      setActiveOverlay((prev) => (prev === 'none' ? 'tasteUnlocked' : prev));
+      return;
+    }
+    if (!reopenOnboardingRef.current) return;
+    reopenOnboardingRef.current = false;
+    setActiveOverlay((prev) => (prev === 'none' ? 'onboarding' : prev));
+  }, []);
+
+  const helpDisabled = isLoading || !currentProduct;
+
+  const handleHelpClick = () => {
+    if (helpDisabled || activeOverlay !== 'none') return;
+    setLockTooltipOpen(false);
+    if (closingOnboardingRef.current || closingTasteModalRef.current) {
+      reopenOnboardingRef.current = true;
+      return;
+    }
+    setActiveOverlay('onboarding');
   };
 
   const canUndo =
@@ -384,7 +444,9 @@ export default function Home() {
         tasteUnlocked={tasteUnlocked}
         likeCount={likeCount}
         lockTooltipOpen={lockTooltipOpen}
+        helpDisabled={helpDisabled}
         tasteTabRef={tasteTabRef}
+        onHelpClick={handleHelpClick}
         onSearchClick={() => navigate('/search')}
         onWishlistClick={() => navigate('/my/wishlist')}
         onCategoryClick={() => toast('카테고리 필터는 곧 지원돼요')}
@@ -480,6 +542,7 @@ export default function Home() {
         dislikeButtonRef={dislikeButtonRef}
         tasteTabRef={tasteTabRef}
         onFinish={handleFinishOnboarding}
+        onAfterClose={handleOnboardingClosed}
       />
     </S.Page>
   );

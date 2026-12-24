@@ -1,6 +1,7 @@
 import type { RefObject } from 'react';
 import ChevronRightIcon from '@/assets/icons/chevron-right.svg?react';
 import HeartIcon from '@/assets/icons/heart-outline.svg?react';
+import HelpCircleIcon from '@/assets/icons/help-circle.svg?react';
 import SearchIcon from '@/assets/icons/search.svg?react';
 import ViewGridIcon from '@/assets/icons/view-grid.svg?react';
 import yorijoriLogo from '@/assets/images/yorijori-logo.svg';
@@ -14,7 +15,9 @@ interface HomeHeaderProps {
   tasteUnlocked: boolean;
   likeCount: number;
   lockTooltipOpen: boolean;
+  helpDisabled?: boolean;
   tasteTabRef: RefObject<HTMLButtonElement | null>;
+  onHelpClick: () => void;
   onSearchClick: () => void;
   onWishlistClick: () => void;
   onCategoryClick: () => void;
@@ -29,7 +32,9 @@ export default function HomeHeader({
   tasteUnlocked,
   likeCount,
   lockTooltipOpen,
+  helpDisabled = false,
   tasteTabRef,
+  onHelpClick,
   onSearchClick,
   onWishlistClick,
   onCategoryClick,
@@ -47,6 +52,14 @@ export default function HomeHeader({
           <S.Logo src={yorijoriLogo} alt="요리조리" width={96} height={24} />
         </h1>
         <S.TopActions>
+          <S.HeaderIconButton
+            type="button"
+            aria-label="사용 안내 다시 보기"
+            disabled={helpDisabled}
+            onClick={onHelpClick}
+          >
+            <HelpCircleIcon />
+          </S.HeaderIconButton>
           <S.HeaderIconButton type="button" aria-label="상품 검색" onClick={onSearchClick}>
             <SearchIcon />
           </S.HeaderIconButton>
