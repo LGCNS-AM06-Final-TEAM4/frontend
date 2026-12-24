@@ -14,6 +14,7 @@ interface BottomSheetProps {
   title: string;
   description?: string;
   action?: { label: string; onClick: () => void; disabled?: boolean };
+  flush?: boolean;
   children?: ReactNode;
 }
 
@@ -23,6 +24,7 @@ export default function BottomSheet({
   title,
   description,
   action,
+  flush = false,
   children,
 }: BottomSheetProps) {
   useBackToClose(open, () => onOpenChange(false));
@@ -48,7 +50,7 @@ export default function BottomSheet({
               </Drawer.Close>
             </S.TitleRow>
           </S.Header>
-          <S.Body>
+          <S.Body $flush={flush}>
             {description && <S.Description>{description}</S.Description>}
             {children}
             {action && (

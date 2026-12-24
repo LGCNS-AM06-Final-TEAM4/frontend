@@ -52,11 +52,11 @@ export const Title = styled(Drawer.Title)`
   color: ${({ theme }) => theme.colors.grayScale.gy800};
 `;
 
-export const Body = styled.div`
+export const Body = styled.div<{ $flush: boolean }>`
   display: flex;
   flex-direction: column;
   gap: ${({ theme }) => theme.spacing.s16};
-  padding: 0 ${({ theme }) => theme.spacing.s24};
+  padding: 0 ${({ theme, $flush }) => ($flush ? '0' : theme.spacing.s24)};
   overflow-y: auto;
 `;
 

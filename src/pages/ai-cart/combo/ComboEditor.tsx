@@ -1,12 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { generatePath, useBlocker, useNavigate } from 'react-router';
-import BackIcon from '@/assets/icons/back.svg?react';
 import CheckIcon from '@/assets/icons/check.svg?react';
 import PlusIcon from '@/assets/icons/plus.svg?react';
 import Button from '@/components/Button';
-import IconButton from '@/components/IconButton';
 import Modal from '@/components/Modal';
+import TopBar from '@/components/TopBar';
 import { COMBO_EDIT_COPY, COMBO_LEAVE_COPY, COMBO_TOAST_COPY } from '@/constants/aiCombo';
 import { ROUTES } from '@/constants/routes';
 import { useAutoSave } from '@/hooks/useAutoSave';
@@ -16,20 +15,36 @@ import {
   addComboToCart,
   buyCombo,
   type Combo,
+  type ComboCandidate,
   type ComboDraft,
+  type ComboProduct,
   saveToMyCombos,
+  activeProductIds,
+  sumItems,
   updateCombo,
 } from '@/services/comboService';
 import { toast } from '@/stores/useToastStore';
 import BudgetStepper from './BudgetStepper';
 import * as S from './ComboEditor.styles';
 import ComboItemRow from './ComboItemRow';
+import AddSheet from './AddSheet';
 import SaveStatus from './SaveStatus';
+import SwapSheet from './SwapSheet';
 import TitleField from './TitleField';
 
 type SaveMock = 'save-error' | 'conflict' | null;
 
 const HISTORY_SETTLE_MS = 150;
+
+const toComboProduct = (candidate: ComboCandidate, quantity = 1): ComboProduct => ({
+  id: `ci-${candidate.productId}-${Date.now()}`,
+  productId: candidate.productId,
+  name: candidate.name,
+  price: candidate.price,
+  quantity,
+  image: candidate.image,
+  allergen: candidate.allergen,
+});
 
 const waitForHistorySettle = () =>
   new Promise<void>((resolve) => {
@@ -61,7 +76,15 @@ export default function ComboEditor({
   const [draft, setDraft] = useState<ComboDraft>({
     title: combo.title,
     budgetStep: combo.budgetStep,
+    sections: combo.sections.map(({ id, items }) => ({ id, items })),
   });
+  const [swapTarget, setSwapTarget] = useState<{ sectionId: string; item: ComboProduct } | null>(
+    null,
+  );
+  const [swapOpen, setSwapOpen] = useState(false);
+  const [addSectionId, setAddSectionId] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [composedStep, setComposedStep] = useState(combo.budgetStep);
   const version = useRef(combo.version);
   const conflicted = useRef(false);
   const [recovering, setRecovering] = useState(false);
@@ -77,6 +100,13 @@ export default function ComboEditor({
     onSaved: (saved) => {
       version.current = saved.version;
       queryClient.setQueryData(detailKey, saved);
+      if (saved.budgetStep === composedStep) return;
+      setComposedStep(saved.budgetStep);
+      setDraft((prev) =>
+        prev.budgetStep === saved.budgetStep
+          ? { ...prev, sections: saved.sections.map(({ id, items }) => ({ id, items })) }
+          : prev,
+      );
     },
     onConflict: () => {
       conflicted.current = true;
@@ -96,10 +126,20 @@ export default function ComboEditor({
   useEffect(() => {
     if (!warnAllergy || allergyWarned.current) return;
     allergyWarned.current = true;
-    const warned = combo.sections.flatMap(({ items }) => items).find(({ allergen }) => allergen);
-    if (!warned?.allergen) return;
-    // TODO: 2.9.16 토스트에 바꾸기 버튼을 달아 교체 시트(S-09) 연결
-    toast(COMBO_TOAST_COPY.allergy(warned.name, warned.allergen), { type: 'danger' });
+    const isWarned = ({ allergen, removed }: ComboProduct) => !!allergen && !removed;
+    const section = combo.sections.find(({ items }) => items.some(isWarned));
+    const warned = section?.items.find(isWarned);
+    if (!section || !warned?.allergen) return;
+    toast(COMBO_TOAST_COPY.allergy(warned.name, warned.allergen), {
+      type: 'danger',
+      action: {
+        label: COMBO_TOAST_COPY.swapAllergen,
+        onClick: () => {
+          setSwapTarget({ sectionId: section.id, item: warned });
+          setSwapOpen(true);
+        },
+      },
+    });
   }, [combo.sections, warnAllergy]);
 
   const { mutate: saveMine, isPending: savingMine } = useMutation({
@@ -130,24 +170,35 @@ export default function ComboEditor({
   const { mutate: putInCart, isPending: addingToCart } = useMutation({
     networkMode: 'always',
     mutationFn: async () => {
-      if (!(await saveBeforeLeave())) return false;
+      if (empty || !(await saveBeforeLeave())) return false;
       await addComboToCart(combo.id);
       return true;
     },
-    onSuccess: (done) => done && mounted.current && navigate(ROUTES.AI_CART_DONE),
+    onSuccess: (done) =>
+      done &&
+      mounted.current &&
+      navigate(ROUTES.AI_CART_DONE, {
+        state: {
+          title: draft.title,
+          count: draft.sections.flatMap(({ items }) => items).filter(({ removed }) => !removed)
+            .length,
+        },
+      }),
     onError: (error) => toast(toApiError(error).message, { type: 'danger' }),
   });
 
   const { mutate: buyNow, isPending: buying } = useMutation({
     networkMode: 'always',
     mutationFn: async () => {
-      if (!(await saveBeforeLeave())) return null;
+      if (empty || !(await saveBeforeLeave())) return null;
       return buyCombo(combo.id);
     },
     onSuccess: (order) =>
       order &&
       mounted.current &&
-      navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId: order.orderId })),
+      navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId: order.orderId }), {
+        state: { kind: 'combo' },
+      }),
     onError: (error) => toast(toApiError(error).message, { type: 'danger' }),
   });
 
@@ -206,39 +257,94 @@ export default function ComboEditor({
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [hasPending]);
-  const price =
-    draft.budgetStep === combo.budgetStep ? combo.totalPrice : combo.budgetSteps[draft.budgetStep];
+  const composing = draft.budgetStep !== composedStep;
+  const price = composing ? combo.budgetSteps[draft.budgetStep] : sumItems(draft.sections);
+  const activeIds = activeProductIds(draft.sections);
+  const empty = activeIds.length === 0;
+  const itemsLocked = locked || composing;
   const lastIngredientIndex = combo.sections.reduce(
     (last, { addLabel }, index) => (addLabel === 'ingredient' ? index : last),
     -1,
   );
+  const itemsOf = (sectionId: string) =>
+    draft.sections.find(({ id }) => id === sectionId)?.items ?? [];
+  const addSection = combo.sections.find(({ id }) => id === addSectionId);
 
-  // TODO: 2.9.16 교체, 빼기, 추가 시트 연결
-  const openSheet = () => undefined;
+  const updateItems = (sectionId: string, update: (items: ComboProduct[]) => ComboProduct[]) =>
+    setDraft((prev) => ({
+      ...prev,
+      sections: prev.sections.map((section) =>
+        section.id === sectionId ? { ...section, items: update(section.items) } : section,
+      ),
+    }));
+
+  const openSwap = (sectionId: string, item: ComboProduct) => {
+    setSwapTarget({ sectionId, item });
+    setSwapOpen(true);
+  };
+
+  const swapItem = (candidate: ComboCandidate) => {
+    if (!swapTarget) return;
+    const { sectionId, item } = swapTarget;
+    updateItems(sectionId, (items) =>
+      items.map((current) =>
+        current.id === item.id ? toComboProduct(candidate, current.quantity) : current,
+      ),
+    );
+    setSwapOpen(false);
+  };
+
+  const setRemoved = (sectionId: string, itemId: string, removed: boolean) =>
+    updateItems(sectionId, (items) =>
+      items.map((item) => (item.id === itemId ? { ...item, removed } : item)),
+    );
+
+  const restoreItem = (sectionId: string, item: ComboProduct) => {
+    if (activeIds.includes(item.productId)) {
+      toast(COMBO_TOAST_COPY.alreadyInCombo);
+      return;
+    }
+    setRemoved(sectionId, item.id, false);
+  };
+
+  const openAdd = (sectionId: string) => {
+    setAddSectionId(sectionId);
+    setAddOpen(true);
+  };
+
+  const addItem = (candidate: ComboCandidate) => {
+    if (!addSectionId || activeIds.includes(candidate.productId)) return;
+    const removedRow = itemsOf(addSectionId).find(
+      ({ productId, removed }) => removed && productId === candidate.productId,
+    );
+    if (removedRow) setRemoved(addSectionId, removedRow.id, false);
+    else updateItems(addSectionId, (items) => [...items, toComboProduct(candidate)]);
+    toast(COMBO_TOAST_COPY.added(candidate.name), { type: 'positive' });
+  };
 
   return (
     <S.Page>
       <S.Hero>
         {combo.image && <S.HeroImage src={combo.image} alt="" />}
         <S.Scrim aria-hidden />
-        <S.Actions>
-          <IconButton size="M" aria-label={COMBO_EDIT_COPY.back} onClick={() => navigate(-1)}>
-            <BackIcon aria-hidden />
-          </IconButton>
-          <S.SaveButton
-            type="button"
-            $saved={combo.savedToMyCombos}
-            disabled={savingMine || combo.savedToMyCombos}
-            onClick={() => saveMine()}
-          >
-            <S.SavePill $saved={combo.savedToMyCombos}>
-              {combo.savedToMyCombos && <CheckIcon aria-hidden />}
-              {combo.savedToMyCombos
-                ? COMBO_EDIT_COPY.savedToMyCombos
-                : COMBO_EDIT_COPY.saveToMyCombos}
-            </S.SavePill>
-          </S.SaveButton>
-        </S.Actions>
+        <TopBar
+          transparent
+          right={
+            <S.SaveButton
+              type="button"
+              $saved={combo.savedToMyCombos}
+              disabled={savingMine || combo.savedToMyCombos}
+              onClick={() => saveMine()}
+            >
+              <S.SavePill $saved={combo.savedToMyCombos}>
+                {combo.savedToMyCombos && <CheckIcon aria-hidden />}
+                {combo.savedToMyCombos
+                  ? COMBO_EDIT_COPY.savedToMyCombos
+                  : COMBO_EDIT_COPY.saveToMyCombos}
+              </S.SavePill>
+            </S.SaveButton>
+          }
+        />
       </S.Hero>
 
       <S.Sheet>
@@ -265,11 +371,18 @@ export default function ComboEditor({
               <S.SectionTitle>{section.title}</S.SectionTitle>
             </S.SectionHeader>
             <S.ItemList>
-              {section.items.map((item) => (
-                <ComboItemRow key={item.id} item={item} onSwap={openSheet} onRemove={openSheet} />
+              {itemsOf(section.id).map((item) => (
+                <ComboItemRow
+                  key={item.id}
+                  item={item}
+                  disabled={itemsLocked}
+                  onSwap={() => openSwap(section.id, item)}
+                  onRemove={() => setRemoved(section.id, item.id, true)}
+                  onRestore={() => restoreItem(section.id, item)}
+                />
               ))}
             </S.ItemList>
-            <S.AddRow type="button" onClick={openSheet}>
+            <S.AddRow type="button" disabled={itemsLocked} onClick={() => openAdd(section.id)}>
               <PlusIcon aria-hidden />
               {section.addLabel === 'ingredient'
                 ? COMBO_EDIT_COPY.addIngredient
@@ -291,14 +404,39 @@ export default function ComboEditor({
 
       <S.FooterArea ref={footerAreaRef}>
         <S.Footer ref={footerRef}>
-          <Button variant="secondary" disabled={leaving} onClick={() => putInCart()}>
+          <Button
+            variant="secondary"
+            disabled={leaving || empty || composing}
+            onClick={() => putInCart()}
+          >
             {COMBO_EDIT_COPY.addToCart}
           </Button>
-          <Button disabled={leaving} onClick={() => buyNow()}>
+          <Button disabled={leaving || empty || composing} onClick={() => buyNow()}>
             {COMBO_EDIT_COPY.buyNow}
           </Button>
         </S.Footer>
       </S.FooterArea>
+
+      <SwapSheet
+        key={swapTarget?.item.id}
+        open={swapOpen}
+        item={swapTarget?.item ?? null}
+        takenIds={activeIds}
+        onOpenChange={setSwapOpen}
+        onSwap={swapItem}
+      />
+      <AddSheet
+        key={addSectionId}
+        open={addOpen}
+        title={
+          addSection?.addLabel === 'product'
+            ? COMBO_EDIT_COPY.addProduct
+            : COMBO_EDIT_COPY.addIngredient
+        }
+        addedIds={activeIds}
+        onOpenChange={setAddOpen}
+        onAdd={addItem}
+      />
 
       <Modal
         open={leaveOpen}
