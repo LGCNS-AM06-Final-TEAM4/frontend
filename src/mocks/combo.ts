@@ -1,4 +1,4 @@
-import type { Combo } from '@/services/comboService';
+import type { Combo, ComboAlternatives, ComboCandidate } from '@/services/comboService';
 
 // TODO: 조합 API 확정 후 서버 데이터로 교체, 대표 이미지와 상품 이미지는 API 응답 값 사용
 export const MOCK_COMBOS: Combo[] = [
@@ -43,4 +43,138 @@ export const MOCK_COMBOS: Combo[] = [
     ],
     pantryExcluded: ['간장', '참기름', '소금', '설탕'],
   },
+];
+
+// TODO: 대체 상품, 검색 API 확정 후 서버 데이터로 교체, p-1은 대체 상품이 없는 경우(S-09c)
+export const MOCK_ALTERNATIVES: Record<string, ComboAlternatives> = {
+  'p-2': {
+    category: '김',
+    items: [
+      {
+        productId: 'p-2',
+        name: '조미김 전장 10매',
+        price: 4200,
+        originalPrice: 4500,
+        rating: 4.8,
+        reviewCount: 12840,
+      },
+      {
+        productId: 'p-21',
+        name: '들기름 김 전장 8매',
+        price: 4980,
+        originalPrice: 5600,
+        rating: 4.9,
+        reviewCount: 2184,
+      },
+      {
+        productId: 'p-22',
+        name: '무조미 김밥김 10매',
+        price: 3480,
+        originalPrice: 3900,
+        rating: 4.7,
+        reviewCount: 5031,
+      },
+      {
+        productId: 'p-23',
+        name: '유기농 곱창김 5매',
+        price: 5980,
+        originalPrice: 6900,
+        rating: 4.9,
+        reviewCount: 1276,
+      },
+    ],
+  },
+  'p-3': {
+    category: '김밥',
+    items: [
+      { productId: 'p-3', name: '꼬마김밥 1줄', price: 2560, rating: 4.6, reviewCount: 3120 },
+      {
+        productId: 'p-31',
+        name: '참치 꼬마김밥 1줄',
+        price: 2980,
+        originalPrice: 3300,
+        rating: 4.7,
+        reviewCount: 1890,
+      },
+    ],
+  },
+  'p-4': {
+    category: '비스킷',
+    items: [
+      {
+        productId: 'p-4',
+        name: '동물 모양 비스킷',
+        price: 2980,
+        originalPrice: 3200,
+        rating: 4.8,
+        reviewCount: 8420,
+      },
+      {
+        productId: 'p-41',
+        name: '공룡 모양 쿠키',
+        price: 3480,
+        originalPrice: 3980,
+        rating: 4.7,
+        reviewCount: 2210,
+      },
+      { productId: 'p-42', name: '통밀 미니 비스킷', price: 2480, rating: 4.5, reviewCount: 960 },
+    ],
+  },
+  'p-5': {
+    category: '토마토',
+    items: [
+      {
+        productId: 'p-5',
+        name: '방울토마토 500g',
+        price: 6320,
+        originalPrice: 6900,
+        rating: 4.8,
+        reviewCount: 10230,
+      },
+      {
+        productId: 'p-51',
+        name: '대추방울토마토 500g',
+        price: 7480,
+        originalPrice: 8500,
+        rating: 4.9,
+        reviewCount: 4310,
+      },
+      {
+        productId: 'p-52',
+        name: '스테비아 토마토 300g',
+        price: 5980,
+        rating: 4.6,
+        reviewCount: 1520,
+      },
+    ],
+  },
+};
+
+export const MOCK_SEARCH_POOL: ComboCandidate[] = [
+  ...Object.values(MOCK_ALTERNATIVES).flatMap(({ items }) => items),
+  {
+    productId: 'p-61',
+    name: '무항생제 계란 10구',
+    price: 4980,
+    originalPrice: 5300,
+    rating: 4.8,
+    reviewCount: 9999,
+  },
+  {
+    productId: 'p-62',
+    name: '동물복지 유정란 10구',
+    price: 5980,
+    originalPrice: 6900,
+    rating: 4.9,
+    reviewCount: 2184,
+  },
+  {
+    productId: 'p-63',
+    name: '살코기 참치 150g',
+    price: 2980,
+    originalPrice: 3300,
+    rating: 4.7,
+    reviewCount: 6120,
+  },
+  { productId: 'p-64', name: '슬라이스 치즈 10매', price: 4480, rating: 4.6, reviewCount: 3380 },
 ];

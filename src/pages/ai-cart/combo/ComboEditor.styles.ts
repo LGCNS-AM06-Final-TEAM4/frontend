@@ -30,14 +30,6 @@ export const Scrim = styled.div`
   background: linear-gradient(to bottom, rgb(0 0 0 / 45%), rgb(0 0 0 / 0%));
 `;
 
-export const Actions = styled.div`
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: ${({ theme }) => theme.spacing.s4} ${({ theme }) => theme.spacing.s24} 0;
-`;
-
 export const SaveButton = styled.button<{ $saved: boolean }>`
   display: inline-flex;
   align-items: center;
@@ -83,7 +75,7 @@ export const Sheet = styled.div`
 export const Divider = styled.hr`
   height: 0.0625rem;
   margin: ${({ theme }) => theme.spacing.s8} 0;
-  background-color: ${({ theme }) => theme.colors.grayScale.gy200};
+  background-color: ${({ theme }) => theme.colors.grayScale.gy100};
   border: none;
 `;
 
@@ -106,7 +98,7 @@ export const SectionTitle = styled.h2`
 export const ItemList = styled.ul`
   display: flex;
   flex-direction: column;
-  gap: ${({ theme }) => theme.spacing.s24};
+  gap: 0.75rem;
   list-style: none;
 `;
 

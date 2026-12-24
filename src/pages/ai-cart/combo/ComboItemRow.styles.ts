@@ -4,7 +4,7 @@ import IconButton from '@/components/IconButton';
 export const Row = styled.li<{ $warning: boolean }>`
   position: relative;
   display: flex;
-  gap: ${({ theme, $warning }) => ($warning ? theme.spacing.s8 : theme.spacing.s16)};
+  gap: ${({ theme }) => theme.spacing.s16};
   align-items: center;
   padding: ${({ theme }) => theme.spacing.s16};
   background-color: ${({ theme, $warning }) =>
@@ -14,11 +14,11 @@ export const Row = styled.li<{ $warning: boolean }>`
 `;
 
 export const Thumb = styled.span<{ $warning: boolean }>`
+  position: relative;
   display: block;
   flex-shrink: 0;
   width: 3rem;
   height: 3rem;
-  overflow: hidden;
   background-color: ${({ theme }) => theme.colors.grayScale.gy100};
   border-radius: ${({ theme, $warning }) => ($warning ? theme.radius.r4 : theme.radius.r8)};
 
@@ -26,19 +26,21 @@ export const Thumb = styled.span<{ $warning: boolean }>`
     width: 100%;
     height: 100%;
     object-fit: cover;
+    border-radius: inherit;
   }
 `;
 
 export const AllergyBadge = styled.span`
   ${({ theme }) => theme.typography.body.xs600};
   position: absolute;
-  top: 1.375rem;
-  left: 0.75rem;
+  bottom: -0.375rem;
+  left: 50%;
   display: inline-flex;
-  gap: ${({ theme }) => theme.spacing.s8};
   align-items: center;
-  height: 2rem;
-  padding: 0 ${({ theme }) => theme.spacing.s16};
+  height: 1.125rem;
+  padding: 0 0.375rem;
+  white-space: nowrap;
+  transform: translateX(-50%);
   color: ${({ theme }) => theme.colors.grayScale.white};
   background-color: ${({ theme }) => theme.colors.status.rd};
   border-radius: ${({ theme }) => theme.radius.full};
@@ -52,11 +54,15 @@ export const Text = styled.div<{ $warning: boolean }>`
   min-width: 0;
 `;
 
-export const Name = styled.p<{ $warning: boolean }>`
+export const Name = styled.p<{ $warning: boolean; $removed: boolean }>`
   ${({ theme }) => theme.typography.body.l400};
   overflow: hidden;
-  color: ${({ theme, $warning }) =>
-    $warning ? theme.colors.grayScale.black : theme.colors.grayScale.gy800};
+  color: ${({ theme, $warning, $removed }) =>
+    $removed
+      ? theme.colors.grayScale.gy400
+      : $warning
+        ? theme.colors.grayScale.black
+        : theme.colors.grayScale.gy800};
   text-overflow: ellipsis;
   white-space: nowrap;
 `;
@@ -92,5 +98,19 @@ export const Control = styled(IconButton)`
 
   path {
     stroke-width: 2;
+  }
+`;
+
+export const Restore = styled(IconButton)`
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: ${({ theme }) => theme.colors.grayScale.black};
+  background-color: ${({ theme }) => theme.colors.grayScale.gy100};
+  border-radius: 1.125rem;
+
+  svg {
+    width: 1.125rem;
+    height: 1.125rem;
   }
 `;
