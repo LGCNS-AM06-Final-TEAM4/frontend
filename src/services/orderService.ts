@@ -1,0 +1,19 @@
+import { removeCartLines } from '@/services/cartService';
+
+export interface OrderItem {
+  cartItemId: string;
+  quantity: number;
+}
+
+export interface OrderResult {
+  orderId: string;
+}
+
+const MOCK_DELAY = 500;
+
+// TODO: order-service 바로 구매 API(FN-CART-008) 나오면 api.post로 교체, 주문한 상품은 서버가 장바구니에서 뺀다고 가정
+export const createOrder = async (items: OrderItem[]): Promise<OrderResult> => {
+  await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY));
+  await removeCartLines({ itemIds: items.map(({ cartItemId }) => cartItemId) });
+  return { orderId: `mock-${Date.now()}` };
+};

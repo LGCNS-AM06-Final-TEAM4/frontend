@@ -21,3 +21,18 @@ export const CART_ERROR_COPY = {
   description: '잠시 후 다시 시도해 주세요',
   action: '다시 시도',
 } as const;
+
+const countLabel = (combos: number, items: number) =>
+  [combos > 0 && `조합 ${combos}개`, items > 0 && `상품 ${items}개`].filter(Boolean).join('와 ');
+
+export const CART_DELETE_COPY = {
+  comboTitle: '조합을 삭제할까요?',
+  comboDescription: (productCount: number) => `담긴 상품 ${productCount}개가 함께 빠져요`,
+  selectedTitle: '선택한 항목을 삭제할까요?',
+  selectedDescription: (combos: number, items: number) => `${countLabel(combos, items)}가 빠져요`,
+  cancel: '취소',
+  confirm: '삭제',
+  itemDone: '상품을 삭제했어요',
+  comboDone: '조합을 삭제했어요',
+  selectedDone: '선택한 항목을 삭제했어요',
+} as const;

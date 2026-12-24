@@ -1,14 +1,16 @@
-import { useQuery } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { generatePath, useNavigate, useSearchParams } from 'react-router';
 import Button from '@/components/Button';
 import Checkbox from '@/components/Checkbox';
 import EmptyState from '@/components/EmptyState';
+import Modal from '@/components/Modal';
 import TextButton from '@/components/TextButton';
-import { CART_COPY, CART_EMPTY_COPY, CART_ERROR_COPY } from '@/constants/cart';
+import { CART_COPY, CART_DELETE_COPY, CART_EMPTY_COPY, CART_ERROR_COPY } from '@/constants/cart';
 import { ROUTES } from '@/constants/routes';
 import { queryKeys, toApiError } from '@/lib';
-import { getCart } from '@/services/cartService';
+import { type Cart, getCart, removeItems } from '@/services/cartService';
+import { createOrder } from '@/services/orderService';
 import { toast } from '@/stores/useToastStore';
 import * as S from './Cart.styles';
 import CartSkeleton from './CartSkeleton';
@@ -25,13 +27,28 @@ const toggleIn = (set: ReadonlySet<string>, id: string, include: boolean) => {
   return next;
 };
 
+interface CartLines {
+  comboIds: string[];
+  itemIds: string[];
+}
+
+interface DeleteRequest {
+  lines: CartLines;
+  title: string;
+  description: string;
+  done: string;
+}
+
 export default function Cart() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const mockEmpty = import.meta.env.DEV && searchParams.get('mock') === 'empty';
   const [deselected, setDeselected] = useState<ReadonlySet<string>>(new Set());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const { changeQuantity, removeLines } = useCartMutations();
+  const [deleteRequest, setDeleteRequest] = useState<DeleteRequest | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const { changeQuantity, removeLines, dropPendingQuantity } = useCartMutations();
 
   const {
     data: cart,
@@ -56,11 +73,70 @@ export default function Cart() {
   const setAllChecked = (checked: boolean) =>
     setDeselected(checked || !cart ? new Set() : new Set(toLines(cart).map(({ id }) => id)));
 
-  // TODO: 2.9.18 삭제 확인 모달과 삭제 후 토스트 연결
+  const ordering = useIsMutating({ mutationKey: queryKeys.orders.create() }) > 0;
+  const { mutate: order } = useMutation({
+    mutationKey: queryKeys.orders.create(),
+    mutationFn: createOrder,
+    onSuccess: ({ orderId }, items) => {
+      const orderedIds = items.map(({ cartItemId }) => cartItemId);
+      dropPendingQuantity(orderedIds);
+      queryClient.setQueryData<Cart>(
+        queryKeys.cart.detail(),
+        (current) => current && removeItems(current, orderedIds),
+      );
+      queryClient.invalidateQueries({ queryKey: queryKeys.cart.detail() });
+      navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId }));
+    },
+    onError: (orderError) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.cart.detail() });
+      toast(toApiError(orderError).message, { type: 'danger' });
+    },
+  });
+
+  const placeOrder = () => {
+    if (!summary || ordering) return;
+    order(summary.orderItems);
+  };
+
+  const removeWithToast = (lines: CartLines, message: string) =>
+    removeLines(lines, { onSuccess: () => toast(message) });
+
+  const removeItem = (itemId: string) =>
+    removeWithToast({ comboIds: [], itemIds: [itemId] }, CART_DELETE_COPY.itemDone);
+
+  const askDelete = (lines: CartLines) => {
+    if (!cart) return;
+    const { comboIds, itemIds } = lines;
+    const singleCombo =
+      comboIds.length === 1 && itemIds.length === 0
+        ? cart.combos.find(({ id }) => id === comboIds[0])
+        : undefined;
+    const done =
+      comboIds.length === 0
+        ? CART_DELETE_COPY.itemDone
+        : itemIds.length === 0
+          ? CART_DELETE_COPY.comboDone
+          : CART_DELETE_COPY.selectedDone;
+    setDeleteRequest({
+      lines,
+      title: singleCombo ? CART_DELETE_COPY.comboTitle : CART_DELETE_COPY.selectedTitle,
+      description: singleCombo
+        ? CART_DELETE_COPY.comboDescription(singleCombo.items.length)
+        : CART_DELETE_COPY.selectedDescription(comboIds.length, itemIds.length),
+      done,
+    });
+    setDeleteOpen(true);
+  };
+
+  const confirmDelete = () => {
+    if (deleteRequest) removeWithToast(deleteRequest.lines, deleteRequest.done);
+    setDeleteOpen(false);
+  };
+
   const removeSelected = () => {
     if (!cart || !summary) return;
     const ids = new Set(summary.selectedIds);
-    removeLines({
+    askDelete({
       comboIds: cart.combos.filter(({ id }) => ids.has(id)).map(({ id }) => id),
       itemIds: cart.items.filter(({ id }) => ids.has(id)).map(({ id }) => id),
     });
@@ -130,10 +206,9 @@ export default function Cart() {
                   onToggle={() =>
                     setExpanded((prev) => toggleIn(prev, combo.id, !prev.has(combo.id)))
                   }
-                  // TODO: 2.9.18 조합 삭제 확인 모달(S-11e) 연결
-                  onRemove={() => removeLines({ comboIds: [combo.id] })}
+                  onRemove={() => askDelete({ comboIds: [combo.id], itemIds: [] })}
                   onQuantityChange={(itemId, quantity) => changeQuantity({ itemId, quantity })}
-                  onRemoveItem={(itemId) => removeLines({ itemIds: [itemId] })}
+                  onRemoveItem={removeItem}
                 />
               ))}
             </S.Section>
@@ -154,7 +229,7 @@ export default function Cart() {
                   checked={!deselected.has(item.id)}
                   onCheck={(checked) => setChecked(item.id, checked)}
                   onQuantityChange={(quantity) => changeQuantity({ itemId: item.id, quantity })}
-                  onRemove={() => removeLines({ itemIds: [item.id] })}
+                  onRemove={() => removeItem(item.id)}
                 />
               ))}
             </S.Section>
@@ -168,8 +243,9 @@ export default function Cart() {
             </>
           }
           action={
-            // TODO: 2.9.18 바로 구매 요청 후 주문 완료로 이동
-            <Button disabled={summary.orderableCount === 0}>{CART_COPY.order}</Button>
+            <Button disabled={summary.orderableCount === 0 || ordering} onClick={placeOrder}>
+              {CART_COPY.order}
+            </Button>
           }
         />
       </>
@@ -182,6 +258,16 @@ export default function Cart() {
         <S.Title>{CART_COPY.title}</S.Title>
       </S.Header>
       {renderBody()}
+      <Modal
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={deleteRequest?.title ?? ''}
+        description={deleteRequest?.description}
+        cancelLabel={CART_DELETE_COPY.cancel}
+        confirmLabel={CART_DELETE_COPY.confirm}
+        danger
+        onConfirm={confirmDelete}
+      />
     </S.Page>
   );
 }
