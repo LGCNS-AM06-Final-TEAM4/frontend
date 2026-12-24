@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useLayoutEffect, useState, type KeyboardEvent } from 'react';
+import { useNavigate } from 'react-router';
 import CartIcon from '@/assets/icons/cart.svg?react';
 import ChevronRightIcon from '@/assets/icons/chevron-right.svg?react';
 import HeartFillIcon from '@/assets/icons/heart-fill.svg?react';
@@ -6,254 +7,216 @@ import HeartIcon from '@/assets/icons/heart-outline.svg?react';
 import StarIcon from '@/assets/icons/star-fill.svg?react';
 import ThumbsDownIcon from '@/assets/icons/thumbs-down.svg?react';
 import UndoIcon from '@/assets/icons/undo.svg?react';
+import Skeleton from '@/components/Skeleton';
+import { toast } from '@/components/Toast';
 import type { HomeSwipeProduct } from '@/services/homeSwipeService';
 import type { SwipeDirection } from '@/stores/useSwipeStore';
 import { useSwipePhysics } from '../hooks/useSwipePhysics';
-import * as S from './SwipeCardDeck.styles';
+import type { HomeTargetKey } from './HomeOverlays';
 
-interface SwipeCardDeckProps {
+const won = (v: number) => `${v.toLocaleString('ko-KR')}원`;
+const BTN = { type: 'button', 'data-no-drag': 'true' } as const;
+const KEY_DIR: Record<string, SwipeDirection> = {
+  ArrowRight: 'like',
+  ArrowLeft: 'dislike',
+  ArrowUp: 'skip',
+};
+const STAMPS: Array<[SwipeDirection, string]> = [
+  ['like', '이런 거 더'],
+  ['dislike', '이런 거 덜'],
+  ['skip', '넘기기'],
+];
+const BEHIND_BARS = [
+  { bottom: '6.75rem', right: '77.78%', height: '0.75rem' },
+  { bottom: '4.875rem', right: '35.67%', height: '1.25rem' },
+  { bottom: '3.125rem', right: '61.99%', height: '1.125rem' },
+];
+
+export function SwipeCardSkeleton() {
+  return (
+    <div className="deck" aria-label="추천 상품을 불러오는 중">
+      <Skeleton className="sk-card" shape="box" width="100%" height="100%" />
+      <div className="actions" style={{ opacity: 0.7 }}>
+        <Skeleton shape="circle" width="3.5rem" height="3.5rem" />
+        <Skeleton shape="circle" width="3.5rem" height="3.5rem" />
+        <Skeleton className="sk-cart" shape="box" width="100%" height="3.5rem" />
+      </div>
+    </div>
+  );
+}
+
+export default function SwipeCardDeck(props: {
   product: HomeSwipeProduct;
   hasNextCard: boolean;
-  isWished: boolean;
   canUndo: boolean;
   highlightActions?: boolean;
   gestureDisabled?: boolean;
-  wishButtonRef: RefObject<HTMLButtonElement | null>;
-  undoButtonRef: RefObject<HTMLButtonElement | null>;
-  dislikeButtonRef: RefObject<HTMLButtonElement | null>;
+  setTargetRef: (key: HomeTargetKey) => (el: HTMLButtonElement | null) => void;
   onSwipeCommit: (direction: SwipeDirection) => void;
   onUndoClick: () => void;
-  onDislikeClick: () => void;
   onWishToggle: () => void;
   onCartAdd: () => void;
-  onProductOpen: (productId: string) => void;
-}
-
-const formatWon = (value: number) => `${value.toLocaleString('ko-KR')}원`;
-
-export default function SwipeCardDeck({
-  product,
-  hasNextCard,
-  isWished,
-  canUndo,
-  highlightActions = false,
-  gestureDisabled = false,
-  wishButtonRef,
-  undoButtonRef,
-  dislikeButtonRef,
-  onSwipeCommit,
-  onUndoClick,
-  onDislikeClick,
-  onWishToggle,
-  onCartAdd,
-  onProductOpen,
-}: SwipeCardDeckProps) {
-  const [photoState, setPhotoState] = useState({ productId: product.id, index: 0 });
-  const photoCount = product.images.length;
-  const photoIndex =
-    photoState.productId === product.id && photoCount > 0
-      ? Math.min(photoState.index, photoCount - 1)
-      : 0;
-
-  const handleCardTap = useCallback(
-    (relativeX: number, target: EventTarget | null) => {
-      if (target instanceof Element && target.closest('[data-drag-passthrough="true"]')) {
-        onProductOpen(product.id);
-        return;
-      }
-      if (photoCount <= 1) return;
-      setPhotoState((prev) => {
-        const current = prev.productId === product.id ? prev.index : 0;
-        const next =
-          relativeX < 0.35 ? Math.max(current - 1, 0) : Math.min(current + 1, photoCount - 1);
-        return { productId: product.id, index: next };
-      });
-    },
-    [onProductOpen, photoCount, product.id],
-  );
-
+}) {
   const {
-    cardRef,
-    behindRef,
-    likeStampRef,
-    dislikeStampRef,
-    skipStampRef,
-    fling,
-    resetInstant,
-    handlers,
-  } = useSwipePhysics({
+    product: p,
+    hasNextCard,
+    canUndo,
+    highlightActions,
+    gestureDisabled,
+    setTargetRef: ref,
+  } = props;
+  const nav = useNavigate();
+  const [photo, setPhoto] = useState({ id: p.id, idx: 0 });
+  const count = p.images.length;
+  const idx = photo.id === p.id && count > 0 ? Math.min(photo.idx, count - 1) : 0;
+  const open = () => nav(`/product/${p.id}`);
+
+  const { bind, fling, resetInstant, handlers } = useSwipePhysics({
     disabled: gestureDisabled,
-    onCommit: onSwipeCommit,
-    onTap: handleCardTap,
+    onCommit: props.onSwipeCommit,
+    onTap: (rx, target) => {
+      if (target instanceof Element && target.closest('[data-drag-passthrough="true"]'))
+        return open();
+      if (count <= 1) return;
+      setPhoto((s) => ({
+        id: p.id,
+        idx: Math.max(0, Math.min((s.id === p.id ? s.idx : 0) + (rx < 0.35 ? -1 : 1), count - 1)),
+      }));
+    },
   });
+  useLayoutEffect(() => resetInstant(), [p.id, resetInstant]);
 
-  useLayoutEffect(() => {
-    resetInstant();
-  }, [product.id, resetInstant]);
-
-  const activePhoto = photoCount > 0 ? product.images[photoIndex] : null;
-  const hasBrand = product.brand.length > 0;
-  const hasRating = product.rating !== null;
-
-  const handleCardKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (gestureDisabled || e.target !== e.currentTarget) return;
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      fling('like');
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      fling('dislike');
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      fling('skip');
-    }
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const dir = !gestureDisabled && e.target === e.currentTarget ? KEY_DIR[e.key] : null;
+    if (!dir) return;
+    e.preventDefault();
+    fling(dir);
   };
 
+  const label = `${p.brand ? `${p.brand} ` : ''}${p.name}, 오른쪽 화살표로 이런 거 더, 왼쪽으로 이런 거 덜, 위로 넘기기`;
+  const rb = p.rankBadge;
   return (
-    <S.DeckStage>
+    <div className="deck">
       {hasNextCard && (
-        <S.BehindSkeleton ref={behindRef} aria-hidden>
-          <S.SkeletonBar $bottom="6.75rem" $right="77.78%" $height="0.75rem" />
-          <S.SkeletonBar $bottom="4.875rem" $right="35.67%" $height="1.25rem" />
-          <S.SkeletonBar $bottom="3.125rem" $right="61.99%" $height="1.125rem" />
-        </S.BehindSkeleton>
+        <div ref={bind('behind')} className="behind" aria-hidden>
+          {BEHIND_BARS.map((bar) => (
+            <div key={bar.bottom} style={bar} />
+          ))}
+        </div>
       )}
+      {STAMPS.map(([k, text]) => (
+        <div key={k} ref={bind(k)} className={`stamp ${k}`} aria-hidden>
+          {text}
+        </div>
+      ))}
 
-      <S.LikeStamp ref={likeStampRef} aria-hidden>
-        이런 거 더
-      </S.LikeStamp>
-      <S.DislikeStamp ref={dislikeStampRef} aria-hidden>
-        이런 거 덜
-      </S.DislikeStamp>
-      <S.SkipStamp ref={skipStampRef} aria-hidden>
-        넘기기
-      </S.SkipStamp>
-
-      <S.CardSurface
-        ref={cardRef}
+      <article
+        ref={bind('card')}
+        className="card"
         tabIndex={0}
-        aria-label={`${hasBrand ? `${product.brand} ` : ''}${product.name}, 오른쪽 화살표로 이런 거 더, 왼쪽으로 이런 거 덜, 위로 넘기기`}
-        onKeyDown={handleCardKeyDown}
+        aria-label={label}
+        onKeyDown={onKeyDown}
         {...handlers}
       >
-        {activePhoto ? (
-          <S.CardPhoto src={activePhoto} alt={product.name} draggable={false} />
+        {count > 0 ? (
+          <img src={p.images[idx]} alt={p.name} draggable={false} />
         ) : (
-          <S.ImagePlaceholder role="img" aria-label="상품 이미지 준비 중">
+          <div className="placeholder" role="img" aria-label="상품 이미지 준비 중">
             이미지를 준비 중이에요
-          </S.ImagePlaceholder>
+          </div>
         )}
-
-        {photoCount > 1 && (
-          <S.PhotoProgress aria-hidden>
-            {product.images.map((_, index) => (
-              <S.PhotoSegment key={`${product.id}-seg-${index}`} $active={index <= photoIndex} />
+        {count > 1 && (
+          <div className="progress" aria-hidden>
+            {p.images.map((_, i) => (
+              <span key={`${p.id}-${i}`} data-active={i <= idx} />
             ))}
-          </S.PhotoProgress>
+          </div>
         )}
-
-        {product.rankBadge && (
-          <S.RankBadge>
-            <S.RankLabel>{product.rankBadge.label}</S.RankLabel>
-            <S.RankValue>{product.rankBadge.rank}</S.RankValue>
-          </S.RankBadge>
+        {rb && (
+          <div className="badge">
+            <span>{rb.label}</span>
+            <span>{rb.rank}</span>
+          </div>
         )}
-
-        <S.WishButton
-          ref={wishButtonRef}
-          type="button"
-          data-no-drag="true"
-          $wished={isWished}
-          aria-label={isWished ? '찜 해제' : '찜하기'}
-          aria-pressed={isWished}
-          onClick={onWishToggle}
+        <button
+          {...BTN}
+          ref={ref('wish')}
+          className="wish"
+          data-wished={p.isWished}
+          aria-label={p.isWished ? '찜 해제' : '찜하기'}
+          aria-pressed={p.isWished}
+          onClick={props.onWishToggle}
         >
-          {isWished ? <HeartFillIcon /> : <HeartIcon />}
-        </S.WishButton>
+          {p.isWished ? <HeartFillIcon /> : <HeartIcon />}
+        </button>
 
-        <S.BottomScrim>
-          <S.InfoAreaButton
+        <div className="scrim">
+          <button
+            className="info"
             type="button"
             data-drag-passthrough="true"
-            aria-label={`${product.name} 상세 보기`}
-            onClick={(e) => {
-              // 포인터 탭은 useSwipePhysics onTap에서 처리하므로 키보드 활성화(detail===0)만 통과
-              if (e.detail === 0) onProductOpen(product.id);
-            }}
+            aria-label={`${p.name} 상세 보기`}
+            onClick={(e) => e.detail === 0 && open()}
           >
-            {(hasBrand || hasRating) && (
-              <S.MetaRow>
-                {hasBrand && (
-                  <S.MetaText>{hasRating ? `${product.brand} /` : product.brand}</S.MetaText>
-                )}
-                {hasRating && (
+            {(p.brand || p.rating !== null) && (
+              <div className="meta">
+                {p.brand && <span>{p.rating !== null ? `${p.brand} /` : p.brand}</span>}
+                {p.rating !== null && (
                   <>
-                    <S.StarWrap aria-hidden>
-                      <StarIcon />
-                    </S.StarWrap>
-                    <S.MetaText>
-                      {product.rating !== null ? product.rating.toFixed(1) : ''}
-                      {product.reviewCount !== null ? ` (${product.reviewCount})` : ''}
-                    </S.MetaText>
+                    <StarIcon width={14} height={14} aria-hidden />
+                    <span>
+                      {p.rating.toFixed(1)}
+                      {p.reviewCount !== null ? ` (${p.reviewCount})` : ''}
+                    </span>
                   </>
                 )}
-              </S.MetaRow>
+              </div>
             )}
-            <S.ProductName>{product.name}</S.ProductName>
-            <S.PriceRow>
-              {product.discountRate > 0 && <S.PriceStrong>{product.discountRate}%</S.PriceStrong>}
-              <S.PriceStrong>{formatWon(product.price)}</S.PriceStrong>
-              {product.originalPrice > product.price && (
-                <S.OriginalPrice>{formatWon(product.originalPrice)}</S.OriginalPrice>
-              )}
-            </S.PriceRow>
-          </S.InfoAreaButton>
-        </S.BottomScrim>
-
-        <S.DetailArrowButton
-          type="button"
-          data-no-drag="true"
+            <h2>{p.name}</h2>
+            <div className="price">
+              {p.discountRate > 0 && <strong>{p.discountRate}%</strong>}
+              <strong>{won(p.price)}</strong>
+              {p.originalPrice > p.price && <del>{won(p.originalPrice)}</del>}
+            </div>
+          </button>
+        </div>
+        <button
+          {...BTN}
+          className="detail-arrow"
           aria-label="상품 상세 페이지로 이동"
-          onClick={() => onProductOpen(product.id)}
+          onClick={open}
         >
           <ChevronRightIcon />
-        </S.DetailArrowButton>
-      </S.CardSurface>
+        </button>
+      </article>
 
-      <S.ActionsBar>
-        <S.CircleActionButton
-          ref={undoButtonRef}
-          type="button"
-          data-no-drag="true"
+      <div className="actions">
+        <button
+          {...BTN}
+          ref={ref('undo')}
+          className="circle"
+          data-dimmed={!canUndo && !highlightActions}
           aria-label="직전 카드 되돌리기"
           aria-disabled={!canUndo}
-          $dimmed={!canUndo && !highlightActions}
           disabled={!canUndo}
-          onClick={onUndoClick}
+          onClick={props.onUndoClick}
         >
           <UndoIcon />
-        </S.CircleActionButton>
-
-        <S.CircleActionButton
-          ref={dislikeButtonRef}
-          type="button"
-          data-no-drag="true"
+        </button>
+        <button
+          {...BTN}
+          ref={ref('dislike')}
+          className="circle"
           aria-label="싫어요"
-          onClick={onDislikeClick}
+          onClick={() => toast('싫어요 사유 선택은 준비 중이에요')}
         >
           <ThumbsDownIcon />
-        </S.CircleActionButton>
-
-        <S.CartActionButton
-          type="button"
-          data-no-drag="true"
-          disabled={product.soldOut}
-          onClick={onCartAdd}
-        >
+        </button>
+        <button {...BTN} className="cart-btn" disabled={p.soldOut} onClick={props.onCartAdd}>
           <CartIcon />
-          {product.soldOut ? '품절된 상품이에요' : '장바구니 담기'}
-        </S.CartActionButton>
-      </S.ActionsBar>
-    </S.DeckStage>
+          {p.soldOut ? '품절된 상품이에요' : '장바구니 담기'}
+        </button>
+      </div>
+    </div>
   );
 }
