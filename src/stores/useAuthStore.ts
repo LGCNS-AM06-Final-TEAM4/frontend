@@ -4,6 +4,8 @@ export interface AuthSession {
   accessToken: string;
   userId: string;
   nickname?: string;
+  // TODO: 프로필 이미지 API 확정 후 로그인 응답 값으로 채우기
+  profileImageUrl?: string;
 }
 
 interface AuthState {
@@ -11,6 +13,7 @@ interface AuthState {
   accessToken: string | null;
   userId: string | null;
   nickname: string | null;
+  profileImageUrl: string | null;
   setSession: (session: AuthSession) => void;
   setAccessToken: (accessToken: string) => void;
   clearSession: () => void;
@@ -22,11 +25,13 @@ export const useAuthStore = create<AuthState>((set) => ({
   accessToken: null,
   userId: null,
   nickname: null,
-  setSession: ({ accessToken, userId, nickname }) =>
+  profileImageUrl: null,
+  setSession: ({ accessToken, userId, nickname, profileImageUrl }) =>
     set((state) => ({
       accessToken,
       userId,
       nickname: nickname ?? null,
+      profileImageUrl: profileImageUrl ?? null,
       sessionGeneration: state.sessionGeneration + 1,
     })),
   setAccessToken: (accessToken) => set({ accessToken }),
@@ -35,6 +40,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       accessToken: null,
       userId: null,
       nickname: null,
+      profileImageUrl: null,
       sessionGeneration: state.sessionGeneration + 1,
     })),
 }));
