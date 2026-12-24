@@ -22,11 +22,12 @@ const SORTS: AlternativeSort[] = ['popular', 'price'];
 interface SwapSheetProps {
   open: boolean;
   item: ComboProduct | null;
+  takenIds: string[];
   onOpenChange: (open: boolean) => void;
   onSwap: (candidate: ComboCandidate) => void;
 }
 
-export default function SwapSheet({ open, item, onOpenChange, onSwap }: SwapSheetProps) {
+export default function SwapSheet({ open, item, takenIds, onOpenChange, onSwap }: SwapSheetProps) {
   const [sort, setSort] = useState<AlternativeSort>('popular');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const productId = item?.productId ?? '';
@@ -37,7 +38,7 @@ export default function SwapSheet({ open, item, onOpenChange, onSwap }: SwapShee
     enabled: !!item,
   });
 
-  const others = data?.items.filter((candidate) => candidate.productId !== productId) ?? [];
+  const others = data?.items.filter((candidate) => !takenIds.includes(candidate.productId)) ?? [];
   const selected = others.find((candidate) => candidate.productId === selectedId);
   const empty = !!data && others.length === 0;
 
@@ -91,7 +92,7 @@ export default function SwapSheet({ open, item, onOpenChange, onSwap }: SwapShee
                       </li>
                     ))
                   : data.items.map((candidate) => {
-                      const current = candidate.productId === productId;
+                      const current = takenIds.includes(candidate.productId);
                       const isSelected = candidate.productId === selectedId;
                       return (
                         <CandidateItem

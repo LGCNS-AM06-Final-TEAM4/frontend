@@ -26,6 +26,15 @@ export default function AddSheet({ open, title, addedIds, onOpenChange, onAdd }:
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setInput('');
+      setQuery('');
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
     const frame = window.requestAnimationFrame(() => inputRef.current?.focus());

@@ -19,7 +19,8 @@ import {
   type ComboDraft,
   type ComboProduct,
   saveToMyCombos,
-  comboPrice,
+  activeProductIds,
+  sumItems,
   updateCombo,
 } from '@/services/comboService';
 import { toast } from '@/stores/useToastStore';
@@ -83,6 +84,7 @@ export default function ComboEditor({
   const [swapOpen, setSwapOpen] = useState(false);
   const [addSectionId, setAddSectionId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [composedStep, setComposedStep] = useState(combo.budgetStep);
   const version = useRef(combo.version);
   const conflicted = useRef(false);
   const [recovering, setRecovering] = useState(false);
@@ -98,6 +100,13 @@ export default function ComboEditor({
     onSaved: (saved) => {
       version.current = saved.version;
       queryClient.setQueryData(detailKey, saved);
+      if (saved.budgetStep === composedStep) return;
+      setComposedStep(saved.budgetStep);
+      setDraft((prev) =>
+        prev.budgetStep === saved.budgetStep
+          ? { ...prev, sections: saved.sections.map(({ id, items }) => ({ id, items })) }
+          : prev,
+      );
     },
     onConflict: () => {
       conflicted.current = true;
@@ -161,7 +170,7 @@ export default function ComboEditor({
   const { mutate: putInCart, isPending: addingToCart } = useMutation({
     networkMode: 'always',
     mutationFn: async () => {
-      if (!(await saveBeforeLeave())) return false;
+      if (empty || !(await saveBeforeLeave())) return false;
       await addComboToCart(combo.id);
       return true;
     },
@@ -181,7 +190,7 @@ export default function ComboEditor({
   const { mutate: buyNow, isPending: buying } = useMutation({
     networkMode: 'always',
     mutationFn: async () => {
-      if (!(await saveBeforeLeave())) return null;
+      if (empty || !(await saveBeforeLeave())) return null;
       return buyCombo(combo.id);
     },
     onSuccess: (order) =>
@@ -248,7 +257,11 @@ export default function ComboEditor({
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [hasPending]);
-  const price = comboPrice(combo, draft);
+  const composing = draft.budgetStep !== composedStep;
+  const price = composing ? combo.budgetSteps[draft.budgetStep] : sumItems(draft.sections);
+  const activeIds = activeProductIds(draft.sections);
+  const empty = activeIds.length === 0;
+  const itemsLocked = locked || composing;
   const lastIngredientIndex = combo.sections.reduce(
     (last, { addLabel }, index) => (addLabel === 'ingredient' ? index : last),
     -1,
@@ -286,14 +299,26 @@ export default function ComboEditor({
       items.map((item) => (item.id === itemId ? { ...item, removed } : item)),
     );
 
+  const restoreItem = (sectionId: string, item: ComboProduct) => {
+    if (activeIds.includes(item.productId)) {
+      toast(COMBO_TOAST_COPY.alreadyInCombo);
+      return;
+    }
+    setRemoved(sectionId, item.id, false);
+  };
+
   const openAdd = (sectionId: string) => {
     setAddSectionId(sectionId);
     setAddOpen(true);
   };
 
   const addItem = (candidate: ComboCandidate) => {
-    if (!addSectionId) return;
-    updateItems(addSectionId, (items) => [...items, toComboProduct(candidate)]);
+    if (!addSectionId || activeIds.includes(candidate.productId)) return;
+    const removedRow = itemsOf(addSectionId).find(
+      ({ productId, removed }) => removed && productId === candidate.productId,
+    );
+    if (removedRow) setRemoved(addSectionId, removedRow.id, false);
+    else updateItems(addSectionId, (items) => [...items, toComboProduct(candidate)]);
     toast(COMBO_TOAST_COPY.added(candidate.name), { type: 'positive' });
   };
 
@@ -350,14 +375,14 @@ export default function ComboEditor({
                 <ComboItemRow
                   key={item.id}
                   item={item}
-                  disabled={locked}
+                  disabled={itemsLocked}
                   onSwap={() => openSwap(section.id, item)}
                   onRemove={() => setRemoved(section.id, item.id, true)}
-                  onRestore={() => setRemoved(section.id, item.id, false)}
+                  onRestore={() => restoreItem(section.id, item)}
                 />
               ))}
             </S.ItemList>
-            <S.AddRow type="button" disabled={locked} onClick={() => openAdd(section.id)}>
+            <S.AddRow type="button" disabled={itemsLocked} onClick={() => openAdd(section.id)}>
               <PlusIcon aria-hidden />
               {section.addLabel === 'ingredient'
                 ? COMBO_EDIT_COPY.addIngredient
@@ -379,10 +404,14 @@ export default function ComboEditor({
 
       <S.FooterArea ref={footerAreaRef}>
         <S.Footer ref={footerRef}>
-          <Button variant="secondary" disabled={leaving} onClick={() => putInCart()}>
+          <Button
+            variant="secondary"
+            disabled={leaving || empty || composing}
+            onClick={() => putInCart()}
+          >
             {COMBO_EDIT_COPY.addToCart}
           </Button>
-          <Button disabled={leaving} onClick={() => buyNow()}>
+          <Button disabled={leaving || empty || composing} onClick={() => buyNow()}>
             {COMBO_EDIT_COPY.buyNow}
           </Button>
         </S.Footer>
@@ -392,6 +421,7 @@ export default function ComboEditor({
         key={swapTarget?.item.id}
         open={swapOpen}
         item={swapTarget?.item ?? null}
+        takenIds={activeIds}
         onOpenChange={setSwapOpen}
         onSwap={swapItem}
       />
@@ -403,9 +433,7 @@ export default function ComboEditor({
             ? COMBO_EDIT_COPY.addProduct
             : COMBO_EDIT_COPY.addIngredient
         }
-        addedIds={itemsOf(addSectionId ?? '')
-          .filter(({ removed }) => !removed)
-          .map(({ productId }) => productId)}
+        addedIds={activeIds}
         onOpenChange={setAddOpen}
         onAdd={addItem}
       />

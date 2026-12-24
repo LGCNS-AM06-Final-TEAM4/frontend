@@ -1,4 +1,9 @@
-import type { Combo, ComboAlternatives, ComboCandidate } from '@/services/comboService';
+import type {
+  Combo,
+  ComboAlternatives,
+  ComboCandidate,
+  ComboProduct,
+} from '@/services/comboService';
 
 // TODO: 조합 API 확정 후 서버 데이터로 교체, 대표 이미지와 상품 이미지는 API 응답 값 사용
 export const MOCK_COMBOS: Combo[] = [
@@ -8,7 +13,6 @@ export const MOCK_COMBOS: Combo[] = [
     version: 1,
     savedToMyCombos: false,
     totalPrice: 19960,
-    baseItemsTotal: 19960,
     budgetSteps: [11580, 15770, 19960, 26280],
     budgetStep: 2,
     reason: '비스킷은 자주 담던 간식이라 넣었어요',
@@ -180,3 +184,35 @@ export const MOCK_SEARCH_POOL: ComboCandidate[] = [
   },
   { productId: 'p-64', name: '슬라이스 치즈 10매', price: 4480, rating: 4.6, reviewCount: 3380 },
 ];
+
+const draftItems = Object.fromEntries(
+  MOCK_COMBOS[0].sections.flatMap(({ items }) => items).map((item) => [item.id, item]),
+) as Record<string, ComboProduct>;
+
+// TODO: 금액 단계를 바꾸면 서버가 구성을 다시 짜는 API(FN-CMB-020) 확정 후 제거, 단계별 합계가 budgetSteps와 같음
+export const MOCK_COMPOSITIONS: Record<string, Record<number, Record<string, ComboProduct[]>>> = {
+  'draft-1': {
+    0: {
+      'main-1': [draftItems['ci-1'], draftItems['ci-3']],
+      snacks: [
+        draftItems['ci-4'],
+        { id: 'ci-6', productId: 'p-53', name: '방울토마토 250g', price: 2140, quantity: 1 },
+      ],
+    },
+    1: {
+      'main-1': [draftItems['ci-1'], draftItems['ci-2'], draftItems['ci-3']],
+      snacks: [
+        draftItems['ci-4'],
+        { id: 'ci-7', productId: 'p-71', name: '사과주스 200ml', price: 2130, quantity: 1 },
+      ],
+    },
+    2: {
+      'main-1': [draftItems['ci-1'], draftItems['ci-2'], draftItems['ci-3']],
+      snacks: [draftItems['ci-4'], draftItems['ci-5']],
+    },
+    3: {
+      'main-1': [draftItems['ci-1'], draftItems['ci-2'], draftItems['ci-3']],
+      snacks: [draftItems['ci-4'], { ...draftItems['ci-5'], quantity: 2 }],
+    },
+  },
+};

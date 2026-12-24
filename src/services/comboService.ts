@@ -1,5 +1,5 @@
 import { ApiError } from '@/lib';
-import { MOCK_ALTERNATIVES, MOCK_COMBOS, MOCK_SEARCH_POOL } from '@/mocks/combo';
+import { MOCK_ALTERNATIVES, MOCK_COMBOS, MOCK_COMPOSITIONS, MOCK_SEARCH_POOL } from '@/mocks/combo';
 
 export interface ComboProduct {
   id: string;
@@ -27,7 +27,6 @@ export interface Combo {
   version: number;
   savedToMyCombos: boolean;
   totalPrice: number;
-  baseItemsTotal: number;
   budgetSteps: number[];
   budgetStep: number;
   reason: string;
@@ -69,11 +68,10 @@ export const sumItems = (sections: ComboDraftSection[]) =>
     .flatMap(({ items }) => items)
     .reduce((sum, { price, quantity, removed }) => (removed ? sum : sum + price * quantity), 0);
 
-// TODO: 조합 수정 API가 금액을 돌려주면 그 값으로 교체, 지금은 금액 단계 값에 AI가 처음 짠 구성 대비 바뀐 만큼을 더함
-export const comboPrice = (
-  { budgetSteps, baseItemsTotal }: Pick<Combo, 'budgetSteps' | 'baseItemsTotal'>,
-  { budgetStep, sections }: Pick<ComboDraft, 'budgetStep' | 'sections'>,
-) => Math.max(0, budgetSteps[budgetStep] + sumItems(sections) - baseItemsTotal);
+export const activeProductIds = (sections: ComboDraftSection[]) =>
+  sections.flatMap(({ items }) =>
+    items.filter(({ removed }) => !removed).map(({ productId }) => productId),
+  );
 
 const MOCK_DELAY = 400;
 
@@ -111,13 +109,18 @@ export const updateCombo = async (
   if (draft.version !== combo.version) {
     throw new ApiError('COMBO_VERSION_CONFLICT', '다른 곳에서 먼저 바뀌었어요', 409);
   }
+  const recomposed = draft.budgetStep !== combo.budgetStep;
+  const composition = MOCK_COMPOSITIONS[comboId]?.[draft.budgetStep];
   combo.title = draft.title;
   combo.budgetStep = draft.budgetStep;
   combo.sections = combo.sections.map((section) => ({
     ...section,
-    items: draft.sections.find(({ id }) => id === section.id)?.items ?? section.items,
+    items:
+      (recomposed
+        ? composition?.[section.id]
+        : draft.sections.find(({ id }) => id === section.id)?.items) ?? section.items,
   }));
-  combo.totalPrice = comboPrice(combo, combo);
+  combo.totalPrice = sumItems(combo.sections);
   combo.version += 1;
   return structuredClone(combo);
 };
@@ -152,14 +155,20 @@ export const saveToMyCombos = async (comboId: string) => {
 };
 
 // TODO: 2.9.17 cartService 머지 후 장바구니 담기 API로 교체
+const assertNotEmpty = (combo: Combo) => {
+  if (activeProductIds(combo.sections).length === 0) {
+    throw new ApiError('COMBO_EMPTY', '담긴 상품이 없어요', 400);
+  }
+};
+
 export const addComboToCart = async (comboId: string) => {
   await delay();
-  findCombo(comboId);
+  assertNotEmpty(findCombo(comboId));
 };
 
 // TODO: 2.9.18 orderService 머지 후 바로 구매 API로 교체
 export const buyCombo = async (comboId: string) => {
   await delay();
-  findCombo(comboId);
+  assertNotEmpty(findCombo(comboId));
   return { orderId: `mock-${Date.now()}` };
 };

@@ -65,6 +65,7 @@ export const COMBO_TOAST_COPY = {
   conflictReloadFailed: '최신 내용을 불러오지 못했어요',
   saveBeforeLeave: '저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요',
   swapAllergen: '바꾸기',
+  alreadyInCombo: '이미 담긴 상품이에요',
   added: (product: string) => `${product}${eulReul(product)} 담았어요`,
   allergy: (product: string, allergen: string) =>
     `${product}에 ${allergen}${josa(allergen)} 들어 있어요`,
