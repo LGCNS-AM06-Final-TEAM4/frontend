@@ -21,6 +21,10 @@ export const queryKeys = {
     list: (filter: ProductListFilter = {}) => [...queryKeys.products.all, 'list', filter] as const,
     detail: (productId: string) => [...queryKeys.products.all, 'detail', productId] as const,
   },
+  aiCart: {
+    all: ['ai-cart'] as const,
+    concepts: () => [...queryKeys.aiCart.all, 'concepts'] as const,
+  },
   combos: {
     all: ['combos'] as const,
     list: () => [...queryKeys.combos.all, 'list'] as const,

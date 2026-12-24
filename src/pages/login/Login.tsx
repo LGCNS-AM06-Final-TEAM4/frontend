@@ -42,7 +42,11 @@ export default function Login() {
   const { mutate: completeLogin, isPending } = useMutation({
     mutationFn: loginWithGoogleCode,
     onSuccess: (result) => {
-      setSession({ accessToken: result.accessToken, userId: result.userId });
+      setSession({
+        accessToken: result.accessToken,
+        userId: result.userId,
+        nickname: result.nickname,
+      });
       // 탈퇴 후 재가입 포함 신규 회원은 남아 있을 수 있는 이전 온보딩 초안을 비운다.
       if (result.isNewUser) useOnboardingStore.getState().reset();
       navigate(resolvePostLoginRoute(result), { replace: true });
@@ -77,7 +81,7 @@ export default function Login() {
     }
     if (!code) return;
     if (!isDevMockCode(code) && !verifyAndConsumeOAuthState(state)) return;
-    completeLogin({ code, redirectUri: getGoogleRedirectUri() });
+    completeLogin({ authorizationCode: code, redirectUri: getGoogleRedirectUri() });
   }, [clearSession, completeLogin, navigate, searchParams]);
 
   const handleGoogleLogin = () => {
@@ -93,7 +97,7 @@ export default function Login() {
         toast(CANCEL_TOAST_MESSAGE);
         return;
       }
-      completeLogin({ code: mockCode, redirectUri: getGoogleRedirectUri() });
+      completeLogin({ authorizationCode: mockCode, redirectUri: getGoogleRedirectUri() });
       return;
     }
 

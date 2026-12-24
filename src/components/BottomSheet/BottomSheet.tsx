@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Drawer } from 'vaul';
 import CloseIcon from '@/assets/icons/close.svg?react';
+import IconButton from '@/components/IconButton';
 import Button from '@/components/Button';
 import { keepOpenOnToast } from '@/components/Toast';
 import { useBackToClose } from '@/hooks/useBackToClose';
@@ -41,9 +42,9 @@ export default function BottomSheet({
             <S.TitleRow>
               <S.Title>{title}</S.Title>
               <Drawer.Close asChild>
-                <S.CloseButton type="button" aria-label="닫기">
+                <IconButton aria-label="닫기">
                   <CloseIcon />
-                </S.CloseButton>
+                </IconButton>
               </Drawer.Close>
             </S.TitleRow>
           </S.Header>

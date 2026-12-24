@@ -79,7 +79,7 @@ export default function ServerError(props: ServerErrorProps) {
     <ServerErrorView
       header={
         <S.FallbackHeader>
-          <S.FallbackBackButton type="button" aria-label="뒤로 가기" onClick={handleBack}>
+          <S.FallbackBackButton size="M" aria-label="뒤로 가기" onClick={handleBack}>
             <BackIcon />
           </S.FallbackBackButton>
         </S.FallbackHeader>

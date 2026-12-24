@@ -52,16 +52,6 @@ export const Title = styled(Drawer.Title)`
   color: ${({ theme }) => theme.colors.grayScale.gy800};
 `;
 
-export const CloseButton = styled.button`
-  display: inline-flex;
-  color: ${({ theme }) => theme.colors.grayScale.gy800};
-
-  svg {
-    width: 1.5rem;
-    height: 1.5rem;
-  }
-`;
-
 export const Body = styled.div`
   display: flex;
   flex-direction: column;

@@ -16,7 +16,8 @@ export const Wrapper = styled.div`
   position: sticky;
   bottom: 0;
   z-index: 10;
-  padding: ${({ theme }) => theme.spacing.s8} ${({ theme }) => theme.spacing.s24} 1.75rem;
+  padding: ${({ theme }) => theme.spacing.s8} ${({ theme }) => theme.spacing.s24}
+    max(1.75rem, env(safe-area-inset-bottom));
   transition: transform 0.3s ease;
 
   @media (prefers-reduced-motion: reduce) {

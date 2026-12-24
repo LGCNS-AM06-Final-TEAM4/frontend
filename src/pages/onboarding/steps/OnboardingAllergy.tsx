@@ -310,7 +310,7 @@ export default function OnboardingAllergy() {
           enterKeyHint="search"
         />
         {isSearching && (
-          <S.ClearButton type="button" aria-label="검색어 지우기" onClick={handleClearSearch}>
+          <S.ClearButton aria-label="검색어 지우기" onClick={handleClearSearch}>
             <CloseIcon />
           </S.ClearButton>
         )}

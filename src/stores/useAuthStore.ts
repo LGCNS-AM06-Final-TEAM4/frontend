@@ -3,7 +3,6 @@ import { create } from 'zustand';
 export interface AuthSession {
   accessToken: string;
   userId: string;
-  // TODO: 로그인 응답의 data.user.nickname을 넘기도록 authService·Login 수정 필요
   nickname?: string;
   // TODO: 프로필 이미지 API 확정 후 로그인 응답 값으로 채우기
   profileImageUrl?: string;

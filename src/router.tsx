@@ -54,15 +54,6 @@ export const router = createBrowserRouter([
           { path: ROUTES.AI_CART, element: <AiCart /> },
           { path: ROUTES.CART, element: <Cart /> },
           { path: ROUTES.MYPAGE, element: <MyPage /> },
-          ...(import.meta.env.DEV
-            ? [
-                {
-                  path: '/test',
-                  lazy: () => import('@/pages/test/route'),
-                  HydrateFallback: PageLoading,
-                },
-              ]
-            : []),
         ],
       },
       { path: ROUTES.AI_CART_LISTENING, element: <AiCartListening /> },
