@@ -1,5 +1,6 @@
 import { queryClient, queryKeys, toApiError } from '@/lib';
 import { type Cart, updateCartItemQuantity, updateQuantity } from '@/services/cartService';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 
 export const CART_KEY = queryKeys.cart.detail();
@@ -26,14 +27,20 @@ export const dropPendingQuantity = (itemIds: string[]) => {
   }
 };
 
+const sessionGeneration = () => useAuthStore.getState().sessionGeneration;
+
 const sendQuantity = (itemId: string) => {
   const quantity = latest.get(itemId);
   latest.delete(itemId);
   timers.delete(itemId);
   if (quantity === undefined) return;
+  const generation = sessionGeneration();
   inFlight += 1;
   queue = queue
-    .then(() => updateCartItemQuantity({ itemId, quantity }))
+    .then(() => {
+      if (generation !== sessionGeneration()) return;
+      return updateCartItemQuantity({ itemId, quantity });
+    })
     .catch((error) => {
       toast(toApiError(error).message, { type: 'danger' });
     })
@@ -42,6 +49,10 @@ const sendQuantity = (itemId: string) => {
       refetchCartWhenIdle(0);
     });
 };
+
+useAuthStore.subscribe((state, prev) => {
+  if (state.userId !== prev.userId) dropPendingQuantity([...timers.keys()]);
+});
 
 export const changeQuantity = ({ itemId, quantity }: { itemId: string; quantity: number }) => {
   queryClient.cancelQueries({ queryKey: CART_KEY });

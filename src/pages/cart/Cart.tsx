@@ -9,7 +9,7 @@ import TextButton from '@/components/TextButton';
 import { CART_COPY, CART_DELETE_COPY, CART_EMPTY_COPY, CART_ERROR_COPY } from '@/constants/cart';
 import { ROUTES } from '@/constants/routes';
 import { queryKeys, toApiError } from '@/lib';
-import { getCart } from '@/services/cartService';
+import { type Cart, getCart, removeItems } from '@/services/cartService';
 import { createOrder } from '@/services/orderService';
 import { toast } from '@/stores/useToastStore';
 import * as S from './Cart.styles';
@@ -77,7 +77,12 @@ export default function Cart() {
   const { mutate: order } = useMutation({
     mutationKey: queryKeys.orders.create(),
     mutationFn: createOrder,
-    onSuccess: ({ orderId }) => {
+    onSuccess: ({ orderId }, items) => {
+      const orderedIds = items.map(({ cartItemId }) => cartItemId);
+      queryClient.setQueryData<Cart>(
+        queryKeys.cart.detail(),
+        (current) => current && removeItems(current, orderedIds),
+      );
       queryClient.invalidateQueries({ queryKey: queryKeys.cart.detail() });
       navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId }));
     },
