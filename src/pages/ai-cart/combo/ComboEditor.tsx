@@ -184,13 +184,15 @@ export default function ComboEditor({
     };
   }, [blocker, flush, hasPending]);
 
-  const unsaved = status === 'saving' || status === 'error' || status === 'offline';
   useEffect(() => {
-    if (!unsaved) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!hasPending() && !conflicted.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [unsaved]);
+  }, [hasPending]);
   const price =
     draft.budgetStep === combo.budgetStep ? combo.totalPrice : combo.budgetSteps[draft.budgetStep];
   const lastIngredientIndex = combo.sections.reduce(
@@ -213,9 +215,8 @@ export default function ComboEditor({
           <S.SaveButton
             type="button"
             $saved={combo.savedToMyCombos}
-            disabled={savingMine}
-            aria-pressed={combo.savedToMyCombos}
-            onClick={() => !combo.savedToMyCombos && saveMine()}
+            disabled={savingMine || combo.savedToMyCombos}
+            onClick={() => saveMine()}
           >
             <S.SavePill $saved={combo.savedToMyCombos}>
               {combo.savedToMyCombos && <CheckIcon aria-hidden />}
