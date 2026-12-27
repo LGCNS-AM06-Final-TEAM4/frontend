@@ -1,7 +1,8 @@
-import { infiniteQueryOptions } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { DISLIKE_REASON_LABEL } from '@/constants/homeDislike';
 import { queryKeys } from '@/lib/queryKeys';
 import type { DislikeReason, SwipeDirection, SwipeFeed } from '@/stores/useSwipeStore';
+import { generateIdempotencyKey } from './onboardingService';
 
 export interface HomeSwipeIngredient {
   semanticId: string;
@@ -27,7 +28,12 @@ export interface HomeSwipeProduct {
   soldOut: boolean;
 }
 
-export type HomeFeedParams = { feed: SwipeFeed; category: string; cursor?: string | null };
+export type HomeFeedParams = {
+  feed: SwipeFeed;
+  categoryId: string | null;
+  anchorProductId: string | null;
+  cursor?: string | null;
+};
 export type HomeFeedPage = {
   items: HomeSwipeProduct[];
   wishlistCount: number;
@@ -35,13 +41,135 @@ export type HomeFeedPage = {
   exhausted: boolean;
 };
 
+export type HomeCategory = { categoryId: string | null; name: string; order: number };
+
+export type HomeScope = {
+  mode: 'POPULAR' | 'PERSONAL';
+  categoryId: string | null;
+  view: 'CARD' | 'LIST';
+};
+
+// 버전 값은 JSON 문자열로 오가므로 숫자로 바꾸지 않음
+type HomeSessionVersion = { sessionId: string; scopeGeneration: string; epoch: string };
+
+export type HomeScopeRequest = HomeScope &
+  Partial<HomeSessionVersion> & {
+    commandId: string;
+    expectedAuthorityRevision?: string;
+    anchorProductId?: string;
+    snapshotVersion?: string;
+    restart?: boolean;
+  };
+
+// view는 응답에 없어 요청한 값을 함께 보관
+export type HomeSession = HomeScope &
+  HomeSessionVersion & {
+    authorityRevision: string;
+    snapshotVersion: string;
+    stagedSafety: { safetyActionId: string } | null;
+  };
+
+export type HomeProductsRequest = HomeSessionVersion & {
+  snapshotVersion: string;
+  categoryId: string | null;
+} & ({ anchorProductId: string } | { cursor: string } | { restart: true });
+
+export interface HomeListProduct {
+  productId: string;
+  name: string;
+  imageUrl: string | null;
+  price: number;
+  discountPrice: number;
+  discountRate: number;
+  rating: number;
+  reviewCount: number;
+  soldOut: boolean;
+}
+
+export type HomeProductsPage = {
+  snapshotVersion: string;
+  anchorFallback: boolean;
+  nextCursor: string | null;
+  hasNext: boolean;
+  items: HomeListProduct[];
+};
+
+export type HomeDailySummary = {
+  date: string;
+  viewedCount: number;
+  cartAddedCount: number | null;
+  currentCartCount: number | null;
+};
+export type HomeEndPreview = 'end' | 'end-empty' | 'end-null';
+
 const loadMock = async () =>
   import.meta.env.DEV ? (await import('./homeSwipeMock')).mockHomeSwipe : null;
 
+export const changeHomeScope = async (p: HomeScopeRequest): Promise<HomeSession> =>
+  (await loadMock())?.changeScope(p) ?? {
+    sessionId: 'noop',
+    scopeGeneration: '0',
+    epoch: '0',
+    authorityRevision: '0',
+    snapshotVersion: '0',
+    stagedSafety: null,
+    mode: p.mode,
+    categoryId: p.categoryId,
+    view: p.view,
+  };
+
 export const homeSwipeQueries = {
-  feed: (params: Pick<HomeFeedParams, 'feed' | 'category'>) =>
+  categories: () =>
+    queryOptions({
+      queryKey: queryKeys.home.categories(),
+      queryFn: async (): Promise<HomeCategory[]> =>
+        (await loadMock())?.fetchCategories() ?? [{ categoryId: null, name: '전체', order: 0 }],
+      staleTime: Infinity,
+    }),
+  session: (scope: HomeScope) =>
+    queryOptions({
+      queryKey: queryKeys.home.session(),
+      queryFn: () => changeHomeScope({ commandId: generateIdempotencyKey(), ...scope }),
+      staleTime: Infinity,
+    }),
+  products: (session: HomeSession, anchorProductId: string | null) => {
+    const { sessionId, scopeGeneration, epoch, snapshotVersion, categoryId } = session;
+    const base = { sessionId, scopeGeneration, epoch, snapshotVersion, categoryId };
+    return infiniteQueryOptions({
+      queryKey: queryKeys.home.products({ ...base, anchorProductId }),
+      initialPageParam: null as string | null,
+      queryFn: async ({ pageParam: cursor }): Promise<HomeProductsPage> =>
+        (await loadMock())?.fetchProducts({
+          ...base,
+          ...(cursor ? { cursor } : anchorProductId ? { anchorProductId } : { restart: true }),
+        }) ?? {
+          snapshotVersion,
+          anchorFallback: false,
+          nextCursor: null,
+          hasNext: false,
+          items: [],
+        },
+      getNextPageParam: (p) => (p.hasNext ? p.nextCursor : undefined),
+      // 카드에서 바뀐 제외 재료가 바로 반영되도록 목록은 들어올 때마다 새로 받음
+      gcTime: 0,
+    });
+  },
+  summary: (preview?: HomeEndPreview) =>
+    queryOptions({
+      queryKey: queryKeys.home.summary(preview),
+      queryFn: async (): Promise<HomeDailySummary> =>
+        (await loadMock())?.fetchDailySummary(preview) ?? {
+          date: '',
+          viewedCount: 0,
+          cartAddedCount: null,
+          currentCartCount: null,
+        },
+      staleTime: 0,
+      gcTime: 0,
+    }),
+  feed: (params: Omit<HomeFeedParams, 'cursor'>) =>
     infiniteQueryOptions({
-      queryKey: queryKeys.products.list({ feed: params.feed, category: params.category }),
+      queryKey: queryKeys.products.list(params),
       initialPageParam: null as string | null,
       queryFn: async ({ pageParam }): Promise<HomeFeedPage> =>
         (await loadMock())?.fetchCards({ ...params, cursor: pageParam }) ?? {

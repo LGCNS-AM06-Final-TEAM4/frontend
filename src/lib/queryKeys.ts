@@ -1,6 +1,7 @@
 export interface ProductListFilter {
   feed?: 'popular' | 'taste';
-  category?: string;
+  categoryId?: string | null;
+  anchorProductId?: string | null;
   keyword?: string;
   sort?: string;
 }
@@ -20,6 +21,13 @@ export const queryKeys = {
     all: ['products'] as const,
     list: (filter: ProductListFilter = {}) => [...queryKeys.products.all, 'list', filter] as const,
     detail: (productId: string) => [...queryKeys.products.all, 'detail', productId] as const,
+  },
+  home: {
+    all: ['home'] as const,
+    categories: () => [...queryKeys.home.all, 'categories'] as const,
+    session: () => [...queryKeys.home.all, 'session'] as const,
+    products: (filter: object) => [...queryKeys.home.all, 'products', filter] as const,
+    summary: (preview?: string) => [...queryKeys.home.all, 'summary', preview] as const,
   },
   aiCart: {
     all: ['ai-cart'] as const,

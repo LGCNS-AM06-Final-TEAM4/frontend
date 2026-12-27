@@ -21,7 +21,7 @@ export const SKIP_NOTICE_COUNT = 10;
 interface SwipeState {
   ownerUserId: string | null;
   feed: SwipeFeed;
-  category: string;
+  categoryId: string | null;
   likeCount: number;
   tasteUnlocked: boolean;
   skipStreak: number;
@@ -32,9 +32,12 @@ interface SwipeState {
   dismissedIdsByFeed: Record<SwipeFeed, string[]>;
   dislikedReasonsByProduct: Record<string, SwipeRecord>;
   excludedSemanticIds: string[];
+  // 탐색 종료 화면에 보여줄, 이번 세션에 홈에서 담은 상품
+  cartItems: { productId: string; imageUrl: string | null }[];
   coachmarkSeen: { swipe: boolean; taste: boolean };
   setFeed: (feed: SwipeFeed) => void;
-  setCategory: (category: string) => void;
+  setCategory: (categoryId: string | null) => void;
+  addCartItem: (productId: string, imageUrl: string | null) => void;
   swipe: (record: SwipeRecord) => { unlockedNow: boolean; showSkipNotice: boolean };
   setDislikeReason: (reason: DislikeReason, semanticIds?: string[]) => void;
   undo: () => SwipeRecord | null;
@@ -76,7 +79,7 @@ export const useSwipeStore = create<SwipeState>()(
     (set, get) => ({
       ownerUserId: null,
       feed: 'popular',
-      category: '전체',
+      categoryId: null,
       likeCount: 0,
       tasteUnlocked: false,
       skipStreak: 0,
@@ -85,9 +88,17 @@ export const useSwipeStore = create<SwipeState>()(
       beforeLastSwipe: null,
       dismissedIdsByFeed: EMPTY_DISMISSED,
       ...EMPTY_DISLIKES,
+      cartItems: [],
       coachmarkSeen: { swipe: false, taste: false },
       setFeed: (feed) => set({ feed }),
-      setCategory: (category) => set({ category }),
+      setCategory: (categoryId) => set({ categoryId }),
+      addCartItem: (productId, imageUrl) =>
+        set((s) => ({
+          cartItems: [
+            { productId, imageUrl },
+            ...s.cartItems.filter((i) => i.productId !== productId),
+          ],
+        })),
       swipe: (record) => {
         const state = get();
         const likeCount = state.likeCount + (record.direction === 'like' ? 1 : 0);
@@ -217,7 +228,8 @@ export const useSwipeStore = create<SwipeState>()(
               : {
                   ownerUserId: userId,
                   feed: 'popular',
-                  category: '전체',
+                  categoryId: null,
+                  cartItems: [],
                   likeCount: 0,
                   tasteUnlocked: false,
                   skipStreak: 0,
@@ -237,6 +249,7 @@ export const useSwipeStore = create<SwipeState>()(
           beforeLastSwipe: null,
           dismissedIdsByFeed: EMPTY_DISMISSED,
           ...EMPTY_DISLIKES,
+          cartItems: [],
         }),
     }),
     {
