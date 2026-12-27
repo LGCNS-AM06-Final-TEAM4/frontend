@@ -16,7 +16,6 @@ export const Content = styled(Drawer.Content)`
   flex-direction: column;
   gap: ${({ theme }) => theme.spacing.s16};
   max-height: 90dvh;
-  padding-bottom: max(2.125rem, env(safe-area-inset-bottom));
   background-color: ${({ theme }) => theme.colors.grayScale.white};
   border-radius: ${({ theme }) => theme.radius.r24} ${({ theme }) => theme.radius.r24} 0 0;
 
@@ -56,7 +55,7 @@ export const Body = styled.div`
   display: flex;
   flex-direction: column;
   gap: ${({ theme }) => theme.spacing.s16};
-  padding: 0 ${({ theme }) => theme.spacing.s24};
+  padding: 0 ${({ theme }) => theme.spacing.s24} max(2.125rem, env(safe-area-inset-bottom));
   overflow-y: auto;
 `;
 
