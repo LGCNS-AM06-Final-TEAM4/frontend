@@ -4,7 +4,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 
 export type SwipeFeed = 'popular' | 'taste';
 export type SwipeDirection = 'like' | 'dislike' | 'skip';
-export type DislikeReason = 'EXPENSIVE' | 'CANNOT_EAT' | 'JUST_NOT';
+export type DislikeReason = 'TOO_EXPENSIVE' | 'JUST_DISLIKE' | 'CANNOT_EAT';
 
 export interface SwipeRecord {
   productId: string;
@@ -12,7 +12,7 @@ export interface SwipeRecord {
   feed?: SwipeFeed;
   seq?: number;
   reason?: DislikeReason;
-  ingredients?: string[];
+  semanticIds?: string[];
 }
 
 export const TASTE_UNLOCK_COUNT = 10;
@@ -30,11 +30,13 @@ interface SwipeState {
   // 되돌리기용, 마지막 스와이프 직전 상태
   beforeLastSwipe: { likeCount: number; skipStreak: number; tasteUnlocked: boolean } | null;
   dismissedIdsByFeed: Record<SwipeFeed, string[]>;
+  dislikedReasonsByProduct: Record<string, SwipeRecord>;
+  excludedSemanticIds: string[];
   coachmarkSeen: { swipe: boolean; taste: boolean };
   setFeed: (feed: SwipeFeed) => void;
   setCategory: (category: string) => void;
   swipe: (record: SwipeRecord) => { unlockedNow: boolean; showSkipNotice: boolean };
-  setDislikeReason: (reason: DislikeReason, ingredients?: string[]) => void;
+  setDislikeReason: (reason: DislikeReason, semanticIds?: string[]) => void;
   undo: () => SwipeRecord | null;
   revertFailedSwipe: (
     feed: SwipeFeed,
@@ -47,12 +49,27 @@ interface SwipeState {
   dismissCard: (feed: SwipeFeed, productId: string) => void;
   restoreCard: (feed: SwipeFeed, productId: string) => void;
   clearDismissed: (feed: SwipeFeed) => void;
+  clearDislikes: () => void;
   markCoachmarkSeen: (key: keyof SwipeState['coachmarkSeen']) => void;
   syncAccount: (userId: string | null) => void;
   resetSession: () => void;
 }
 
 const EMPTY_DISMISSED: Record<SwipeFeed, string[]> = { popular: [], taste: [] };
+const EMPTY_DISLIKES = { dislikedReasonsByProduct: {}, excludedSemanticIds: [] };
+
+// 제외 재료를 남은 기록에서 다시 모아, 한 건을 취소해도 다른 싫어요가 고른 재료는 유지
+const toDislikes = (records: SwipeRecord[]) => {
+  const map = Object.fromEntries(records.map((r) => [r.productId, r]));
+  const excludedSemanticIds = [...new Set(Object.values(map).flatMap((r) => r.semanticIds ?? []))];
+  return { dislikedReasonsByProduct: map, excludedSemanticIds };
+};
+const dropDislike = (s: SwipeState, productId: string, seq?: number) =>
+  toDislikes(
+    Object.values(s.dislikedReasonsByProduct).filter(
+      (r) => r.productId !== productId || r.seq !== seq,
+    ),
+  );
 
 export const useSwipeStore = create<SwipeState>()(
   persist(
@@ -67,6 +84,7 @@ export const useSwipeStore = create<SwipeState>()(
       lastSwipe: null,
       beforeLastSwipe: null,
       dismissedIdsByFeed: EMPTY_DISMISSED,
+      ...EMPTY_DISLIKES,
       coachmarkSeen: { swipe: false, taste: false },
       setFeed: (feed) => set({ feed }),
       setCategory: (category) => set({ category }),
@@ -80,19 +98,30 @@ export const useSwipeStore = create<SwipeState>()(
           tasteUnlocked: state.tasteUnlocked || unlockedNow,
           skipStreak: skipStreak >= SKIP_NOTICE_COUNT ? 0 : skipStreak,
           seenCount: state.seenCount + 1,
-          lastSwipe: record,
-          beforeLastSwipe: {
-            likeCount: state.likeCount,
-            skipStreak: state.skipStreak,
-            tasteUnlocked: state.tasteUnlocked,
-          },
+          // 싫어요 시트 제출은 되돌릴 수 없고 직전 제스처도 확정됨
+          lastSwipe: record.reason ? null : record,
+          beforeLastSwipe: record.reason
+            ? null
+            : {
+                likeCount: state.likeCount,
+                skipStreak: state.skipStreak,
+                tasteUnlocked: state.tasteUnlocked,
+              },
+          ...(record.reason &&
+            toDislikes([...Object.values(state.dislikedReasonsByProduct), record])),
         });
         return { unlockedNow, showSkipNotice: skipStreak >= SKIP_NOTICE_COUNT };
       },
-      setDislikeReason: (reason, ingredients) =>
+      setDislikeReason: (reason, semanticIds) =>
         set((state) =>
           state.lastSwipe?.direction === 'dislike'
-            ? { lastSwipe: { ...state.lastSwipe, reason, ingredients } }
+            ? {
+                lastSwipe: { ...state.lastSwipe, reason, semanticIds },
+                ...toDislikes([
+                  ...Object.values(state.dislikedReasonsByProduct),
+                  { ...state.lastSwipe, reason, semanticIds },
+                ]),
+              }
             : state,
         ),
       undo: () => {
@@ -105,6 +134,7 @@ export const useSwipeStore = create<SwipeState>()(
           likeCount: beforeLastSwipe.likeCount,
           skipStreak: beforeLastSwipe.skipStreak,
           seenCount: Math.max(seenCount - 1, 0),
+          ...dropDislike(get(), lastSwipe.productId, lastSwipe.seq),
         });
         return lastSwipe;
       },
@@ -127,6 +157,7 @@ export const useSwipeStore = create<SwipeState>()(
             tasteUnlocked: s.beforeLastSwipe.tasteUnlocked,
             seenCount: Math.max(s.seenCount - 1, 0),
             dismissedIdsByFeed: restored,
+            ...dropDislike(s, productId, seq),
           });
           return true;
         }
@@ -150,6 +181,7 @@ export const useSwipeStore = create<SwipeState>()(
               }
             : null,
           dismissedIdsByFeed: restored,
+          ...dropDislike(s, productId, seq),
         });
         return true;
       },
@@ -173,6 +205,7 @@ export const useSwipeStore = create<SwipeState>()(
         })),
       clearDismissed: (f) =>
         set((s) => ({ dismissedIdsByFeed: { ...s.dismissedIdsByFeed, [f]: [] } })),
+      clearDislikes: () => set(EMPTY_DISLIKES),
       markCoachmarkSeen: (key) =>
         set((state) => ({ coachmarkSeen: { ...state.coachmarkSeen, [key]: true } })),
       syncAccount: (userId) =>
@@ -192,6 +225,7 @@ export const useSwipeStore = create<SwipeState>()(
                   lastSwipe: null,
                   beforeLastSwipe: null,
                   dismissedIdsByFeed: EMPTY_DISMISSED,
+                  ...EMPTY_DISLIKES,
                   coachmarkSeen: { swipe: false, taste: false },
                 },
         ),
@@ -202,6 +236,7 @@ export const useSwipeStore = create<SwipeState>()(
           lastSwipe: null,
           beforeLastSwipe: null,
           dismissedIdsByFeed: EMPTY_DISMISSED,
+          ...EMPTY_DISLIKES,
         }),
     }),
     {
