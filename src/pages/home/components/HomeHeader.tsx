@@ -1,14 +1,17 @@
-import type { CSSProperties, Ref } from 'react';
+import { useRef, type CSSProperties, type Ref } from 'react';
 import { useNavigate } from 'react-router';
-import ChevronRightIcon from '@/assets/icons/chevron-right.svg?react';
+import ChevronDownIcon from '@/assets/icons/chevron-down.svg?react';
 import HeartIcon from '@/assets/icons/heart-outline.svg?react';
 import HelpCircleIcon from '@/assets/icons/help-circle.svg?react';
 import SearchIcon from '@/assets/icons/search.svg?react';
+import ViewCardIcon from '@/assets/icons/view-card.svg?react';
 import ViewGridIcon from '@/assets/icons/view-grid.svg?react';
 import yorijoriLogo from '@/assets/images/yorijori-logo.svg';
-import { toast } from '@/components/Toast';
+import { useHideOnScroll } from '@/hooks/useHideOnScroll';
+import type { HomeCategory } from '@/services/homeSwipeService';
 import { TASTE_UNLOCK_COUNT, useSwipeStore, type SwipeFeed } from '@/stores/useSwipeStore';
 import { WishBadge } from '../Home.styles';
+import CategoryPopover from './CategoryPopover';
 
 const SM = { flexShrink: 0, width: '2.25rem', height: '2.25rem' } as const;
 const ICON = { className: 'icon', type: 'button' } as const;
@@ -18,24 +21,40 @@ export default function HomeHeader({
   lockTooltipOpen: tip,
   helpDisabled,
   tasteTabRef,
+  isList,
+  categories,
+  categoryOpen,
   onHelpClick,
   onFeedSelect,
+  onViewToggle,
+  onCategoryOpenChange,
+  onCategorySelect,
 }: {
   wishlistCount: number;
   lockTooltipOpen: boolean;
   helpDisabled?: boolean;
   tasteTabRef: Ref<HTMLButtonElement>;
+  isList: boolean;
+  categories: HomeCategory[];
+  categoryOpen: boolean;
   onHelpClick: () => void;
   onFeedSelect: (nextFeed: SwipeFeed) => void;
+  onViewToggle: (headerBottom: number) => void;
+  onCategoryOpenChange: (open: boolean) => void;
+  onCategorySelect: (categoryId: string | null) => void;
 }) {
   const nav = useNavigate();
-  const { feed, category: cat, tasteUnlocked: unlocked, likeCount } = useSwipeStore();
+  const ref = useRef<HTMLElement>(null);
+  const { style } = useHideOnScroll(ref, 'top', isList, isList && !categoryOpen);
+  const { feed, categoryId, tasteUnlocked: unlocked, likeCount } = useSwipeStore();
+  const cat = categories.find((c) => c.categoryId === categoryId)?.name ?? '전체';
+  const tasteLocked = !unlocked || categoryId !== null;
   const isTaste = feed === 'taste';
   const clamped = Math.min(likeCount, TASTE_UNLOCK_COUNT);
   const barStyle = { '--p': `${(clamped / TASTE_UNLOCK_COUNT) * 100}%` } as CSSProperties;
 
   return (
-    <header>
+    <header ref={ref} style={style} data-list={isList} data-open={categoryOpen}>
       <div className="row">
         <h1>
           <img src={yorijoriLogo} alt="요리조리" width={96} height={24} />
@@ -67,10 +86,12 @@ export default function HomeHeader({
             className="cat"
             type="button"
             aria-label={`카테고리 선택, 현재 ${cat}`}
-            onClick={() => toast('카테고리 필터는 곧 지원돼요')}
+            aria-haspopup="dialog"
+            aria-expanded={categoryOpen}
+            onClick={() => onCategoryOpenChange(true)}
           >
             <span>{cat}</span>
-            <ChevronRightIcon width={16} height={16} aria-hidden />
+            <ChevronDownIcon width={16} height={16} aria-hidden />
           </button>
         )}
 
@@ -90,10 +111,10 @@ export default function HomeHeader({
               type="button"
               role="tab"
               aria-selected={isTaste}
-              aria-disabled={!unlocked || undefined}
+              aria-disabled={tasteLocked || undefined}
               data-on={isTaste}
               data-accent="true"
-              data-locked={!unlocked}
+              data-locked={tasteLocked}
               onClick={() => onFeedSelect('taste')}
             >
               내 취향
@@ -105,13 +126,26 @@ export default function HomeHeader({
             <button
               {...ICON}
               style={SM}
-              aria-label="리스트 보기로 전환"
-              onClick={() => toast('리스트 보기는 곧 지원돼요')}
+              aria-label={isList ? '카드 보기로 전환' : '리스트 보기로 전환'}
+              onClick={() => onViewToggle(ref.current?.getBoundingClientRect().bottom ?? 0)}
             >
-              <ViewGridIcon width={20} height={20} />
+              {isList ? (
+                <ViewCardIcon width={20} height={20} />
+              ) : (
+                <ViewGridIcon width={20} height={20} />
+              )}
             </button>
           )}
         </div>
+
+        {categoryOpen && (
+          <CategoryPopover
+            categories={categories}
+            selectedId={categoryId}
+            onSelect={onCategorySelect}
+            onClose={() => onCategoryOpenChange(false)}
+          />
+        )}
 
         {tip && !unlocked && (
           <div className="tooltip" role="status" aria-live="polite">
