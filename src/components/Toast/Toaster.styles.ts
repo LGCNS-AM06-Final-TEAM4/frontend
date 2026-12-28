@@ -1,5 +1,6 @@
-import styled, { keyframes } from 'styled-components';
+import styled, { css, keyframes } from 'styled-components';
 import CheckIcon from '@/assets/icons/check.svg?react';
+import TrashIcon from '@/assets/icons/trash.svg?react';
 import type { ToastType } from '@/stores/useToastStore';
 
 const slideUp = keyframes`
@@ -48,13 +49,21 @@ export const Icon = styled.span<{ $type: ToastType }>`
   border-radius: ${({ theme }) => theme.radius.full};
 `;
 
-export const Check = styled(CheckIcon)`
+const smallIcon = css`
   width: 1rem;
   height: 1rem;
 
   path {
     stroke-width: 2.25;
   }
+`;
+
+export const Check = styled(CheckIcon)`
+  ${smallIcon}
+`;
+
+export const Trash = styled(TrashIcon)`
+  ${smallIcon}
 `;
 
 export const Message = styled.p`

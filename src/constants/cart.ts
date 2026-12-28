@@ -5,7 +5,6 @@ export const CART_COPY = {
   comboHeading: '조합',
   itemHeading: '담은 상품',
   comboDetail: '조합 상세 보기',
-  soldOut: '품절',
   soldOutHint: '비슷한 상품은 홈에서 검색해 담아주세요',
   order: '주문하기',
 } as const;

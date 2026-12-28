@@ -35,18 +35,6 @@ export const Price = styled.p`
   color: ${({ theme }) => theme.colors.grayScale.gy800};
 `;
 
-export const SoldOutBadge = styled.span`
-  ${({ theme }) => theme.typography.body.s600};
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 1.5rem;
-  padding: 0 ${({ theme }) => theme.spacing.s8};
-  color: ${({ theme }) => theme.colors.grayScale.white};
-  background-color: ${({ theme }) => theme.colors.grayScale.gy800};
-  border-radius: 0.375rem;
-`;
-
 export const SoldOutHint = styled.p`
   ${({ theme }) => theme.typography.body.s400};
   color: ${({ theme }) => theme.colors.grayScale.gy400};

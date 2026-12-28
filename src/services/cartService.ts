@@ -1,4 +1,6 @@
+import { api, ApiError } from '@/lib';
 import { MOCK_CART } from '@/mocks/cart';
+import { getProductDetail, USE_PRODUCT_MOCK } from '@/services/productService';
 
 export interface CartProduct {
   id: string;
@@ -120,3 +122,47 @@ export const removeCartLines = async ({
   await delay();
   mockCart = removeItems(removeCombos(mockCart, comboIds), itemIds);
 };
+
+export interface AddCartItemRequest {
+  productId: string;
+  // 옵션이 하나면 생략, 서버가 기본 SKU로 채움
+  skuId?: string;
+  quantity?: number;
+}
+
+export interface AddCartItemResponse {
+  cartItemId: string;
+  productId: string;
+  skuId: string;
+  quantity: number;
+  cartCount: number;
+}
+
+const MAX_QUANTITY = 99;
+
+const addMockCartItem = async ({
+  productId,
+  skuId = productId,
+  quantity = 1,
+}: AddCartItemRequest): Promise<AddCartItemResponse> => {
+  const { name, discountPrice, imageUrls, soldOut } = await getProductDetail(productId);
+  if (soldOut) throw new ApiError('PRODUCT_SOLD_OUT', '품절된 상품이에요', 409);
+  if (soldOut === null || discountPrice === null)
+    throw new ApiError('PRODUCT_NOT_READY', '상품 정보를 확인하지 못했어요', 503);
+  const id = `item-${skuId}`;
+  const total = (mockCart.items.find((item) => item.id === id)?.quantity ?? 0) + quantity;
+  if (total > MAX_QUANTITY)
+    throw new ApiError('QUANTITY_ABOVE_MAX', '한 상품은 99개까지 담을 수 있어요', 400);
+  const added = { id, productId, name, price: discountPrice, soldOut, image: imageUrls[0] };
+  mockCart = {
+    ...mockCart,
+    items: [{ ...added, quantity: total }, ...mockCart.items.filter((item) => item.id !== id)],
+  };
+  const cartCount = mockCart.combos.length + mockCart.items.length;
+  return { cartItemId: id, productId, skuId, quantity: total, cartCount };
+};
+
+export const addCartItem = (request: AddCartItemRequest) =>
+  USE_PRODUCT_MOCK
+    ? addMockCartItem(request)
+    : api.post<AddCartItemResponse>('/v1/cart/items', request);
