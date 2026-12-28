@@ -33,11 +33,13 @@ export default function Modal({
   onConfirm,
   onAfterClose,
 }: ModalProps) {
-  useBackToClose(open, () => onOpenChange(false), onAfterClose);
+  // 처리 중에는 바깥 클릭, ESC, 뒤로가기로도 닫지 않음
+  const handleOpenChange = (next: boolean) => !pending && onOpenChange(next);
+  useBackToClose(open, () => handleOpenChange(false), onAfterClose);
   const focusReturn = useFocusReturn();
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
         <S.Overlay />
         <S.Content

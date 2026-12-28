@@ -128,10 +128,6 @@ export default function ComboDetail() {
         queryKey: queryKeys.comboDetail.detail(id),
         refetchType: 'none',
       }),
-    onError: () => {
-      setDeleteOpen(false);
-      toast(COMBO_DETAIL_TOAST_COPY.deleteFailed, { type: 'danger' });
-    },
   });
 
   const confirmDelete = () =>
@@ -140,6 +136,10 @@ export default function ComboDetail() {
       onSuccess: () => {
         deletedRef.current = true;
         setDeleteOpen(false);
+      },
+      onError: () => {
+        setDeleteOpen(false);
+        toast(COMBO_DETAIL_TOAST_COPY.deleteFailed, { type: 'danger' });
       },
     });
 
@@ -176,6 +176,7 @@ export default function ComboDetail() {
   const { title, image, isMine, shared, paidAt, author, intro, hashtags, items } = combo;
   const { likeCount, liked, bookmarked } = combo;
   const canShare = isMine && !!paidAt && !shared;
+  const soldOutCount = items.filter(({ soldOut }) => soldOut).length;
   const paidDate = paidAt ? formatMonthDay(paidAt) : '';
 
   return (
@@ -292,6 +293,9 @@ export default function ComboDetail() {
             <span>{COMBO_DETAIL_COPY.total}</span>
             <strong>{formatPrice(sumComboDetail(items))}</strong>
           </S.Total>
+          {soldOutCount > 0 && (
+            <S.SoldOutNote>{COMBO_DETAIL_COPY.soldOutExcluded(soldOutCount)}</S.SoldOutNote>
+          )}
         </S.Items>
       </S.Content>
 
@@ -324,7 +328,7 @@ export default function ComboDetail() {
       </S.Footer>
       <Modal
         open={deleteOpen}
-        onOpenChange={(open) => !remove.isPending && setDeleteOpen(open)}
+        onOpenChange={setDeleteOpen}
         title={COMBO_DELETE_COPY.title}
         description={
           shared

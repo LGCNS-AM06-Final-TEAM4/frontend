@@ -1,6 +1,7 @@
 export const COMBO_DETAIL_COPY = {
   items: '담긴 상품',
   total: '합계',
+  soldOutExcluded: (count: number) => `품절 ${count}개는 합계에서 빠졌어요`,
   addToCart: '장바구니 담기',
   like: '좋아요',
   bookmark: '저장',

@@ -274,6 +274,12 @@ export const Total = styled.p`
   }
 `;
 
+export const SoldOutNote = styled.p`
+  ${({ theme }) => theme.typography.body.s400};
+  color: ${({ theme }) => theme.colors.grayScale.gy400};
+  text-align: right;
+`;
+
 export const Footer = styled.div`
   position: fixed;
   right: 0;
