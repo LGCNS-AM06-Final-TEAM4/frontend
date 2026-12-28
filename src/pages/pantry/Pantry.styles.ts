@@ -101,7 +101,7 @@ export const ClearButton = styled.button`
 export const ResultCard = styled.ul`
   display: flex;
   flex-direction: column;
-  padding: ${({ theme }) => theme.spacing.s16};
+  padding: ${({ theme }) => theme.spacing.s8} ${({ theme }) => theme.spacing.s16};
   background-color: ${({ theme }) => theme.colors.grayScale.white};
   border-radius: ${({ theme }) => theme.radius.r24};
 `;
@@ -121,7 +121,7 @@ export const ResultText = styled.span`
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: ${({ theme }) => theme.spacing.s8};
+  gap: ${({ theme }) => theme.spacing.s4};
   min-width: 0;
 
   strong {
@@ -170,7 +170,7 @@ export const AddIcon = styled.span`
 export const ResultSkeleton = styled.span`
   display: flex;
   flex-direction: column;
-  gap: ${({ theme }) => theme.spacing.s8};
+  gap: ${({ theme }) => theme.spacing.s4};
   padding: ${({ theme }) => theme.spacing.s8} ${({ theme }) => theme.spacing.s16};
 `;
 
