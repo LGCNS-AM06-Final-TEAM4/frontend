@@ -23,6 +23,10 @@ export const Bookmark = styled(IconButton)<{ $on: boolean }>`
   }
 `;
 
+export const Remove = styled(IconButton)`
+  color: ${({ theme }) => theme.colors.status.rd};
+`;
+
 export const Content = styled.main`
   display: flex;
   flex-direction: column;
@@ -73,6 +77,23 @@ export const Heading = styled.div`
   }
 `;
 
+export const Plain = styled.section`
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.spacing.s8};
+  padding: 0 ${({ theme }) => theme.spacing.s4};
+
+  h1 {
+    ${({ theme }) => theme.typography.header.h2};
+    color: ${({ theme }) => theme.colors.grayScale.gy800};
+  }
+
+  p {
+    ${({ theme }) => theme.typography.body.s400};
+    color: ${({ theme }) => theme.colors.grayScale.gy600};
+  }
+`;
+
 export const Author = styled.div`
   display: flex;
   gap: ${({ theme }) => theme.spacing.s8};
@@ -112,7 +133,7 @@ export const AuthorText = styled.div`
   }
 `;
 
-export const Like = styled.button`
+export const Like = styled.button<{ $muted: boolean }>`
   ${({ theme }) => theme.typography.body.s600};
   display: inline-flex;
   flex-shrink: 0;
@@ -120,7 +141,8 @@ export const Like = styled.button`
   align-items: center;
   padding: ${({ theme }) => theme.spacing.s8} 0.75rem;
   font-variant-numeric: tabular-nums;
-  color: ${({ theme }) => theme.colors.primary.pp500};
+  color: ${({ theme, $muted }) =>
+    $muted ? theme.colors.grayScale.gy400 : theme.colors.primary.pp500};
   touch-action: manipulation;
   background-color: ${({ theme }) => theme.colors.primary.pp100};
   border-radius: ${({ theme }) => theme.radius.full};

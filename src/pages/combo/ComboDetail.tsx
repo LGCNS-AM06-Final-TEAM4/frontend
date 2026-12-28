@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router';
 import BookmarkIcon from '@/assets/icons/bookmark.svg?react';
 import ThumbsUpFillIcon from '@/assets/icons/thumbs-up-fill.svg?react';
 import ThumbsUpIcon from '@/assets/icons/thumbs-up.svg?react';
+import TrashIcon from '@/assets/icons/trash.svg?react';
 import defaultAvatar from '@/assets/images/mole/default-avatar.webp';
 import Button from '@/components/Button';
 import EmptyState from '@/components/EmptyState';
@@ -27,16 +28,16 @@ import { hasPreviousHistory } from '@/utils/history';
 import { formatPrice } from '../ai-cart/combo/formatPrice';
 import * as S from './ComboDetail.styles';
 
-const sharedAtFormat = new Intl.DateTimeFormat('ko-KR', {
+const monthDayFormat = new Intl.DateTimeFormat('ko-KR', {
   month: '2-digit',
   day: '2-digit',
   timeZone: 'Asia/Seoul',
 });
 
-const formatSharedAt = (date: string) => {
+const formatMonthDay = (date: string) => {
   const value = new Date(date);
   if (Number.isNaN(value.getTime())) return '';
-  const parts = sharedAtFormat.formatToParts(value);
+  const parts = monthDayFormat.formatToParts(value);
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value;
   return `${get('month')}.${get('day')}`;
 };
@@ -133,7 +134,9 @@ export default function ComboDetail() {
     );
   }
 
-  const { title, image, author, intro, hashtags, likeCount, liked, bookmarked, items } = combo;
+  const { title, image, isMine, shared, paidAt, author, intro, hashtags, items } = combo;
+  const { likeCount, liked, bookmarked } = combo;
+  const canShare = isMine && !!paidAt && !shared;
 
   return (
     <S.Page>
@@ -141,25 +144,32 @@ export default function ComboDetail() {
         background="gray"
         onBack={onBack}
         right={
-          <S.Bookmark
-            $on={bookmarked}
-            aria-label={COMBO_DETAIL_COPY.bookmark}
-            aria-pressed={bookmarked}
-            onClick={() => isIdle(bookmarkKey) && bookmark.mutate(!bookmarked)}
-          >
-            <BookmarkIcon aria-hidden />
-          </S.Bookmark>
+          isMine ? (
+            // TODO: #73에서 삭제 확인 모달(C-01-2, C-01-3) 연결
+            <S.Remove aria-label={COMBO_DETAIL_COPY.remove}>
+              <TrashIcon aria-hidden />
+            </S.Remove>
+          ) : (
+            <S.Bookmark
+              $on={bookmarked}
+              aria-label={COMBO_DETAIL_COPY.bookmark}
+              aria-pressed={bookmarked}
+              onClick={() => isIdle(bookmarkKey) && bookmark.mutate(!bookmarked)}
+            >
+              <BookmarkIcon aria-hidden />
+            </S.Bookmark>
+          )
         }
       />
       <S.Content>
         <S.Hero>{image && <img src={image} alt="" />}</S.Hero>
 
-        <S.Intro>
-          {author && (
+        {shared ? (
+          <S.Intro>
             <S.Author>
               <S.Avatar>
                 <img
-                  src={author.avatar ?? defaultAvatar}
+                  src={author?.avatar ?? defaultAvatar}
                   alt=""
                   onError={({ currentTarget }) => {
                     if (!currentTarget.src.endsWith(defaultAvatar))
@@ -167,34 +177,49 @@ export default function ComboDetail() {
                   }}
                 />
               </S.Avatar>
-              <S.AuthorText>
-                <strong>{author.name}</strong>
-                <time dateTime={author.sharedAt}>{formatSharedAt(author.sharedAt)}</time>
-              </S.AuthorText>
-              <S.Like
-                aria-label={`${COMBO_DETAIL_COPY.like} ${likeCount}`}
-                aria-pressed={liked}
-                onClick={() => isIdle(likeKey) && like.mutate(!liked)}
-              >
-                {liked ? <ThumbsUpFillIcon aria-hidden /> : <ThumbsUpIcon aria-hidden />}
-                {likeCount.toLocaleString('ko-KR')}
-              </S.Like>
+              {author && (
+                <S.AuthorText>
+                  <strong>{author.name}</strong>
+                  <time dateTime={author.sharedAt}>{formatMonthDay(author.sharedAt)}</time>
+                </S.AuthorText>
+              )}
+              {isMine ? (
+                <S.Like as="span" $muted={likeCount === 0}>
+                  <ThumbsUpIcon aria-hidden />
+                  {likeCount.toLocaleString('ko-KR')}
+                </S.Like>
+              ) : (
+                <S.Like
+                  $muted={false}
+                  aria-label={`${COMBO_DETAIL_COPY.like} ${likeCount}`}
+                  aria-pressed={liked}
+                  onClick={() => isIdle(likeKey) && like.mutate(!liked)}
+                >
+                  {liked ? <ThumbsUpFillIcon aria-hidden /> : <ThumbsUpIcon aria-hidden />}
+                  {likeCount.toLocaleString('ko-KR')}
+                </S.Like>
+              )}
             </S.Author>
-          )}
-          <S.Text>
-            <S.Heading>
-              <h1>{title}</h1>
-              {intro && <p>{intro}</p>}
-            </S.Heading>
-            {hashtags.length > 0 && (
-              <S.Tags>
-                {hashtags.map((tag) => (
-                  <S.Tag key={tag}>#{tag}</S.Tag>
-                ))}
-              </S.Tags>
-            )}
-          </S.Text>
-        </S.Intro>
+            <S.Text>
+              <S.Heading>
+                <h1>{title}</h1>
+                {intro && <p>{intro}</p>}
+              </S.Heading>
+              {hashtags.length > 0 && (
+                <S.Tags>
+                  {hashtags.map((tag) => (
+                    <S.Tag key={tag}>#{tag}</S.Tag>
+                  ))}
+                </S.Tags>
+              )}
+            </S.Text>
+          </S.Intro>
+        ) : (
+          <S.Plain>
+            <h1>{title}</h1>
+            {paidAt && <p>{COMBO_DETAIL_COPY.paid(formatMonthDay(paidAt))}</p>}
+          </S.Plain>
+        )}
 
         <S.Items aria-labelledby="combo-items">
           <S.ItemsLabel id="combo-items">
@@ -224,14 +249,28 @@ export default function ComboDetail() {
       </S.Content>
 
       <S.Footer ref={footerRef}>
-        <Button
-          ref={cartButtonRef}
-          size="M"
-          disabled={addToCart.isPending}
-          onClick={() => addToCart.mutate()}
-        >
-          {COMBO_DETAIL_COPY.addToCart}
-        </Button>
+        {canShare ? (
+          // TODO: 글쓰기 화면(S-16)이 생기면 ROUTES 경로로 교체
+          <Button
+            ref={cartButtonRef}
+            variant="secondary"
+            size="M"
+            onClick={() =>
+              navigate(`${ROUTES.COMMUNITY}/new?comboId=${encodeURIComponent(comboId)}`)
+            }
+          >
+            {COMBO_DETAIL_COPY.share}
+          </Button>
+        ) : (
+          <Button
+            ref={cartButtonRef}
+            size="M"
+            disabled={addToCart.isPending}
+            onClick={() => addToCart.mutate()}
+          >
+            {COMBO_DETAIL_COPY.addToCart}
+          </Button>
+        )}
       </S.Footer>
     </S.Page>
   );
