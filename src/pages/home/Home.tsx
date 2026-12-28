@@ -8,11 +8,18 @@ import {
 } from '@tanstack/react-query';
 import EmptyState from '@/components/EmptyState';
 import { toast } from '@/components/Toast';
+import { DISLIKE_REASON_LABEL, DISLIKE_TOAST_MS, EXCLUDED_EMPTY } from '@/constants/homeDislike';
 import { queryKeys } from '@/lib/queryKeys';
 import * as svc from '@/services/homeSwipeService';
 import { useCartStore } from '@/stores/useCartStore';
-import { useSwipeStore, type SwipeDirection, type SwipeFeed } from '@/stores/useSwipeStore';
+import {
+  useSwipeStore,
+  type DislikeReason,
+  type SwipeDirection,
+  type SwipeFeed,
+} from '@/stores/useSwipeStore';
 import { useToastStore } from '@/stores/useToastStore';
+import DislikeReasonSheet from './components/DislikeReasonSheet';
 import HomeHeader from './components/HomeHeader';
 import HomeOverlays, {
   type HomeOverlayKind,
@@ -32,6 +39,7 @@ const EMPTY = {
     '다시 불러오면 처음부터 탐색할 수 있어요',
     '다시 불러오기',
   ],
+  excluded: EXCLUDED_EMPTY,
   idle: ['sleep', '추천 상품을 준비 중이에요', '곧 취향에 맞는 상품을 만나보실 수 있어요', ''],
 } as const;
 
@@ -60,11 +68,16 @@ export default function Home() {
   const [params] = useSearchParams();
   const s = useSwipeStore();
   const { feed, category, tasteUnlocked: unlocked, lastSwipe, coachmarkSeen } = s;
+  const { dislikedReasonsByProduct, excludedSemanticIds } = s;
   const dismissed = s.dismissedIdsByFeed[feed];
 
   const [tipOpen, setTipOpen] = useState(false);
   const [overlay, setOverlay] = useState<HomeOverlayKind>('none');
   const [undoTarget, setUndoTarget] = useState<{ productId: string; feed: SwipeFeed } | null>(null);
+
+  // 시트가 열린 사이 실패 롤백으로 현재 카드가 바뀔 수 있어 연 시점의 상품을 고정
+  const [dislikeTarget, setDislikeTarget] = useState<svc.HomeSwipeProduct | null>(null);
+  const [dislikeOpen, setDislikeOpen] = useState(false);
 
   const swRef = useRef({ seq: 0, pending: null as PendingSwipe | null, undoing: -1 });
   const wishMap = useRef(new Map<string, { chain: Promise<void>; seq: number; ok: boolean }>());
@@ -106,7 +119,12 @@ export default function Home() {
     ...new Map((q.data?.pages ?? []).flatMap((p) => p.items).map((i) => [i.id, i])).values(),
   ];
   const dis = dismissed.length ? new Set(dismissed) : null;
-  const cards = dis ? all.filter((i) => !dis.has(i.id)) : all;
+  const allowed = all.filter(
+    (i) =>
+      dislikedReasonsByProduct[i.id]?.reason !== 'CANNOT_EAT' &&
+      !i.ingredients?.some((v) => excludedSemanticIds.includes(v.semanticId)),
+  );
+  const cards = dis ? allowed.filter((i) => !dis.has(i.id)) : allowed;
   const cur = cards[0] ?? null;
   const wishCount = q.data?.pages.at(-1)?.wishlistCount ?? 0;
 
@@ -126,11 +144,12 @@ export default function Home() {
       cur &&
       !coachmarkSeen.swipe &&
       overlay === 'none' &&
+      !dislikeOpen &&
       !ovRef.current.closing &&
       !ovRef.current.queued
     )
       setOverlay('onboarding');
-  }, [coachmarkSeen.swipe, cur, isLoading, overlay]);
+  }, [coachmarkSeen.swipe, cur, dislikeOpen, isLoading, overlay]);
 
   const resetPending = () => {
     swRef.current.seq += 1;
@@ -252,6 +271,40 @@ export default function Home() {
     }
   };
 
+  const onDislikeClick = () => {
+    if (
+      !cur ||
+      overlay !== 'none' ||
+      ovRef.current.closing ||
+      useSwipeStore.getState().dismissedIdsByFeed[feed].includes(cur.id)
+    )
+      return;
+    setTipOpen(false);
+    const { current, hide } = useToastStore.getState();
+    if (current) hide(current.id);
+    setDislikeTarget(cur);
+    setDislikeOpen(true);
+  };
+
+  const onDislikeSubmit = (reason: DislikeReason, semanticIds?: string[]) => {
+    if (!dislikeTarget) return;
+    setDislikeOpen(false);
+    const { id: productId, cardToken } = dislikeTarget;
+    const { dismissedIdsByFeed, ownerUserId, skipStreak } = useSwipeStore.getState();
+    if (dismissedIdsByFeed[feed].includes(productId)) return;
+    resetPending();
+    const { seq } = swRef.current;
+    s.swipe({ productId, direction: 'dislike', feed, seq, reason, semanticIds });
+    s.dismissCard(feed, productId);
+    toast(`${DISLIKE_REASON_LABEL[reason]}를 반영했어요`, { duration: DISLIKE_TOAST_MS });
+    svc.submitHomeDislikeFeedback({ productId, cardToken, reason, semanticIds }).catch(() => {
+      // 그 사이 다른 스와이프가 있었으면 이어진 넘기기 횟수를 덮어쓰지 않음
+      const prevSkip = swRef.current.seq === seq ? skipStreak : undefined;
+      if (s.revertFailedSwipe(feed, productId, 'dislike', false, ownerUserId, seq, prevSkip))
+        toast('반영에 실패했어요. 다시 시도해 주세요', { type: 'danger' });
+    });
+  };
+
   const onWish = () => {
     if (!cur) return;
     const { id, isWished } = cur;
@@ -299,7 +352,7 @@ export default function Home() {
     }
   };
 
-  const helpDisabled = isLoading || !cur;
+  const helpDisabled = isLoading || !cur || dislikeOpen;
   const onHelp = () => {
     if (helpDisabled || overlay !== 'none') return;
     setTipOpen(false);
@@ -313,7 +366,8 @@ export default function Home() {
     undoTarget.feed === feed &&
     dismissed.includes(lastSwipe.productId);
   const showErr = !cur && (q.isError || q.isFetchNextPageError);
-  const [pose, title, desc, label] = EMPTY[showErr ? 'error' : all.length ? 'done' : 'idle'];
+  const emptyKind = !all.length ? 'idle' : allowed.length ? 'done' : 'excluded';
+  const [pose, title, desc, label] = EMPTY[showErr ? 'error' : emptyKind];
   const emptyAct = label
     ? {
         label,
@@ -335,7 +389,7 @@ export default function Home() {
         onFeedSelect={onFeedSelect}
       />
       <main>
-        {isLoading || (!cur && q.isFetchingNextPage) ? (
+        {isLoading || (!cur && (q.isFetchingNextPage || needMore)) ? (
           <SwipeCardSkeleton />
         ) : cur ? (
           <SwipeCardDeck
@@ -344,10 +398,11 @@ export default function Home() {
             hasNextCard={cards.length > 1 || q.hasNextPage}
             canUndo={canUndo}
             highlightActions={overlay === 'onboarding'}
-            gestureDisabled={overlay !== 'none'}
+            gestureDisabled={overlay !== 'none' || dislikeOpen}
             setTargetRef={setRef}
             onSwipeCommit={onSwipeCommit}
             onUndoClick={() => void onUndo()}
+            onDislikeClick={onDislikeClick}
             onWishToggle={onWish}
             onCartAdd={onCart}
           />
@@ -357,6 +412,12 @@ export default function Home() {
           </div>
         )}
       </main>
+      <DislikeReasonSheet
+        open={dislikeOpen}
+        ingredients={dislikeTarget?.ingredients ?? []}
+        onClose={() => setDislikeOpen(false)}
+        onSubmit={onDislikeSubmit}
+      />
       <HomeOverlays
         overlay={overlay}
         elRefs={elRefs}

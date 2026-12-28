@@ -8,7 +8,6 @@ import StarIcon from '@/assets/icons/star-fill.svg?react';
 import ThumbsDownIcon from '@/assets/icons/thumbs-down.svg?react';
 import UndoIcon from '@/assets/icons/undo.svg?react';
 import Skeleton from '@/components/Skeleton';
-import { toast } from '@/components/Toast';
 import type { HomeSwipeProduct } from '@/services/homeSwipeService';
 import type { SwipeDirection } from '@/stores/useSwipeStore';
 import { useSwipePhysics } from '../hooks/useSwipePhysics';
@@ -54,6 +53,7 @@ export default function SwipeCardDeck(props: {
   setTargetRef: (key: HomeTargetKey) => (el: HTMLButtonElement | null) => void;
   onSwipeCommit: (direction: SwipeDirection) => void;
   onUndoClick: () => void;
+  onDislikeClick: () => void;
   onWishToggle: () => void;
   onCartAdd: () => void;
 }) {
@@ -208,7 +208,11 @@ export default function SwipeCardDeck(props: {
           ref={ref('dislike')}
           className="circle"
           aria-label="싫어요"
-          onClick={() => toast('싫어요 사유 선택은 준비 중이에요')}
+          onClick={() => {
+            // 날아가던 카드가 있으면 먼저 확정해 시트 대상과 섞이지 않게 함
+            resetInstant();
+            props.onDislikeClick();
+          }}
         >
           <ThumbsDownIcon />
         </button>

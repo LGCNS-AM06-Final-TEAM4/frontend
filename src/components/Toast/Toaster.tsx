@@ -14,7 +14,7 @@ export default function Toaster() {
 
   useEffect(() => {
     if (!current) return;
-    const timer = window.setTimeout(() => hide(current.id), DURATION);
+    const timer = window.setTimeout(() => hide(current.id), current.duration ?? DURATION);
     return () => window.clearTimeout(timer);
   }, [current, hide]);
 

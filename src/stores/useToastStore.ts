@@ -7,6 +7,7 @@ export interface ToastItem {
   message: string;
   type: ToastType;
   action?: { label: string; onClick: () => void };
+  duration?: number;
 }
 
 interface ToastState {
@@ -38,5 +39,4 @@ export const useToastStore = create<ToastState>((set) => ({
 export const toast = (
   message: string,
   options: Partial<Omit<ToastItem, 'id' | 'message'>> = {},
-): number =>
-  useToastStore.getState().show({ message, type: options.type ?? 'info', action: options.action });
+): number => useToastStore.getState().show({ message, ...options, type: options.type ?? 'info' });

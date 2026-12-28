@@ -1,6 +1,11 @@
 import { infiniteQueryOptions } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryKeys';
-import type { SwipeDirection, SwipeFeed } from '@/stores/useSwipeStore';
+import type { DislikeReason, SwipeDirection, SwipeFeed } from '@/stores/useSwipeStore';
+
+export interface HomeSwipeIngredient {
+  semanticId: string;
+  name: string;
+}
 
 export interface HomeSwipeProduct {
   id: string;
@@ -15,6 +20,7 @@ export interface HomeSwipeProduct {
   originalPrice: number;
   discountRate: number;
   images: string[];
+  ingredients?: HomeSwipeIngredient[];
   rankBadge?: { label: string; rank: string };
   isWished: boolean;
   soldOut: boolean;
@@ -53,6 +59,14 @@ export const submitHomeSwipe = async (p: {
   direction: SwipeDirection;
   cardToken?: string;
 }) => (await loadMock())?.submitSwipe(p) ?? { pendingActionId: `noop-${p.productId}` };
+
+export const submitHomeDislikeFeedback = async (p: {
+  productId: string;
+  cardToken?: string;
+  reason: DislikeReason;
+  semanticIds?: string[];
+}): Promise<{ accepted: boolean }> =>
+  (await loadMock())?.submitDislikeFeedback(p) ?? { accepted: true };
 
 export const undoHomeSwipe = async (p: { pendingActionId: string; productId: string }) =>
   void (await (await loadMock())?.undoSwipe(p));
