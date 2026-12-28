@@ -4,7 +4,6 @@ export const COMBO_DETAIL_COPY = {
   addToCart: '장바구니 담기',
   like: '좋아요',
   bookmark: '저장',
-  unbookmark: '저장 취소',
   loadError: '조합을 불러오지 못했어요',
   retry: '다시 시도',
 } as const;

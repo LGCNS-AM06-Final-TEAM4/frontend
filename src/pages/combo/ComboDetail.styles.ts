@@ -251,7 +251,7 @@ export const Footer = styled.div`
   pointer-events: none;
   background: linear-gradient(
     to bottom,
-    rgb(245 245 247 / 0%),
+    ${({ theme }) => theme.colors.grayScale.gy50}00,
     ${({ theme }) => theme.colors.grayScale.gy50} 40%
   );
 

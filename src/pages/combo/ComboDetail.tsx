@@ -88,14 +88,16 @@ export default function ComboDetail() {
     mutationFn: (bookmarked: boolean) => setComboBookmark(comboId, bookmarked),
     onMutate: async (bookmarked) => {
       await qc.cancelQueries({ queryKey });
+      const prev = qc.getQueryData<ComboDetailData>(queryKey)?.bookmarked;
       patch({ bookmarked });
+      return prev;
     },
     onSuccess: (result) => {
       patch(result);
       if (result.bookmarked) toast(COMBO_DETAIL_TOAST_COPY.bookmarked, { type: 'saved' });
     },
-    onError: (_error, bookmarked) => {
-      patch({ bookmarked: !bookmarked });
+    onError: (_error, _bookmarked, prev) => {
+      if (prev !== undefined) patch({ bookmarked: prev });
       toast(COMBO_DETAIL_TOAST_COPY.bookmarkFailed, { type: 'danger' });
     },
   });
@@ -141,7 +143,7 @@ export default function ComboDetail() {
         right={
           <S.Bookmark
             $on={bookmarked}
-            aria-label={bookmarked ? COMBO_DETAIL_COPY.unbookmark : COMBO_DETAIL_COPY.bookmark}
+            aria-label={COMBO_DETAIL_COPY.bookmark}
             aria-pressed={bookmarked}
             onClick={() => isIdle(bookmarkKey) && bookmark.mutate(!bookmarked)}
           >
