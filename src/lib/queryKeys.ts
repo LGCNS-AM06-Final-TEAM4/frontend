@@ -29,6 +29,9 @@ export const queryKeys = {
     all: ['combos'] as const,
     list: () => [...queryKeys.combos.all, 'list'] as const,
     detail: (comboId: string) => [...queryKeys.combos.all, 'detail', comboId] as const,
+    alternatives: (productId: string, sort: string) =>
+      [...queryKeys.combos.all, 'alternatives', productId, sort] as const,
+    search: (query: string) => [...queryKeys.combos.all, 'search', query] as const,
   },
   cart: {
     all: ['cart'] as const,

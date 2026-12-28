@@ -25,46 +25,59 @@ export default function TitleField({ title, status, disabled, onChange }: TitleF
     else setEditing(false);
   };
 
+  const trimmed = input.trim();
+  const changed = !!trimmed && trimmed !== original;
+
   return (
     <S.Field>
-      <S.Stack>
+      <S.Row>
         {editing ? (
-          <S.Input
-            value={input}
-            aria-label={COMBO_EDIT_COPY.titleInput}
-            enterKeyHint="done"
-            autoFocus
-            readOnly={disabled}
-            onChange={(event) => {
-              setInput(event.target.value);
-              const next = event.target.value.trim();
-              if (next) onChange(next);
-            }}
-            onBlur={commit}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
-              if (event.key === 'Enter') commit();
-              if (event.key === 'Escape') restore();
-            }}
-          />
+          <>
+            <S.Input
+              value={input}
+              aria-label={COMBO_EDIT_COPY.titleInput}
+              enterKeyHint="done"
+              autoFocus
+              readOnly={disabled}
+              onChange={(event) => {
+                setInput(event.target.value);
+                const next = event.target.value.trim();
+                if (next) onChange(next);
+              }}
+              onBlur={commit}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === 'Enter') commit();
+                if (event.key === 'Escape') restore();
+              }}
+            />
+            <S.SaveButton
+              type="button"
+              disabled={!changed || disabled}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={commit}
+            >
+              {COMBO_EDIT_COPY.saveTitle}
+            </S.SaveButton>
+          </>
         ) : (
-          <S.Title>{title}</S.Title>
+          <>
+            <S.Title>{title}</S.Title>
+            <S.EditButton
+              aria-label={COMBO_EDIT_COPY.editTitle}
+              disabled={disabled}
+              onClick={() => {
+                setInput(title);
+                setOriginal(title);
+                setEditing(true);
+              }}
+            >
+              <EditIcon aria-hidden />
+            </S.EditButton>
+          </>
         )}
-        {status}
-      </S.Stack>
-      {!editing && (
-        <S.EditButton
-          aria-label={COMBO_EDIT_COPY.editTitle}
-          disabled={disabled}
-          onClick={() => {
-            setInput(title);
-            setOriginal(title);
-            setEditing(true);
-          }}
-        >
-          <EditIcon aria-hidden />
-        </S.EditButton>
-      )}
+      </S.Row>
+      {status}
     </S.Field>
   );
 }

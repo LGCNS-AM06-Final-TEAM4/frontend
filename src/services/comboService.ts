@@ -1,5 +1,5 @@
 import { ApiError } from '@/lib';
-import { MOCK_COMBOS } from '@/mocks/combo';
+import { MOCK_ALTERNATIVES, MOCK_COMBOS, MOCK_COMPOSITIONS, MOCK_SEARCH_POOL } from '@/mocks/combo';
 
 export interface ComboProduct {
   id: string;
@@ -9,6 +9,7 @@ export interface ComboProduct {
   quantity: number;
   image?: string;
   allergen?: string;
+  removed?: boolean;
 }
 
 export interface ComboSection {
@@ -33,10 +34,44 @@ export interface Combo {
   pantryExcluded: string[];
 }
 
+export interface ComboDraftSection {
+  id: string;
+  items: ComboProduct[];
+}
+
 export interface ComboDraft {
   title: string;
   budgetStep: number;
+  sections: ComboDraftSection[];
 }
+
+export interface ComboCandidate {
+  productId: string;
+  name: string;
+  image?: string;
+  price: number;
+  originalPrice?: number;
+  rating: number;
+  reviewCount: number;
+  allergen?: string;
+}
+
+export interface ComboAlternatives {
+  category: string;
+  items: ComboCandidate[];
+}
+
+export type AlternativeSort = 'popular' | 'price';
+
+export const sumItems = (sections: ComboDraftSection[]) =>
+  sections
+    .flatMap(({ items }) => items)
+    .reduce((sum, { price, quantity, removed }) => (removed ? sum : sum + price * quantity), 0);
+
+export const activeProductIds = (sections: ComboDraftSection[]) =>
+  sections.flatMap(({ items }) =>
+    items.filter(({ removed }) => !removed).map(({ productId }) => productId),
+  );
 
 const MOCK_DELAY = 400;
 
@@ -74,11 +109,43 @@ export const updateCombo = async (
   if (draft.version !== combo.version) {
     throw new ApiError('COMBO_VERSION_CONFLICT', '다른 곳에서 먼저 바뀌었어요', 409);
   }
+  const recomposed = draft.budgetStep !== combo.budgetStep;
+  const composition = MOCK_COMPOSITIONS[comboId]?.[draft.budgetStep];
   combo.title = draft.title;
   combo.budgetStep = draft.budgetStep;
-  combo.totalPrice = combo.budgetSteps[draft.budgetStep];
+  combo.sections = combo.sections.map((section) => ({
+    ...section,
+    items:
+      (recomposed
+        ? composition?.[section.id]
+        : draft.sections.find(({ id }) => id === section.id)?.items) ?? section.items,
+  }));
+  combo.totalPrice = sumItems(combo.sections);
   combo.version += 1;
   return structuredClone(combo);
+};
+
+// TODO: combination-service 대체 상품 API(FN-CMB-022) 나오면 api.get으로 교체
+export const getAlternatives = async (
+  productId: string,
+  sort: AlternativeSort,
+): Promise<ComboAlternatives> => {
+  await delay();
+  const found = Object.values(MOCK_ALTERNATIVES).find(({ items }) =>
+    items.some((candidate) => candidate.productId === productId),
+  ) ?? { category: '', items: [] };
+  const items =
+    sort === 'price'
+      ? [...found.items].sort((a, b) => a.price - b.price)
+      : [...found.items].sort((a, b) => b.reviewCount - a.reviewCount);
+  return { category: found.category, items };
+};
+
+// TODO: product-service 상품 검색 API(FN-CMB-024) 나오면 api.get으로 교체
+export const searchProducts = async (query: string): Promise<ComboCandidate[]> => {
+  await delay();
+  const keyword = query.trim();
+  return MOCK_SEARCH_POOL.filter(({ name }) => name.includes(keyword));
 };
 
 // TODO: combination-service 내 조합 저장 API(FN-CMB-027) 나오면 api.post로 교체
@@ -88,14 +155,20 @@ export const saveToMyCombos = async (comboId: string) => {
 };
 
 // TODO: 2.9.17 cartService 머지 후 장바구니 담기 API로 교체
+const assertNotEmpty = (combo: Combo) => {
+  if (activeProductIds(combo.sections).length === 0) {
+    throw new ApiError('COMBO_EMPTY', '담긴 상품이 없어요', 400);
+  }
+};
+
 export const addComboToCart = async (comboId: string) => {
   await delay();
-  findCombo(comboId);
+  assertNotEmpty(findCombo(comboId));
 };
 
 // TODO: 2.9.18 orderService 머지 후 바로 구매 API로 교체
 export const buyCombo = async (comboId: string) => {
   await delay();
-  findCombo(comboId);
+  assertNotEmpty(findCombo(comboId));
   return { orderId: `mock-${Date.now()}` };
 };
