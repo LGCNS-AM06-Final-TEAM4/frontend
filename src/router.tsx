@@ -24,6 +24,8 @@ import OnboardingHousehold from '@/pages/onboarding/steps/OnboardingHousehold';
 import OnboardingTaste from '@/pages/onboarding/steps/OnboardingTaste';
 import OnboardingType from '@/pages/onboarding/steps/OnboardingType';
 import ProductDetail from '@/pages/product/ProductDetail';
+import Search from '@/pages/search/Search';
+import SearchResult from '@/pages/search/SearchResult';
 
 export const router = createBrowserRouter([
   {
@@ -57,6 +59,8 @@ export const router = createBrowserRouter([
         ],
       },
       { path: ROUTES.PRODUCT_DETAIL, element: <ProductDetail /> },
+      { path: ROUTES.SEARCH, element: <Search /> },
+      { path: ROUTES.SEARCH_RESULT, element: <SearchResult /> },
       { path: ROUTES.AI_CART_LISTENING, element: <AiCartListening /> },
       { path: ROUTES.AI_CART_CONFIRM, element: <AiCartConfirm /> },
       { path: ROUTES.AI_CART_EVENTS, element: <AiCartEvents /> },

@@ -7,6 +7,7 @@ import SearchIcon from '@/assets/icons/search.svg?react';
 import ViewCardIcon from '@/assets/icons/view-card.svg?react';
 import ViewGridIcon from '@/assets/icons/view-grid.svg?react';
 import yorijoriLogo from '@/assets/images/yorijori-logo.svg';
+import { ROUTES } from '@/constants/routes';
 import { useHideOnScroll } from '@/hooks/useHideOnScroll';
 import type { HomeCategory } from '@/services/homeSwipeService';
 import { TASTE_UNLOCK_COUNT, useSwipeStore, type SwipeFeed } from '@/stores/useSwipeStore';
@@ -68,7 +69,7 @@ export default function HomeHeader({
           >
             <HelpCircleIcon />
           </button>
-          <button {...ICON} aria-label="상품 검색" onClick={() => nav('/search')}>
+          <button {...ICON} aria-label="상품 검색" onClick={() => nav(ROUTES.SEARCH)}>
             <SearchIcon />
           </button>
           <button {...ICON} aria-label={`찜한 상품 ${wish}개`} onClick={() => nav('/my/wishlist')}>
