@@ -5,7 +5,6 @@ import Layout, { TabLayout } from '@/layout';
 import AiCart from '@/pages/ai-cart/AiCart';
 import AiCartCombo from '@/pages/ai-cart/AiCartCombo';
 import AiCartConfirm from '@/pages/ai-cart/AiCartConfirm';
-import AiCartDone from '@/pages/ai-cart/AiCartDone';
 import AiCartEvents from '@/pages/ai-cart/AiCartEvents';
 import AiCartListening from '@/pages/ai-cart/AiCartListening';
 import Cart from '@/pages/cart/Cart';
@@ -23,7 +22,6 @@ import OnboardingDone from '@/pages/onboarding/steps/OnboardingDone';
 import OnboardingHousehold from '@/pages/onboarding/steps/OnboardingHousehold';
 import OnboardingTaste from '@/pages/onboarding/steps/OnboardingTaste';
 import OnboardingType from '@/pages/onboarding/steps/OnboardingType';
-import OrderComplete from '@/pages/orders/OrderComplete';
 
 export const router = createBrowserRouter([
   {
@@ -60,11 +58,19 @@ export const router = createBrowserRouter([
       { path: ROUTES.AI_CART_CONFIRM, element: <AiCartConfirm /> },
       { path: ROUTES.AI_CART_EVENTS, element: <AiCartEvents /> },
       { path: ROUTES.AI_CART_COMBO, element: <AiCartCombo /> },
-      { path: ROUTES.AI_CART_DONE, element: <AiCartDone /> },
+      {
+        path: ROUTES.AI_CART_DONE,
+        lazy: async () => ({ Component: (await import('@/pages/ai-cart/AiCartDone')).default }),
+        HydrateFallback: PageLoading,
+      },
       { path: ROUTES.LOADING_ANSWER, element: <LoadingAnswer /> },
       { path: ROUTES.LOADING, element: <PageLoading /> },
       { path: ROUTES.ERROR, element: <ServerError /> },
-      { path: ROUTES.ORDER_COMPLETE, element: <OrderComplete /> },
+      {
+        path: ROUTES.ORDER_COMPLETE,
+        lazy: async () => ({ Component: (await import('@/pages/orders/OrderComplete')).default }),
+        HydrateFallback: PageLoading,
+      },
       { path: '*', element: <NotFound /> },
     ],
   },

@@ -1,8 +1,7 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
-import { DISLIKE_REASON_LABEL } from '@/constants/homeDislike';
+import { generateIdempotencyKey } from '@/lib/idempotency';
 import { queryKeys } from '@/lib/queryKeys';
 import type { DislikeReason, SwipeDirection, SwipeFeed } from '@/stores/useSwipeStore';
-import { generateIdempotencyKey } from './onboardingService';
 
 export interface HomeSwipeIngredient {
   semanticId: string;
@@ -61,13 +60,14 @@ export type HomeScopeRequest = HomeScope &
     restart?: boolean;
   };
 
-// view는 응답에 없어 요청한 값을 함께 보관
-export type HomeSession = HomeScope &
+export type HomeScopeResponse = Omit<HomeScope, 'view'> &
   HomeSessionVersion & {
     authorityRevision: string;
     snapshotVersion: string;
     stagedSafety: { safetyActionId: string } | null;
   };
+
+export type HomeSession = HomeScopeResponse & Pick<HomeScope, 'view'>;
 
 export type HomeProductsRequest = HomeSessionVersion & {
   snapshotVersion: string;
@@ -105,8 +105,8 @@ export type HomeEndPreview = 'end' | 'end-empty' | 'end-null';
 const loadMock = async () =>
   import.meta.env.DEV ? (await import('./homeSwipeMock')).mockHomeSwipe : null;
 
-export const changeHomeScope = async (p: HomeScopeRequest): Promise<HomeSession> =>
-  (await loadMock())?.changeScope(p) ?? {
+export const changeHomeScope = async (p: HomeScopeRequest): Promise<HomeSession> => {
+  const res: HomeScopeResponse = (await (await loadMock())?.changeScope(p)) ?? {
     sessionId: 'noop',
     scopeGeneration: '0',
     epoch: '0',
@@ -115,8 +115,10 @@ export const changeHomeScope = async (p: HomeScopeRequest): Promise<HomeSession>
     stagedSafety: null,
     mode: p.mode,
     categoryId: p.categoryId,
-    view: p.view,
   };
+  // 서버 응답에는 view가 없어 요청한 값을 함께 보관
+  return { ...res, view: p.view };
+};
 
 export const homeSwipeQueries = {
   categories: () =>
@@ -194,11 +196,8 @@ export const submitHomeDislikeFeedback = async (p: {
   cardToken?: string;
   reason: DislikeReason;
   semanticIds?: string[];
-}): Promise<{ accepted: boolean; reasonLabel: string }> =>
-  (await loadMock())?.submitDislikeFeedback(p) ?? {
-    accepted: true,
-    reasonLabel: DISLIKE_REASON_LABEL[p.reason],
-  };
+}): Promise<{ accepted: boolean }> =>
+  (await loadMock())?.submitDislikeFeedback(p) ?? { accepted: true };
 
 export const undoHomeSwipe = async (p: { pendingActionId: string; productId: string }) =>
   void (await (await loadMock())?.undoSwipe(p));

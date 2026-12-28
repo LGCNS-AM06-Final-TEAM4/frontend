@@ -9,10 +9,11 @@ import {
 } from '@tanstack/react-query';
 import EmptyState from '@/components/EmptyState';
 import { toast } from '@/components/Toast';
-import { DISLIKE_REASON_LABEL, DISLIKE_TOAST_MS } from '@/constants/homeDislike';
+import { DISLIKE_REASON_LABEL, DISLIKE_TOAST_MS, EXCLUDED_EMPTY } from '@/constants/homeDislike';
+import { HOME_LIST_ERROR_COPY } from '@/constants/homeViews';
+import { generateIdempotencyKey } from '@/lib/idempotency';
 import { queryKeys } from '@/lib/queryKeys';
 import * as svc from '@/services/homeSwipeService';
-import { generateIdempotencyKey } from '@/services/onboardingService';
 import { useCartStore } from '@/stores/useCartStore';
 import {
   useSwipeStore,
@@ -46,7 +47,9 @@ type ScopeChange = {
 };
 const NO_ANCHOR = { card: null as string | null, list: null as string | null };
 const ALL_CATEGORY: svc.HomeCategory[] = [{ categoryId: null, name: '전체', order: 0 }];
-const END_PREVIEWS: readonly string[] = ['end', 'end-empty', 'end-null'];
+const END_PREVIEWS = ['end', 'end-empty', 'end-null'] as const;
+const isEndPreview = (v: string | null): v is (typeof END_PREVIEWS)[number] =>
+  END_PREVIEWS.some((p) => p === v);
 const isSameScope = (a: svc.HomeScope, b: svc.HomeScope) =>
   a.mode === b.mode && a.categoryId === b.categoryId;
 const EMPTY = {
@@ -57,12 +60,7 @@ const EMPTY = {
     '다시 불러오면 처음부터 탐색할 수 있어요',
     '다시 불러오기',
   ],
-  excluded: [
-    'sleep',
-    '제외한 재료를 빼면 볼 수 있는 상품이 없어요',
-    '제외 설정을 초기화하면 다시 볼 수 있어요',
-    '제외 설정 초기화',
-  ],
+  excluded: EXCLUDED_EMPTY,
   idle: ['sleep', '추천 상품을 준비 중이에요', '곧 취향에 맞는 상품을 만나보실 수 있어요', ''],
 } as const;
 
@@ -103,7 +101,7 @@ export default function Home() {
   };
   const syncKey = JSON.stringify(scope);
   const mock = import.meta.env.DEV ? params.get('mock') : null;
-  const endPreview = mock && END_PREVIEWS.includes(mock) ? (mock as svc.HomeEndPreview) : undefined;
+  const endPreview = isEndPreview(mock) ? mock : undefined;
 
   const [tipOpen, setTipOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
@@ -112,7 +110,14 @@ export default function Home() {
   const [syncFailed, setSyncFailed] = useState('');
   const [renderGen, setRenderGen] = useState(0);
   const [deckReset, setDeckReset] = useState(0);
-  const scopeRef = useRef({ busy: false, mounted: true, gen: 0, abortedFling: false });
+  const scopeRef = useRef({
+    busy: false,
+    mounted: true,
+    gen: 0,
+    abortedFling: false,
+    // 주소에 아직 반영되지 않은 보기 방식
+    nextView: null as svc.HomeScope['view'] | null,
+  });
   const gridRef = useRef<HTMLUListElement>(null);
   const wishRef = useRef(0);
   const [overlay, setOverlay] = useState<HomeOverlayKind>('none');
@@ -190,7 +195,9 @@ export default function Home() {
   const cur = cards[0] ?? null;
   // 피드를 새로 받는 동안 찜 배지가 사라지지 않게 직전 값을 씀
   const wishCount = q.data?.pages.at(-1)?.wishlistCount ?? wishRef.current;
-  useEffect(() => void (wishRef.current = wishCount), [wishCount]);
+  useEffect(() => {
+    wishRef.current = wishCount;
+  }, [wishCount]);
 
   const needMore =
     !isLoading &&
@@ -264,8 +271,10 @@ export default function Home() {
       setSyncFailed('');
       s.setFeed(nextFeed);
       s.setCategory(target.categoryId);
-      if ((params.get('view') === 'list') !== (target.view === 'LIST'))
+      if ((params.get('view') === 'list') !== (target.view === 'LIST')) {
+        sc.nextView = target.view;
         setParams(target.view === 'LIST' ? { view: 'list' } : {}, { replace: true });
+      }
       return true;
     } catch {
       setSyncFailed(syncKey);
@@ -278,14 +287,19 @@ export default function Home() {
     }
   };
 
-  // 탭바 이동이나 해금 취소처럼 changeScope를 거치지 않고 화면이 바뀐 경우 서버 세션을 맞춤
+  // 주소 직접 진입이나 탭바 이동처럼 changeScope를 거치지 않고 화면이 바뀐 경우 서버 세션을 맞춤
   useEffect(() => {
     const sc = scopeRef.current;
     const now = qc.getQueryData(sessionOptions.queryKey);
+    // 주소는 세션보다 늦게 바뀌므로, 반영되기 전의 화면과 비교해 되돌리지 않게 기다림
+    if (sc.nextView && sc.nextView !== scope.view) return;
+    sc.nextView = null;
     if (!now || sc.busy || syncFailed === syncKey) return;
     if (isSameScope(now, scope) && now.view === scope.view) return;
     void changeScope({});
-  });
+    // 화면 조건이 바뀌거나, 세션 생성·전환이 끝나거나, 다시 시도를 누른 때만 비교함
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isList, feed, categoryId, syncFailed, switching, session.isSuccess]);
 
   const closeOverlay = (queued: NextOv | null = null) => {
     ovRef.current.closing = true;
@@ -393,6 +407,8 @@ export default function Home() {
           closeOverlay();
         }
         if (useSwipeStore.getState().feed === 'taste') {
+          // 화면은 바로 인기순으로 되돌리고 서버 세션도 함께 맞춤
+          void changeScope({ feed: 'popular', categoryId: null, view: 'CARD' });
           store.setFeed('popular');
         }
       }
@@ -471,7 +487,7 @@ export default function Home() {
     if (!dislikeTarget) return;
     setDislikeOpen(false);
     const { id: productId, cardToken } = dislikeTarget;
-    const { dismissedIdsByFeed, ownerUserId } = useSwipeStore.getState();
+    const { dismissedIdsByFeed, ownerUserId, skipStreak } = useSwipeStore.getState();
     if (dismissedIdsByFeed[feed].includes(productId)) return;
     resetPending();
     const { seq } = swRef.current;
@@ -479,7 +495,9 @@ export default function Home() {
     s.dismissCard(feed, productId);
     toast(`${DISLIKE_REASON_LABEL[reason]}를 반영했어요`, { duration: DISLIKE_TOAST_MS });
     svc.submitHomeDislikeFeedback({ productId, cardToken, reason, semanticIds }).catch(() => {
-      if (s.revertFailedSwipe(feed, productId, 'dislike', false, ownerUserId, seq))
+      // 그 사이 다른 스와이프가 있었으면 이어진 넘기기 횟수를 덮어쓰지 않음
+      const prevSkip = swRef.current.seq === seq ? skipStreak : undefined;
+      if (s.revertFailedSwipe(feed, productId, 'dislike', false, ownerUserId, seq, prevSkip))
         toast('반영에 실패했어요. 다시 시도해 주세요', { type: 'danger' });
     });
   };
@@ -556,7 +574,6 @@ export default function Home() {
             : void changeScope({ restart: true }).then((ok) => {
                 if (!ok) return;
                 resetPending();
-                if (emptyKind === 'excluded') s.clearDislikes();
                 s.clearDismissed(feed);
                 setAnchors(NO_ANCHOR);
                 void qc.invalidateQueries({ queryKey: queryKeys.products.all });
@@ -575,12 +592,16 @@ export default function Home() {
     session.data?.mode === 'PERSONAL' &&
     !session.data.stagedSafety;
   if (endPreview || isExhausted) {
-    const images =
-      endPreview === 'end' ? all.map((i) => i.images[0]) : s.cartItems.map((i) => i.imageUrl);
+    const items =
+      endPreview === 'end'
+        ? all.map((i) => ({ productId: i.id, imageUrl: i.images[0] ?? null }))
+        : s.cartItems;
     return (
       <HomeEndScreen
         preview={endPreview}
-        thumbnails={images.filter((v) => typeof v === 'string')}
+        thumbnails={items.flatMap(({ productId, imageUrl }) =>
+          imageUrl ? [{ productId, imageUrl }] : [],
+        )}
         onGoHome={() =>
           void changeScope({ feed: 'popular', categoryId: null, view: 'CARD' }).then(
             (ok) => ok && endPreview && setParams({}, { replace: true }),
@@ -623,10 +644,10 @@ export default function Home() {
           ) : session.isError || syncFailed === syncKey ? (
             <EmptyState
               pose="surprised"
-              title="상품 목록을 불러오지 못했어요"
-              description="잠시 후 다시 시도해 주세요"
+              title={HOME_LIST_ERROR_COPY.title}
+              description={HOME_LIST_ERROR_COPY.description}
               action={{
-                label: '다시 시도',
+                label: HOME_LIST_ERROR_COPY.action,
                 // 실패 표시를 지우면 위 동기화 effect가 다시 요청함
                 onClick: () => (session.isError ? void session.refetch() : setSyncFailed('')),
               }}

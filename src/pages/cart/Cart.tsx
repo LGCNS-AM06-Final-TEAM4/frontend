@@ -7,10 +7,11 @@ import EmptyState from '@/components/EmptyState';
 import Modal from '@/components/Modal';
 import TextButton from '@/components/TextButton';
 import { CART_COPY, CART_DELETE_COPY, CART_EMPTY_COPY, CART_ERROR_COPY } from '@/constants/cart';
+import type { OrderKind } from '@/constants/order';
 import { ROUTES } from '@/constants/routes';
 import { queryKeys, toApiError } from '@/lib';
 import { type Cart, getCart, removeItems } from '@/services/cartService';
-import { createOrder } from '@/services/orderService';
+import { createOrder, type OrderItem } from '@/services/orderService';
 import { toast } from '@/stores/useToastStore';
 import * as S from './Cart.styles';
 import CartSkeleton from './CartSkeleton';
@@ -76,8 +77,8 @@ export default function Cart() {
   const ordering = useIsMutating({ mutationKey: queryKeys.orders.create() }) > 0;
   const { mutate: order } = useMutation({
     mutationKey: queryKeys.orders.create(),
-    mutationFn: createOrder,
-    onSuccess: ({ orderId }, items) => {
+    mutationFn: ({ items }: { items: OrderItem[]; kind: OrderKind }) => createOrder(items),
+    onSuccess: ({ orderId }, { items, kind }) => {
       const orderedIds = items.map(({ cartItemId }) => cartItemId);
       dropPendingQuantity(orderedIds);
       queryClient.setQueryData<Cart>(
@@ -85,7 +86,9 @@ export default function Cart() {
         (current) => current && removeItems(current, orderedIds),
       );
       queryClient.invalidateQueries({ queryKey: queryKeys.cart.detail() });
-      navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId }));
+      navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId }), {
+        state: { kind },
+      });
     },
     onError: (orderError) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.cart.detail() });
@@ -94,8 +97,10 @@ export default function Cart() {
   });
 
   const placeOrder = () => {
-    if (!summary || ordering) return;
-    order(summary.orderItems);
+    if (!cart || !summary || ordering) return;
+    const orderedIds = new Set(summary.orderItems.map(({ cartItemId }) => cartItemId));
+    const hasCombo = cart.combos.some(({ items }) => items.some(({ id }) => orderedIds.has(id)));
+    order({ items: summary.orderItems, kind: hasCombo ? 'combo' : 'general' });
   };
 
   const removeWithToast = (lines: CartLines, message: string) =>

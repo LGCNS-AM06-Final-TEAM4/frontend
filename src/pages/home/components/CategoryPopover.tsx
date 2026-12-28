@@ -16,6 +16,7 @@ export default function CategoryPopover({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
   useBackToClose(true, onClose);
 
   useEffect(() => {
@@ -29,10 +30,14 @@ export default function CategoryPopover({
   }, []);
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => e.key === 'Escape' && onCloseRef.current();
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, []);
 
   return (
     <>

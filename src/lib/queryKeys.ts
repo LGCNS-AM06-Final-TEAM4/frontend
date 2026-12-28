@@ -6,6 +6,15 @@ export interface ProductListFilter {
   sort?: string;
 }
 
+export interface HomeProductsFilter {
+  sessionId: string;
+  scopeGeneration: string;
+  epoch: string;
+  snapshotVersion: string;
+  categoryId: string | null;
+  anchorProductId: string | null;
+}
+
 export const queryKeys = {
   onboarding: {
     all: ['onboarding'] as const,
@@ -26,7 +35,7 @@ export const queryKeys = {
     all: ['home'] as const,
     categories: () => [...queryKeys.home.all, 'categories'] as const,
     session: () => [...queryKeys.home.all, 'session'] as const,
-    products: (filter: object) => [...queryKeys.home.all, 'products', filter] as const,
+    products: (filter: HomeProductsFilter) => [...queryKeys.home.all, 'products', filter] as const,
     summary: (preview?: string) => [...queryKeys.home.all, 'summary', preview] as const,
   },
   aiCart: {
@@ -37,6 +46,9 @@ export const queryKeys = {
     all: ['combos'] as const,
     list: () => [...queryKeys.combos.all, 'list'] as const,
     detail: (comboId: string) => [...queryKeys.combos.all, 'detail', comboId] as const,
+    alternatives: (productId: string, sort: string) =>
+      [...queryKeys.combos.all, 'alternatives', productId, sort] as const,
+    search: (query: string) => [...queryKeys.combos.all, 'search', query] as const,
   },
   cart: {
     all: ['cart'] as const,

@@ -5,6 +5,7 @@ import StarIcon from '@/assets/icons/star-fill.svg?react';
 import EmptyState from '@/components/EmptyState';
 import Skeleton from '@/components/Skeleton';
 import TextButton from '@/components/TextButton';
+import { HOME_LIST_EMPTY_COPY, HOME_LIST_ERROR_COPY } from '@/constants/homeViews';
 import {
   homeSwipeQueries,
   type HomeListProduct,
@@ -70,17 +71,16 @@ export default function HomeListView({
     return (
       <EmptyState
         pose="surprised"
-        title="상품 목록을 불러오지 못했어요"
-        description="잠시 후 다시 시도해 주세요"
+        title={HOME_LIST_ERROR_COPY.title}
+        description={HOME_LIST_ERROR_COPY.description}
         action={{
-          label: '다시 시도',
+          label: HOME_LIST_ERROR_COPY.action,
           // 기준 상품이 내려갔을 수 있어 처음부터 다시 받음
           onClick: () => (anchorProductId ? onAnchorLost() : void q.refetch()),
         }}
       />
     );
-  if (!items.length)
-    return <EmptyState title="보여드릴 상품이 없어요" description="다른 카테고리를 골라 보세요" />;
+  if (!items.length) return <EmptyState {...HOME_LIST_EMPTY_COPY} />;
 
   return (
     <>
@@ -120,7 +120,7 @@ export default function HomeListView({
       <S.LoadMore ref={endRef}>
         {q.isFetchNextPageError && !q.isFetchingNextPage && (
           <TextButton onClick={() => void fetchNextPage()}>
-            더 불러오지 못했어요. 다시 시도
+            {HOME_LIST_ERROR_COPY.loadMore}
           </TextButton>
         )}
       </S.LoadMore>

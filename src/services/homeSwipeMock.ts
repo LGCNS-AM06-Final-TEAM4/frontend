@@ -1,9 +1,8 @@
 import sampleKimbap from '@/assets/images/home/sample-kimbap.webp';
 import sampleKit from '@/assets/images/home/sample-kit.webp';
 import sampleParty from '@/assets/images/home/sample-party.webp';
-import { DISLIKE_REASON_LABEL } from '@/constants/homeDislike';
 import { useCartStore } from '@/stores/useCartStore';
-import { useSwipeStore, type DislikeReason } from '@/stores/useSwipeStore';
+import { useSwipeStore } from '@/stores/useSwipeStore';
 import type {
   HomeCategory,
   HomeDailySummary,
@@ -12,8 +11,9 @@ import type {
   HomeFeedParams,
   HomeProductsPage,
   HomeProductsRequest,
+  HomeScope,
   HomeScopeRequest,
-  HomeSession,
+  HomeScopeResponse,
   HomeSwipeProduct,
 } from './homeSwipeService';
 
@@ -76,7 +76,8 @@ const CATEGORIES: HomeCategory[] =
     });
 
 const LIST_SIZE = 6;
-let session: HomeSession | null = null;
+let session: HomeScopeResponse | null = null;
+let sessionView: HomeScope['view'] = 'CARD';
 
 const delay = (ms = 100) => new Promise((r) => setTimeout(r, ms));
 const inCategory = (id: string | null) =>
@@ -91,7 +92,7 @@ export const mockHomeSwipe = {
     await delay();
     return CATEGORIES;
   },
-  async changeScope(r: HomeScopeRequest): Promise<HomeSession> {
+  async changeScope(r: HomeScopeRequest): Promise<HomeScopeResponse> {
     await delay();
     const same = session?.mode === r.mode && session.categoryId === r.categoryId;
     reject(r.mode === 'PERSONAL' && (r.categoryId !== null || r.view !== 'CARD'), 'personal scope');
@@ -106,7 +107,7 @@ export const mockHomeSwipe = {
         'stale session',
       );
       reject(
-        same && session?.view === 'LIST' && r.view === 'CARD' && !r.anchorProductId && !r.restart,
+        same && sessionView === 'LIST' && r.view === 'CARD' && !r.anchorProductId && !r.restart,
         'list to card without anchor',
       );
     } else reject(!!r.anchorProductId || !!r.restart, 'new session');
@@ -120,8 +121,8 @@ export const mockHomeSwipe = {
       stagedSafety: null,
       mode: r.mode,
       categoryId: r.categoryId,
-      view: r.view,
     };
+    sessionView = r.view;
     return session;
   },
   async fetchProducts(r: HomeProductsRequest): Promise<HomeProductsPage> {
@@ -206,10 +207,7 @@ export const mockHomeSwipe = {
   submitSwipe: async ({ productId }: { productId: string }) => ({
     pendingActionId: `mock-pending-${productId}-${Date.now()}`,
   }),
-  submitDislikeFeedback: async (p: { reason: DislikeReason }) => ({
-    accepted: true,
-    reasonLabel: DISLIKE_REASON_LABEL[p.reason],
-  }),
+  submitDislikeFeedback: async (p: { productId: string }) => (void p, { accepted: true }),
   undoSwipe: async (p: { pendingActionId: string; productId: string }) => void p,
   async toggleWishlist(id: string, next: boolean) {
     if ((wished.get(id) ?? false) !== next) {
