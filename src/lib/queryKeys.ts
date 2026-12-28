@@ -30,6 +30,10 @@ export const queryKeys = {
     all: ['products'] as const,
     list: (filter: ProductListFilter = {}) => [...queryKeys.products.all, 'list', filter] as const,
     detail: (productId: string) => [...queryKeys.products.all, 'detail', productId] as const,
+    reviews: (productId: string) => [...queryKeys.products.all, 'reviews', productId] as const,
+  },
+  wishes: {
+    status: (productId: string) => ['wishes', 'status', productId] as const,
   },
   home: {
     all: ['home'] as const,
@@ -37,6 +41,8 @@ export const queryKeys = {
     session: () => [...queryKeys.home.all, 'session'] as const,
     products: (filter: HomeProductsFilter) => [...queryKeys.home.all, 'products', filter] as const,
     summary: (preview?: string) => [...queryKeys.home.all, 'summary', preview] as const,
+    reason: (productId: string, cardToken?: string) =>
+      [...queryKeys.home.all, 'reason', productId, cardToken] as const,
   },
   aiCart: {
     all: ['ai-cart'] as const,
