@@ -6,7 +6,9 @@ import IconButton from '@/components/IconButton';
 export const Page = styled.main`
   position: relative;
   flex: 1;
-  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(
+    5rem + max(${({ theme }) => theme.spacing.s24}, env(safe-area-inset-bottom))
+  );
   background-color: ${({ theme }) => theme.colors.grayScale.white};
 `;
 
@@ -273,7 +275,7 @@ export const Footer = styled.div`
   display: flex;
   gap: ${({ theme }) => theme.spacing.s8};
   padding: ${({ theme }) => theme.spacing.s16} ${({ theme }) => theme.spacing.s24}
-    calc(${({ theme }) => theme.spacing.s24} + env(safe-area-inset-bottom));
+    max(${({ theme }) => theme.spacing.s24}, env(safe-area-inset-bottom));
   background-color: ${({ theme }) => theme.colors.grayScale.white};
   box-shadow: ${({ theme }) => theme.dropShadow.ds200};
 `;
