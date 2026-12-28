@@ -134,6 +134,7 @@ export default function ComboDetail() {
   const { title, image, isMine, shared, paidAt, author, intro, hashtags, items } = combo;
   const { likeCount, liked, bookmarked } = combo;
   const canShare = isMine && !!paidAt && !shared;
+  const paidDate = paidAt ? formatMonthDay(paidAt) : '';
 
   return (
     <S.Page>
@@ -183,6 +184,7 @@ export default function ComboDetail() {
               {isMine ? (
                 <S.Like as="span" $muted={likeCount === 0}>
                   <ThumbsUpIcon aria-hidden />
+                  <S.HiddenLabel>{COMBO_DETAIL_COPY.like}</S.HiddenLabel>
                   {likeCount.toLocaleString('ko-KR')}
                 </S.Like>
               ) : (
@@ -214,7 +216,7 @@ export default function ComboDetail() {
         ) : (
           <S.Plain>
             <h1>{title}</h1>
-            {paidAt && <p>{COMBO_DETAIL_COPY.paid(formatMonthDay(paidAt))}</p>}
+            {paidDate && <p>{COMBO_DETAIL_COPY.paid(paidDate)}</p>}
           </S.Plain>
         )}
 

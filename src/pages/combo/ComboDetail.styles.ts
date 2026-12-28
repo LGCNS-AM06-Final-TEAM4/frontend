@@ -153,6 +153,17 @@ export const Like = styled.button<{ $muted: boolean }>`
   }
 `;
 
+export const HiddenLabel = styled.span`
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+`;
+
 export const Tags = styled.p`
   ${({ theme }) => theme.typography.body.l400};
   display: flex;
