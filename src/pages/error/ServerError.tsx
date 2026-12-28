@@ -6,6 +6,7 @@ import MoleSticker from '@/components/MoleSticker';
 import TextButton from '@/components/TextButton';
 import TopBar from '@/components/TopBar';
 import { ROUTES } from '@/constants/routes';
+import { hasPreviousHistory } from '@/utils/history';
 import * as S from './ErrorScreen.styles';
 import NotFound from './NotFound';
 
@@ -14,11 +15,6 @@ interface ServerErrorProps {
   onGoHome?: () => void;
   onBack?: () => void;
 }
-
-const hasPreviousHistory = () => {
-  const idx = (window.history.state as { idx?: unknown } | null)?.idx;
-  return typeof idx === 'number' ? idx > 0 : window.history.length > 1;
-};
 
 function ServerErrorView({
   header,

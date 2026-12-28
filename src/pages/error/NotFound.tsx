@@ -3,13 +3,8 @@ import Button from '@/components/Button';
 import MoleSticker from '@/components/MoleSticker';
 import TopBar from '@/components/TopBar';
 import { ROUTES } from '@/constants/routes';
+import { hasPreviousHistory } from '@/utils/history';
 import * as S from './ErrorScreen.styles';
-
-function hasPreviousHistory(): boolean {
-  const idx = (window.history.state as { idx?: unknown } | null)?.idx;
-  if (typeof idx === 'number') return idx > 0;
-  return window.history.length > 1;
-}
 
 export default function NotFound() {
   const navigate = useNavigate();

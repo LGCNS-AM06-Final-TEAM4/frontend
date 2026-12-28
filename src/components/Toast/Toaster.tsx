@@ -1,10 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useToastStore } from '@/stores/useToastStore';
+import { useToastStore, type ToastType } from '@/stores/useToastStore';
 import { TOAST_REGION_ATTR } from './keepOpenOnToast';
 import * as S from './Toaster.styles';
 
 const DURATION = 3000;
+
+const ICON: Record<Exclude<ToastType, 'info'>, ReactNode> = {
+  danger: '!',
+  positive: '↓',
+  saved: <S.Check />,
+};
 
 export default function Toaster() {
   const current = useToastStore((state) => state.current);
@@ -33,7 +39,7 @@ export default function Toaster() {
         <S.Toast key={current.id}>
           {current.type !== 'info' && (
             <S.Icon $type={current.type} aria-hidden>
-              {current.type === 'positive' ? '↓' : '!'}
+              {ICON[current.type]}
             </S.Icon>
           )}
           <S.Message>{current.message}</S.Message>

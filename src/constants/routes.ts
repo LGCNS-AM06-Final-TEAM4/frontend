@@ -21,6 +21,7 @@ export const ROUTES = {
   PRODUCT_DETAIL: '/product/:productId',
   CART: '/cart',
   COMMUNITY: '/community',
+  COMBO_DETAIL: '/combo/:comboId',
   MYPAGE: '/mypage',
   ORDER_COMPLETE: '/orders/:orderId/complete',
 } as const;
