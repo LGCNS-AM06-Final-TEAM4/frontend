@@ -1,6 +1,6 @@
 import styled from 'styled-components';
 
-export const Header = styled.header<{ $transparent?: boolean }>`
+export const Header = styled.header<{ $transparent?: boolean; $background: 'white' | 'gray' }>`
   position: sticky;
   top: 0;
   z-index: 10;
@@ -9,8 +9,12 @@ export const Header = styled.header<{ $transparent?: boolean }>`
   justify-content: space-between;
   height: 3.5rem;
   padding: ${({ theme }) => theme.spacing.s8} ${({ theme }) => theme.spacing.s24};
-  background-color: ${({ theme, $transparent }) =>
-    $transparent ? 'transparent' : theme.colors.grayScale.white};
+  background-color: ${({ theme, $transparent, $background }) =>
+    $transparent
+      ? 'transparent'
+      : $background === 'gray'
+        ? theme.colors.grayScale.gy50
+        : theme.colors.grayScale.white};
   transition: transform 0.3s ease;
 
   @media (prefers-reduced-motion: reduce) {
