@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import {
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-  type InfiniteData,
-  type QueryClient,
-} from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import EmptyState from '@/components/EmptyState';
 import { toast } from '@/components/Toast';
 import { DISLIKE_REASON_LABEL, DISLIKE_TOAST_MS, EXCLUDED_EMPTY } from '@/constants/homeDislike';
@@ -14,6 +8,7 @@ import { HOME_LIST_ERROR_COPY } from '@/constants/homeViews';
 import { generateIdempotencyKey } from '@/lib/idempotency';
 import { queryKeys } from '@/lib/queryKeys';
 import * as svc from '@/services/homeSwipeService';
+import { patchHomeWishlistCache } from '@/services/wishService';
 import { useCartStore } from '@/stores/useCartStore';
 import {
   useSwipeStore,
@@ -63,26 +58,6 @@ const EMPTY = {
   excluded: EXCLUDED_EMPTY,
   idle: ['sleep', '추천 상품을 준비 중이에요', '곧 취향에 맞는 상품을 만나보실 수 있어요', ''],
 } as const;
-
-const patchWishlist = (qc: QueryClient, id: string, next: boolean) =>
-  qc.setQueriesData<InfiniteData<svc.HomeFeedPage>>({ queryKey: queryKeys.products.all }, (c) => {
-    if (
-      !Array.isArray(c?.pages) ||
-      !c.pages.some(
-        (p) => Array.isArray(p?.items) && p.items.some((i) => i.id === id && i.isWished !== next),
-      )
-    )
-      return c;
-    const d = next ? 1 : -1;
-    return {
-      ...c,
-      pages: c.pages.map((p) => ({
-        ...p,
-        wishlistCount: Math.max(0, p.wishlistCount + d),
-        items: p.items.map((i) => (i.id === id ? { ...i, isWished: next } : i)),
-      })),
-    };
-  });
 
 export default function Home() {
   const qc = useQueryClient();
@@ -509,7 +484,7 @@ export default function Home() {
     const e = wishMap.current.get(id) ?? { chain: Promise.resolve(), seq: 0, ok: isWished };
     const seq = ++e.seq;
     wishMap.current.set(id, e);
-    patchWishlist(qc, id, next);
+    patchHomeWishlistCache(qc, id, next);
     toast(next ? '찜한 상품에 담았어요' : '찜을 해제했어요');
     e.chain = e.chain.then(async () => {
       try {
@@ -517,7 +492,7 @@ export default function Home() {
         e.ok = next;
       } catch {
         if (e.seq !== seq) return;
-        patchWishlist(qc, id, e.ok);
+        patchHomeWishlistCache(qc, id, e.ok);
         toast('찜 상태를 바꾸지 못했어요', { type: 'danger' });
       }
     });

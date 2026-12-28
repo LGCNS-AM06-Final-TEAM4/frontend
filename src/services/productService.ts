@@ -67,9 +67,8 @@ export interface RecommendationReason {
 const REVIEW_PAGE_SIZE = 10;
 
 export const USE_PRODUCT_MOCK =
-  import.meta.env.DEV &&
-  (import.meta.env.VITE_USE_REAL_API !== 'true' ||
-    new URLSearchParams(window.location.search).has('mock'));
+  import.meta.env.VITE_USE_REAL_API !== 'true' ||
+  (import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock'));
 
 const getPreview = () => new URLSearchParams(window.location.search).get('preview');
 
@@ -86,7 +85,7 @@ const getMockProduct = async (id: string): Promise<ProductDetail> => {
   });
   const card = items[0];
   const noReviews = id === 'mock-no-reviews' || preview === 'no-reviews';
-  if (card.id !== productId && id !== 'mock-no-reviews')
+  if (!card || (card.id !== productId && id !== 'mock-no-reviews'))
     throw new ApiError('PRODUCT_NOT_FOUND', '상품을 찾을 수 없어요', 404);
   const unknown = preview === 'unknown';
   const soldOut = unknown ? null : card.soldOut || preview === 'sold-out';

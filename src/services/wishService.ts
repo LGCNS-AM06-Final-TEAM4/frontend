@@ -1,6 +1,7 @@
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, type InfiniteData, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError, queryKeys } from '@/lib';
 import { generateIdempotencyKey } from '@/lib/idempotency';
+import type { HomeFeedPage } from '@/services/homeSwipeService';
 import { USE_PRODUCT_MOCK } from '@/services/productService';
 
 // epoch은 JSON 문자열로 오가므로 숫자로 바꾸지 않음
@@ -50,6 +51,27 @@ export const wishStatusQuery = (productId: string) =>
     // 홈에서 바뀐 찜과 태그를 놓치지 않게 들어올 때마다 새로 받음
     staleTime: 0,
     gcTime: 0,
+  });
+
+// 홈 카드의 하트와 찜 개수를 바뀐 찜 상태에 맞춤
+export const patchHomeWishlistCache = (qc: QueryClient, id: string, next: boolean) =>
+  qc.setQueriesData<InfiniteData<HomeFeedPage>>({ queryKey: queryKeys.products.all }, (c) => {
+    if (
+      !Array.isArray(c?.pages) ||
+      !c.pages.some(
+        (p) => Array.isArray(p?.items) && p.items.some((i) => i.id === id && i.isWished !== next),
+      )
+    )
+      return c;
+    const d = next ? 1 : -1;
+    return {
+      ...c,
+      pages: c.pages.map((p) => ({
+        ...p,
+        wishlistCount: Math.max(0, p.wishlistCount + d),
+        items: p.items.map((i) => (i.id === id ? { ...i, isWished: next } : i)),
+      })),
+    };
   });
 
 export const toggleWish = async (productId: string, current: WishState): Promise<WishState> => {
