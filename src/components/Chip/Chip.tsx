@@ -33,6 +33,8 @@ export default function Chip({
       type={type}
       $state={state}
       $size={size}
+      $leading={!!stateIcon[state] || !!leadingIcon}
+      $trailing={!!trailingIcon}
       aria-pressed={state === 'selected'}
       aria-disabled={state === 'locked' || undefined}
       {...rest}
