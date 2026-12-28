@@ -77,6 +77,8 @@ export default function ComboDetail() {
 
   const likeKey = [...queryKey, 'like'];
   const bookmarkKey = [...queryKey, 'bookmark'];
+  const cartKey = [...queryKey, 'cart'];
+  const removeKey = [...queryKey, 'remove'];
   const isIdle = (mutationKey: unknown[]) => qc.isMutating({ mutationKey }) === 0;
 
   const like = useMutation({
@@ -104,10 +106,7 @@ export default function ComboDetail() {
       patch({ bookmarked });
       return prev;
     },
-    onSuccess: (result) => {
-      patch(result);
-      if (result.bookmarked) toast(COMBO_DETAIL_TOAST_COPY.bookmarked, { type: 'saved' });
-    },
+    onSuccess: (result) => patch(result),
     onError: (_error, _bookmarked, prev) => {
       if (prev !== undefined) patch({ bookmarked: prev });
       toast(COMBO_DETAIL_TOAST_COPY.bookmarkFailed, { type: 'danger' });
@@ -115,13 +114,20 @@ export default function ComboDetail() {
   });
 
   const addToCart = useMutation({
+    mutationKey: cartKey,
     mutationFn: () => addComboDetailToCart(comboId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.cart.all }),
     onError: () => toast(COMBO_DETAIL_TOAST_COPY.addToCartFailed, { type: 'danger' }),
   });
 
   const remove = useMutation({
-    mutationFn: () => deleteComboDetail(comboId, { fail: deleteFails }),
+    mutationKey: removeKey,
+    mutationFn: (id: string) => deleteComboDetail(id, { fail: deleteFails }),
+    onSuccess: (_result, id) =>
+      void qc.invalidateQueries({
+        queryKey: queryKeys.comboDetail.detail(id),
+        refetchType: 'none',
+      }),
     onError: () => {
       setDeleteOpen(false);
       toast(COMBO_DETAIL_TOAST_COPY.deleteFailed, { type: 'danger' });
@@ -129,7 +135,8 @@ export default function ComboDetail() {
   });
 
   const confirmDelete = () =>
-    remove.mutate(undefined, {
+    isIdle(removeKey) &&
+    remove.mutate(comboId, {
       onSuccess: () => {
         deletedRef.current = true;
         setDeleteOpen(false);
@@ -186,7 +193,14 @@ export default function ComboDetail() {
               $on={bookmarked}
               aria-label={COMBO_DETAIL_COPY.bookmark}
               aria-pressed={bookmarked}
-              onClick={() => isIdle(bookmarkKey) && bookmark.mutate(!bookmarked)}
+              onClick={() =>
+                isIdle(bookmarkKey) &&
+                bookmark.mutate(!bookmarked, {
+                  onSuccess: (result) =>
+                    result.bookmarked &&
+                    toast(COMBO_DETAIL_TOAST_COPY.bookmarked, { type: 'saved' }),
+                })
+              }
             >
               <BookmarkIcon aria-hidden />
             </S.Bookmark>
@@ -299,7 +313,10 @@ export default function ComboDetail() {
             ref={cartButtonRef}
             size="M"
             disabled={addToCart.isPending}
-            onClick={() => addToCart.mutate(undefined, { onSuccess: () => navigate(ROUTES.CART) })}
+            onClick={() =>
+              isIdle(cartKey) &&
+              addToCart.mutate(undefined, { onSuccess: () => navigate(ROUTES.CART) })
+            }
           >
             {COMBO_DETAIL_COPY.addToCart}
           </Button>
