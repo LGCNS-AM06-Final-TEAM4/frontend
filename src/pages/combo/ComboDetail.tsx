@@ -105,10 +105,7 @@ export default function ComboDetail() {
 
   const addToCart = useMutation({
     mutationFn: () => addComboDetailToCart(comboId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.cart.all });
-      navigate(ROUTES.CART);
-    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.cart.all }),
     onError: () => toast(COMBO_DETAIL_TOAST_COPY.addToCartFailed, { type: 'danger' }),
   });
 
@@ -266,7 +263,7 @@ export default function ComboDetail() {
             ref={cartButtonRef}
             size="M"
             disabled={addToCart.isPending}
-            onClick={() => addToCart.mutate()}
+            onClick={() => addToCart.mutate(undefined, { onSuccess: () => navigate(ROUTES.CART) })}
           >
             {COMBO_DETAIL_COPY.addToCart}
           </Button>
