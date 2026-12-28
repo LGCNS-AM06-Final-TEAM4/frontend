@@ -1,4 +1,5 @@
 import styled, { keyframes } from 'styled-components';
+import CheckIcon from '@/assets/icons/check.svg?react';
 import type { ToastType } from '@/stores/useToastStore';
 
 const slideUp = keyframes`
@@ -41,10 +42,19 @@ export const Icon = styled.span<{ $type: ToastType }>`
   width: 1.5rem;
   height: 1.5rem;
   color: ${({ theme, $type }) =>
-    $type === 'positive' ? theme.colors.grayScale.gy800 : theme.colors.grayScale.white};
+    $type === 'danger' ? theme.colors.grayScale.white : theme.colors.grayScale.gy800};
   background-color: ${({ theme, $type }) =>
-    $type === 'positive' ? theme.colors.accent.lm : theme.colors.status.rd};
+    $type === 'danger' ? theme.colors.status.rd : theme.colors.accent.lm};
   border-radius: ${({ theme }) => theme.radius.full};
+`;
+
+export const Check = styled(CheckIcon)`
+  width: 1rem;
+  height: 1rem;
+
+  path {
+    stroke-width: 2.25;
+  }
 `;
 
 export const Message = styled.p`

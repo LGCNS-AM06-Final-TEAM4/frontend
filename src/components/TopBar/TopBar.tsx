@@ -11,6 +11,7 @@ interface TopBarProps {
   onBack?: () => void;
   hideOnScroll?: boolean;
   transparent?: boolean;
+  background?: 'white' | 'gray';
 }
 
 export default function TopBar({
@@ -19,6 +20,7 @@ export default function TopBar({
   onBack,
   hideOnScroll = true,
   transparent = false,
+  background = 'white',
 }: TopBarProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -26,7 +28,7 @@ export default function TopBar({
   const { style: hideStyle } = useHideOnScroll(headerRef, 'top', pathname, hideOnScroll);
 
   return (
-    <S.Header ref={headerRef} style={hideStyle} $transparent={transparent}>
+    <S.Header ref={headerRef} style={hideStyle} $transparent={transparent} $background={background}>
       <IconButton aria-label="뒤로 가기" onClick={onBack ?? (() => navigate(-1))}>
         <BackIcon />
       </IconButton>

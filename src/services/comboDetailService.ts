@@ -1,0 +1,75 @@
+import { ApiError } from '@/lib';
+import { MOCK_COMBO_DETAILS } from '@/mocks/comboDetail';
+
+export interface ComboDetailItem {
+  id: string;
+  productId: string;
+  name: string;
+  price: number;
+  quantity: number;
+  image?: string;
+}
+
+export interface ComboDetailAuthor {
+  name: string;
+  avatar?: string;
+  sharedAt: string;
+}
+
+export interface ComboDetail {
+  id: string;
+  title: string;
+  image?: string;
+  author?: ComboDetailAuthor;
+  intro?: string;
+  hashtags: string[];
+  likeCount: number;
+  liked: boolean;
+  bookmarked: boolean;
+  items: ComboDetailItem[];
+}
+
+export const sumComboDetail = (items: ComboDetailItem[]) =>
+  items.reduce((sum, { price, quantity }) => sum + price * quantity, 0);
+
+const MOCK_DELAY = 400;
+
+const delay = () => new Promise((resolve) => setTimeout(resolve, MOCK_DELAY));
+
+const mockDetails = new Map(
+  MOCK_COMBO_DETAILS.map((detail) => [detail.id, structuredClone(detail)]),
+);
+
+const findDetail = (comboId: string) => {
+  const detail = mockDetails.get(comboId);
+  if (!detail) throw new ApiError('COMBO_NOT_FOUND', '조합을 찾을 수 없어요', 404);
+  return detail;
+};
+
+// TODO: community-service 조합 상세 조회 API(FN-COMM-008) 나오면 api.get으로 교체
+export const getComboDetail = async (comboId: string): Promise<ComboDetail> => {
+  await delay();
+  return structuredClone(findDetail(comboId));
+};
+
+// TODO: community-service 좋아요 API(FN-COMM-009) 나오면 api.put, api.delete로 교체
+export const setComboLike = async (comboId: string, liked: boolean) => {
+  await delay();
+  const detail = findDetail(comboId);
+  if (detail.liked !== liked) detail.likeCount += liked ? 1 : -1;
+  detail.liked = liked;
+  return { liked, likeCount: detail.likeCount };
+};
+
+// TODO: combination-service 피드 저장 API(FN-CMB-003) 나오면 api.put, api.delete로 교체
+export const setComboBookmark = async (comboId: string, bookmarked: boolean) => {
+  await delay();
+  findDetail(comboId).bookmarked = bookmarked;
+  return { bookmarked };
+};
+
+// TODO: cart-service 조합 담기 API 나오면 api.post로 교체
+export const addComboDetailToCart = async (comboId: string) => {
+  await delay();
+  findDetail(comboId);
+};

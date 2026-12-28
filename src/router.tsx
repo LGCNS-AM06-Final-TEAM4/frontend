@@ -8,6 +8,7 @@ import AiCartConfirm from '@/pages/ai-cart/AiCartConfirm';
 import AiCartEvents from '@/pages/ai-cart/AiCartEvents';
 import AiCartListening from '@/pages/ai-cart/AiCartListening';
 import Cart from '@/pages/cart/Cart';
+import ComboDetail from '@/pages/combo/ComboDetail';
 import Community from '@/pages/community/Community';
 import NotFound from '@/pages/error/NotFound';
 import ServerError, { RouteErrorBoundary } from '@/pages/error/ServerError';
@@ -58,6 +59,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.AI_CART_CONFIRM, element: <AiCartConfirm /> },
       { path: ROUTES.AI_CART_EVENTS, element: <AiCartEvents /> },
       { path: ROUTES.AI_CART_COMBO, element: <AiCartCombo /> },
+      { path: ROUTES.COMBO_DETAIL, element: <ComboDetail /> },
       {
         path: ROUTES.AI_CART_DONE,
         lazy: async () => ({ Component: (await import('@/pages/ai-cart/AiCartDone')).default }),

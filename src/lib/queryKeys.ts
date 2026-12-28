@@ -60,4 +60,8 @@ export const queryKeys = {
     detail: (orderId: string) => [...queryKeys.orders.all, 'detail', orderId] as const,
     create: () => [...queryKeys.orders.all, 'create'] as const,
   },
+  comboDetail: {
+    all: ['combo-detail'] as const,
+    detail: (comboId: string) => [...queryKeys.comboDetail.all, comboId] as const,
+  },
 };

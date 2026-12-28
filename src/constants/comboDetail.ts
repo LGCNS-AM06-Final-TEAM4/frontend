@@ -1,0 +1,16 @@
+export const COMBO_DETAIL_COPY = {
+  items: '담긴 상품',
+  total: '합계',
+  addToCart: '장바구니 담기',
+  like: '좋아요',
+  bookmark: '저장',
+  loadError: '조합을 불러오지 못했어요',
+  retry: '다시 시도',
+} as const;
+
+export const COMBO_DETAIL_TOAST_COPY = {
+  bookmarked: '저장했어요',
+  likeFailed: '좋아요를 반영하지 못했어요',
+  bookmarkFailed: '저장하지 못했어요',
+  addToCartFailed: '장바구니에 담지 못했어요',
+} as const;
