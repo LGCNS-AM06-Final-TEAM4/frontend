@@ -213,8 +213,9 @@ export const Item = styled(Link)`
   padding: 0.75rem 0;
 `;
 
-export const Thumb = styled.span`
+export const Thumb = styled.span<{ $dimmed: boolean }>`
   flex-shrink: 0;
+  opacity: ${({ $dimmed }) => ($dimmed ? 0.4 : 1)};
   width: 3rem;
   height: 3rem;
   overflow: hidden;
@@ -228,8 +229,9 @@ export const Thumb = styled.span`
   }
 `;
 
-export const ItemText = styled.span`
+export const ItemText = styled.span<{ $dimmed: boolean }>`
   display: flex;
+  opacity: ${({ $dimmed }) => ($dimmed ? 0.4 : 1)};
   flex: 1;
   flex-direction: column;
   gap: ${({ theme }) => theme.spacing.s4};
