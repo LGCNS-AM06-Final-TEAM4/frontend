@@ -10,6 +10,7 @@ const ICON: Record<Exclude<ToastType, 'info'>, ReactNode> = {
   danger: '!',
   positive: '↓',
   saved: <S.Check />,
+  deleted: <S.Trash />,
 };
 
 export default function Toaster() {

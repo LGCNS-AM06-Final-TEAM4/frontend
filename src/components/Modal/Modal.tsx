@@ -15,7 +15,9 @@ interface ModalProps {
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
+  pending?: boolean;
   onConfirm: () => void;
+  onAfterClose?: () => void;
 }
 
 export default function Modal({
@@ -27,13 +29,17 @@ export default function Modal({
   confirmLabel = '확인',
   cancelLabel,
   danger = false,
+  pending = false,
   onConfirm,
+  onAfterClose,
 }: ModalProps) {
-  useBackToClose(open, () => onOpenChange(false));
+  // 처리 중에는 바깥 클릭, ESC, 뒤로가기로도 닫지 않음
+  const handleOpenChange = (next: boolean) => !pending && onOpenChange(next);
+  useBackToClose(open, () => handleOpenChange(false), onAfterClose);
   const focusReturn = useFocusReturn();
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
         <S.Overlay />
         <S.Content
@@ -52,12 +58,17 @@ export default function Modal({
           <S.Buttons>
             {cancelLabel && (
               <Dialog.Close asChild>
-                <Button variant="tertiary" size="M">
+                <Button variant="tertiary" size="M" disabled={pending}>
                   {cancelLabel}
                 </Button>
               </Dialog.Close>
             )}
-            <Button variant={danger ? 'danger' : 'primary'} size="M" onClick={onConfirm}>
+            <Button
+              variant={danger ? 'danger' : 'primary'}
+              size="M"
+              disabled={pending}
+              onClick={onConfirm}
+            >
               {confirmLabel}
             </Button>
           </S.Buttons>
