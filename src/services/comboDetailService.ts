@@ -20,6 +20,9 @@ export interface ComboDetail {
   id: string;
   title: string;
   image?: string;
+  isMine: boolean;
+  shared: boolean;
+  paidAt?: string;
   author?: ComboDetailAuthor;
   intro?: string;
   hashtags: string[];
