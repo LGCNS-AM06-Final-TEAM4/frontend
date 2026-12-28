@@ -16,5 +16,12 @@ export const DISLIKE_SHEET_COPY = {
   submit: '반영하기',
 } as const;
 
+export const EXCLUDED_EMPTY = [
+  'sleep',
+  '제외한 재료를 빼면 볼 수 있는 상품이 없어요',
+  '마이페이지 취향 관리에서 제외 설정을 바꿀 수 있어요',
+  '',
+] as const;
+
 export const DISLIKE_TOAST_MS = 4000;
 export const STEP_CHANGE_GUARD_MS = 400;

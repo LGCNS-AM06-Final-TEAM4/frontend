@@ -36,7 +36,6 @@ interface SwipeState {
   setFeed: (feed: SwipeFeed) => void;
   setCategory: (category: string) => void;
   swipe: (record: SwipeRecord) => { unlockedNow: boolean; showSkipNotice: boolean };
-  setDislikeReason: (reason: DislikeReason, semanticIds?: string[]) => void;
   undo: () => SwipeRecord | null;
   revertFailedSwipe: (
     feed: SwipeFeed,
@@ -45,11 +44,11 @@ interface SwipeState {
     unlockedNow: boolean,
     ownerUserId: string | null,
     seq?: number,
+    prevSkip?: number,
   ) => boolean;
   dismissCard: (feed: SwipeFeed, productId: string) => void;
   restoreCard: (feed: SwipeFeed, productId: string) => void;
   clearDismissed: (feed: SwipeFeed) => void;
-  clearDislikes: () => void;
   markCoachmarkSeen: (key: keyof SwipeState['coachmarkSeen']) => void;
   syncAccount: (userId: string | null) => void;
   resetSession: () => void;
@@ -64,12 +63,6 @@ const toDislikes = (records: SwipeRecord[]) => {
   const excludedSemanticIds = [...new Set(Object.values(map).flatMap((r) => r.semanticIds ?? []))];
   return { dislikedReasonsByProduct: map, excludedSemanticIds };
 };
-const dropDislike = (s: SwipeState, productId: string, seq?: number) =>
-  toDislikes(
-    Object.values(s.dislikedReasonsByProduct).filter(
-      (r) => r.productId !== productId || r.seq !== seq,
-    ),
-  );
 
 export const useSwipeStore = create<SwipeState>()(
   persist(
@@ -112,18 +105,6 @@ export const useSwipeStore = create<SwipeState>()(
         });
         return { unlockedNow, showSkipNotice: skipStreak >= SKIP_NOTICE_COUNT };
       },
-      setDislikeReason: (reason, semanticIds) =>
-        set((state) =>
-          state.lastSwipe?.direction === 'dislike'
-            ? {
-                lastSwipe: { ...state.lastSwipe, reason, semanticIds },
-                ...toDislikes([
-                  ...Object.values(state.dislikedReasonsByProduct),
-                  { ...state.lastSwipe, reason, semanticIds },
-                ]),
-              }
-            : state,
-        ),
       undo: () => {
         const { lastSwipe, beforeLastSwipe, seenCount } = get();
         if (!lastSwipe || !beforeLastSwipe) return null;
@@ -134,11 +115,10 @@ export const useSwipeStore = create<SwipeState>()(
           likeCount: beforeLastSwipe.likeCount,
           skipStreak: beforeLastSwipe.skipStreak,
           seenCount: Math.max(seenCount - 1, 0),
-          ...dropDislike(get(), lastSwipe.productId, lastSwipe.seq),
         });
         return lastSwipe;
       },
-      revertFailedSwipe: (feed, productId, direction, unlockedNow, ownerUserId, seq) => {
+      revertFailedSwipe: (feed, productId, direction, unlockedNow, ownerUserId, seq, prevSkip) => {
         const s = get();
         if (s.ownerUserId !== ownerUserId) return false;
         const restored = {
@@ -157,7 +137,6 @@ export const useSwipeStore = create<SwipeState>()(
             tasteUnlocked: s.beforeLastSwipe.tasteUnlocked,
             seenCount: Math.max(s.seenCount - 1, 0),
             dismissedIdsByFeed: restored,
-            ...dropDislike(s, productId, seq),
           });
           return true;
         }
@@ -169,6 +148,7 @@ export const useSwipeStore = create<SwipeState>()(
         set({
           likeCount,
           tasteUnlocked,
+          skipStreak: prevSkip ?? s.skipStreak,
           seenCount: Math.max(s.seenCount - 1, 0),
           beforeLastSwipe: s.beforeLastSwipe
             ? {
@@ -181,7 +161,11 @@ export const useSwipeStore = create<SwipeState>()(
               }
             : null,
           dismissedIdsByFeed: restored,
-          ...dropDislike(s, productId, seq),
+          ...toDislikes(
+            Object.values(s.dislikedReasonsByProduct).filter(
+              (r) => r.productId !== productId || r.seq !== seq,
+            ),
+          ),
         });
         return true;
       },
@@ -205,7 +189,6 @@ export const useSwipeStore = create<SwipeState>()(
         })),
       clearDismissed: (f) =>
         set((s) => ({ dismissedIdsByFeed: { ...s.dismissedIdsByFeed, [f]: [] } })),
-      clearDislikes: () => set(EMPTY_DISLIKES),
       markCoachmarkSeen: (key) =>
         set((state) => ({ coachmarkSeen: { ...state.coachmarkSeen, [key]: true } })),
       syncAccount: (userId) =>

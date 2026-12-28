@@ -11,6 +11,9 @@ import type { HomeSwipeIngredient } from '@/services/homeSwipeService';
 import type { DislikeReason } from '@/stores/useSwipeStore';
 import * as S from './DislikeReasonSheet.styles';
 
+// 1단계 사유 칩은 토글이 아니라 바로 실행되는 액션이라 Chip의 기본 aria-pressed를 끔
+const ACTION_CHIP = { 'aria-pressed': undefined };
+
 interface DislikeReasonSheetProps {
   open: boolean;
   ingredients: HomeSwipeIngredient[];
@@ -37,7 +40,9 @@ export default function DislikeReasonSheet({
     }
   }
 
-  useEffect(() => void (open && (steppedAt.current = 0)), [open]);
+  useEffect(() => {
+    if (open) steppedAt.current = 0;
+  }, [open]);
 
   // 닫히는 중이거나 단계가 막 바뀐 직후의 더블탭은 무시
   const isBlocked = () => !open || performance.now() - steppedAt.current < STEP_CHANGE_GUARD_MS;
@@ -75,17 +80,13 @@ export default function DislikeReasonSheet({
     >
       {step === 'reason' ? (
         <S.Chips key="reason">
-          <Chip aria-pressed={undefined} onClick={() => submit('TOO_EXPENSIVE')}>
+          <Chip {...ACTION_CHIP} onClick={() => submit('TOO_EXPENSIVE')}>
             {DISLIKE_REASON_LABEL.TOO_EXPENSIVE}
           </Chip>
-          <Chip
-            aria-pressed={undefined}
-            trailingIcon={<ChevronRightIcon />}
-            onClick={goToIngredients}
-          >
+          <Chip {...ACTION_CHIP} trailingIcon={<ChevronRightIcon />} onClick={goToIngredients}>
             {DISLIKE_REASON_LABEL.CANNOT_EAT}
           </Chip>
-          <Chip aria-pressed={undefined} onClick={() => submit('JUST_DISLIKE')}>
+          <Chip {...ACTION_CHIP} onClick={() => submit('JUST_DISLIKE')}>
             {DISLIKE_REASON_LABEL.JUST_DISLIKE}
           </Chip>
         </S.Chips>

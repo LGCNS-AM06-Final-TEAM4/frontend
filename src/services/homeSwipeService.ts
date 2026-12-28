@@ -1,5 +1,4 @@
 import { infiniteQueryOptions } from '@tanstack/react-query';
-import { DISLIKE_REASON_LABEL } from '@/constants/homeDislike';
 import { queryKeys } from '@/lib/queryKeys';
 import type { DislikeReason, SwipeDirection, SwipeFeed } from '@/stores/useSwipeStore';
 
@@ -66,11 +65,8 @@ export const submitHomeDislikeFeedback = async (p: {
   cardToken?: string;
   reason: DislikeReason;
   semanticIds?: string[];
-}): Promise<{ accepted: boolean; reasonLabel: string }> =>
-  (await loadMock())?.submitDislikeFeedback(p) ?? {
-    accepted: true,
-    reasonLabel: DISLIKE_REASON_LABEL[p.reason],
-  };
+}): Promise<{ accepted: boolean }> =>
+  (await loadMock())?.submitDislikeFeedback(p) ?? { accepted: true };
 
 export const undoHomeSwipe = async (p: { pendingActionId: string; productId: string }) =>
   void (await (await loadMock())?.undoSwipe(p));

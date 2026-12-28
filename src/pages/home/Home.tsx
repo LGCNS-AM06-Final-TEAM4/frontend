@@ -8,7 +8,7 @@ import {
 } from '@tanstack/react-query';
 import EmptyState from '@/components/EmptyState';
 import { toast } from '@/components/Toast';
-import { DISLIKE_REASON_LABEL, DISLIKE_TOAST_MS } from '@/constants/homeDislike';
+import { DISLIKE_REASON_LABEL, DISLIKE_TOAST_MS, EXCLUDED_EMPTY } from '@/constants/homeDislike';
 import { queryKeys } from '@/lib/queryKeys';
 import * as svc from '@/services/homeSwipeService';
 import { useCartStore } from '@/stores/useCartStore';
@@ -39,12 +39,7 @@ const EMPTY = {
     '다시 불러오면 처음부터 탐색할 수 있어요',
     '다시 불러오기',
   ],
-  excluded: [
-    'sleep',
-    '제외한 재료를 빼면 볼 수 있는 상품이 없어요',
-    '제외 설정을 초기화하면 다시 볼 수 있어요',
-    '제외 설정 초기화',
-  ],
+  excluded: EXCLUDED_EMPTY,
   idle: ['sleep', '추천 상품을 준비 중이에요', '곧 취향에 맞는 상품을 만나보실 수 있어요', ''],
 } as const;
 
@@ -295,7 +290,7 @@ export default function Home() {
     if (!dislikeTarget) return;
     setDislikeOpen(false);
     const { id: productId, cardToken } = dislikeTarget;
-    const { dismissedIdsByFeed, ownerUserId } = useSwipeStore.getState();
+    const { dismissedIdsByFeed, ownerUserId, skipStreak } = useSwipeStore.getState();
     if (dismissedIdsByFeed[feed].includes(productId)) return;
     resetPending();
     const { seq } = swRef.current;
@@ -303,7 +298,9 @@ export default function Home() {
     s.dismissCard(feed, productId);
     toast(`${DISLIKE_REASON_LABEL[reason]}를 반영했어요`, { duration: DISLIKE_TOAST_MS });
     svc.submitHomeDislikeFeedback({ productId, cardToken, reason, semanticIds }).catch(() => {
-      if (s.revertFailedSwipe(feed, productId, 'dislike', false, ownerUserId, seq))
+      // 그 사이 다른 스와이프가 있었으면 이어진 넘기기 횟수를 덮어쓰지 않음
+      const prevSkip = swRef.current.seq === seq ? skipStreak : undefined;
+      if (s.revertFailedSwipe(feed, productId, 'dislike', false, ownerUserId, seq, prevSkip))
         toast('반영에 실패했어요. 다시 시도해 주세요', { type: 'danger' });
     });
   };
@@ -377,10 +374,7 @@ export default function Home() {
         onClick: () =>
           showErr
             ? void (q.isFetchNextPageError ? fetchNextPage() : q.refetch())
-            : (resetPending(),
-              emptyKind === 'excluded' && s.clearDislikes(),
-              s.clearDismissed(feed),
-              void q.refetch()),
+            : (resetPending(), s.clearDismissed(feed), void q.refetch()),
       }
     : undefined;
 

@@ -1,8 +1,6 @@
 import sampleKimbap from '@/assets/images/home/sample-kimbap.webp';
 import sampleKit from '@/assets/images/home/sample-kit.webp';
 import sampleParty from '@/assets/images/home/sample-party.webp';
-import { DISLIKE_REASON_LABEL } from '@/constants/homeDislike';
-import type { DislikeReason } from '@/stores/useSwipeStore';
 import type { HomeFeedPage, HomeFeedParams, HomeSwipeProduct } from './homeSwipeService';
 
 const IMG = { k: sampleKimbap, t: sampleKit, p: sampleParty } as const;
@@ -85,10 +83,7 @@ export const mockHomeSwipe = {
   submitSwipe: async ({ productId }: { productId: string }) => ({
     pendingActionId: `mock-pending-${productId}-${Date.now()}`,
   }),
-  submitDislikeFeedback: async (p: { reason: DislikeReason }) => ({
-    accepted: true,
-    reasonLabel: DISLIKE_REASON_LABEL[p.reason],
-  }),
+  submitDislikeFeedback: async (p: { productId: string }) => (void p, { accepted: true }),
   undoSwipe: async (p: { pendingActionId: string; productId: string }) => void p,
   async toggleWishlist(id: string, next: boolean) {
     if ((wished.get(id) ?? false) !== next) {
