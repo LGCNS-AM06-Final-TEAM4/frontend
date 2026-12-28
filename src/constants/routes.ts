@@ -18,6 +18,7 @@ export const ROUTES = {
   LOADING_ANSWER: '/loading-answer',
   LOADING: '/loading',
   ERROR: '/error',
+  PRODUCT_DETAIL: '/product/:productId',
   CART: '/cart',
   COMMUNITY: '/community',
   COMBO_DETAIL: '/combo/:comboId',
