@@ -6,7 +6,7 @@ export const Card = styled.section`
   gap: ${({ theme }) => theme.spacing.s8};
   padding: ${({ theme }) => theme.spacing.s16};
   background-color: ${({ theme }) => theme.colors.grayScale.white};
-  border-radius: ${({ theme }) => theme.radius.r4};
+  border-radius: ${({ theme }) => theme.radius.r16};
   box-shadow: ${({ theme }) => theme.dropShadow.ds200};
 `;
 
