@@ -230,17 +230,19 @@ export default function Pantry() {
 
         <form role="search" onSubmit={onSearchSubmit}>
           <S.Search>
-            <SearchIcon aria-hidden />
-            <S.SearchInput
-              ref={searchRef}
-              type="search"
-              value={input}
-              placeholder={PANTRY_COPY.search}
-              aria-label={PANTRY_COPY.search}
-              enterKeyHint="search"
-              maxLength={MAX_NAME_LENGTH}
-              onChange={(event) => setInput(event.target.value)}
-            />
+            <S.SearchField>
+              <SearchIcon aria-hidden />
+              <S.SearchInput
+                ref={searchRef}
+                type="search"
+                value={input}
+                placeholder={PANTRY_COPY.search}
+                aria-label={PANTRY_COPY.search}
+                enterKeyHint="search"
+                maxLength={MAX_NAME_LENGTH}
+                onChange={(event) => setInput(event.target.value)}
+              />
+            </S.SearchField>
             {input && (
               <S.ClearButton
                 type="button"

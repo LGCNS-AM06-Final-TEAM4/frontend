@@ -47,7 +47,7 @@ export const HeaderText = styled.div`
   }
 `;
 
-export const Search = styled.label`
+export const Search = styled.div`
   display: flex;
   gap: ${({ theme }) => theme.spacing.s8};
   align-items: center;
@@ -57,6 +57,16 @@ export const Search = styled.label`
   background-color: ${({ theme }) => theme.colors.grayScale.white};
   border-radius: ${({ theme }) => theme.radius.r24};
   box-shadow: ${({ theme }) => theme.dropShadow.ds200};
+`;
+
+// 지우기 버튼은 label 밖에 두고, 아이콘과 입력만 label로 묶음
+export const SearchField = styled.label`
+  display: flex;
+  flex: 1;
+  gap: ${({ theme }) => theme.spacing.s8};
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
 
   > svg {
     flex-shrink: 0;
@@ -84,6 +94,7 @@ export const SearchInput = styled.input`
 `;
 
 export const ClearButton = styled.button`
+  position: relative;
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -91,6 +102,13 @@ export const ClearButton = styled.button`
   width: 1.25rem;
   height: 1.25rem;
   color: ${({ theme }) => theme.colors.grayScale.gy400};
+
+  /* 보이는 크기는 20 그대로 두고 누르는 영역만 44로 넓힘 */
+  &::before {
+    position: absolute;
+    inset: -0.75rem;
+    content: '';
+  }
 
   svg {
     width: 1.25rem;
