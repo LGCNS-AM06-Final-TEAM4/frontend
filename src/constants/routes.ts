@@ -20,6 +20,7 @@ export const ROUTES = {
   ERROR: '/error',
   CART: '/cart',
   COMMUNITY: '/community',
+  COMBO_DETAIL: '/combo/:comboId',
   MYPAGE: '/mypage',
   ORDER_COMPLETE: '/orders/:orderId/complete',
 } as const;
