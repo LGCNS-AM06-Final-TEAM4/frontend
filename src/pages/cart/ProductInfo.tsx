@@ -1,4 +1,5 @@
 import CloseIcon from '@/assets/icons/close.svg?react';
+import SoldOutBadge from '@/components/SoldOutBadge';
 import Stepper from '@/components/Stepper';
 import { CART_COPY } from '@/constants/cart';
 import type { CartProduct } from '@/services/cartService';
@@ -26,7 +27,7 @@ export default function ProductInfo({ product, onQuantityChange, onRemove }: Pro
       {soldOut ? (
         <>
           <S.BottomRow>
-            <S.SoldOutBadge>{CART_COPY.soldOut}</S.SoldOutBadge>
+            <SoldOutBadge />
           </S.BottomRow>
           <S.SoldOutHint>{CART_COPY.soldOutHint}</S.SoldOutHint>
         </>

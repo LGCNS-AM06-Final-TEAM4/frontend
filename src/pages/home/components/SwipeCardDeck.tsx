@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import CartIcon from '@/assets/icons/cart.svg?react';
 import ChevronRightIcon from '@/assets/icons/chevron-right.svg?react';
 import HeartFillIcon from '@/assets/icons/heart-fill.svg?react';
@@ -8,7 +9,9 @@ import StarIcon from '@/assets/icons/star-fill.svg?react';
 import ThumbsDownIcon from '@/assets/icons/thumbs-down.svg?react';
 import UndoIcon from '@/assets/icons/undo.svg?react';
 import Skeleton from '@/components/Skeleton';
-import type { HomeSwipeProduct } from '@/services/homeSwipeService';
+import { queryKeys } from '@/lib/queryKeys';
+import type { HomeSession, HomeSwipeProduct } from '@/services/homeSwipeService';
+import type { RecommendationOrigin } from '@/services/productService';
 import type { SwipeDirection } from '@/stores/useSwipeStore';
 import { useSwipePhysics } from '../hooks/useSwipePhysics';
 import type { HomeTargetKey } from './HomeOverlays';
@@ -66,10 +69,24 @@ export default function SwipeCardDeck(props: {
     setTargetRef: ref,
   } = props;
   const nav = useNavigate();
+  const qc = useQueryClient();
   const [photo, setPhoto] = useState({ id: p.id, idx: 0 });
   const count = p.images.length;
   const idx = photo.id === p.id && count > 0 ? Math.min(photo.idx, count - 1) : 0;
-  const open = () => nav(`/product/${p.id}`);
+  const open = () => {
+    const session = qc.getQueryData<HomeSession>(queryKeys.home.session());
+    // 추천 이유는 내 취향 카드에서 들어간 상세에서만 조회함
+    const state: RecommendationOrigin | undefined =
+      session?.mode === 'PERSONAL' && p.cardToken
+        ? {
+            fromHomePersonal: true,
+            sessionId: session.sessionId,
+            snapshotVersion: session.snapshotVersion,
+            cardToken: p.cardToken,
+          }
+        : undefined;
+    void nav(`/product/${encodeURIComponent(p.id)}`, { state });
+  };
 
   const { bind, fling, resetInstant, handlers } = useSwipePhysics({
     disabled: gestureDisabled,

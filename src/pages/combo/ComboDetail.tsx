@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import BookmarkIcon from '@/assets/icons/bookmark.svg?react';
 import ThumbsUpFillIcon from '@/assets/icons/thumbs-up-fill.svg?react';
 import ThumbsUpIcon from '@/assets/icons/thumbs-up.svg?react';
@@ -8,15 +8,22 @@ import TrashIcon from '@/assets/icons/trash.svg?react';
 import defaultAvatar from '@/assets/images/mole/default-avatar.webp';
 import Button from '@/components/Button';
 import EmptyState from '@/components/EmptyState';
+import Modal from '@/components/Modal';
 import PageLoading from '@/components/PageLoading';
+import SoldOutBadge from '@/components/SoldOutBadge';
 import TopBar from '@/components/TopBar';
-import { COMBO_DETAIL_COPY, COMBO_DETAIL_TOAST_COPY } from '@/constants/comboDetail';
+import {
+  COMBO_DELETE_COPY,
+  COMBO_DETAIL_COPY,
+  COMBO_DETAIL_TOAST_COPY,
+} from '@/constants/comboDetail';
 import { ROUTES } from '@/constants/routes';
 import { useToastAbove } from '@/hooks/useToastAbove';
 import { ApiError, queryKeys } from '@/lib';
 import NotFound from '@/pages/error/NotFound';
 import {
   addComboDetailToCart,
+  deleteComboDetail,
   getComboDetail,
   setComboBookmark,
   setComboLike,
@@ -45,7 +52,11 @@ const formatMonthDay = (date: string) => {
 export default function ComboDetail() {
   const { comboId = '' } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const deleteFails = import.meta.env.DEV && searchParams.get('mock') === 'delete-error';
   const qc = useQueryClient();
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const deletedRef = useRef(false);
   const queryKey = queryKeys.comboDetail.detail(comboId);
   const {
     data: combo,
@@ -66,6 +77,8 @@ export default function ComboDetail() {
 
   const likeKey = [...queryKey, 'like'];
   const bookmarkKey = [...queryKey, 'bookmark'];
+  const cartKey = [...queryKey, 'cart'];
+  const removeKey = [...queryKey, 'remove'];
   const isIdle = (mutationKey: unknown[]) => qc.isMutating({ mutationKey }) === 0;
 
   const like = useMutation({
@@ -93,10 +106,7 @@ export default function ComboDetail() {
       patch({ bookmarked });
       return prev;
     },
-    onSuccess: (result) => {
-      patch(result);
-      if (result.bookmarked) toast(COMBO_DETAIL_TOAST_COPY.bookmarked, { type: 'saved' });
-    },
+    onSuccess: (result) => patch(result),
     onError: (_error, _bookmarked, prev) => {
       if (prev !== undefined) patch({ bookmarked: prev });
       toast(COMBO_DETAIL_TOAST_COPY.bookmarkFailed, { type: 'danger' });
@@ -104,10 +114,42 @@ export default function ComboDetail() {
   });
 
   const addToCart = useMutation({
+    mutationKey: cartKey,
     mutationFn: () => addComboDetailToCart(comboId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.cart.all }),
     onError: () => toast(COMBO_DETAIL_TOAST_COPY.addToCartFailed, { type: 'danger' }),
   });
+
+  const remove = useMutation({
+    mutationKey: removeKey,
+    mutationFn: (id: string) => deleteComboDetail(id, { fail: deleteFails }),
+    onSuccess: (_result, id) =>
+      void qc.invalidateQueries({
+        queryKey: queryKeys.comboDetail.detail(id),
+        refetchType: 'none',
+      }),
+  });
+
+  const confirmDelete = () =>
+    isIdle(removeKey) &&
+    remove.mutate(comboId, {
+      onSuccess: () => {
+        deletedRef.current = true;
+        setDeleteOpen(false);
+      },
+      onError: () => {
+        setDeleteOpen(false);
+        toast(COMBO_DETAIL_TOAST_COPY.deleteFailed, { type: 'danger' });
+      },
+    });
+
+  const leaveAfterDelete = () => {
+    if (!deletedRef.current) return;
+    // TODO: 나만의 조합 화면(M-04)이 생기면 ROUTES 경로로 교체
+    navigate('/my/picklist', { replace: true });
+    qc.removeQueries({ queryKey });
+    toast(COMBO_DETAIL_TOAST_COPY.deleted, { type: 'deleted' });
+  };
 
   const onBack = () =>
     hasPreviousHistory() ? navigate(-1) : navigate(ROUTES.COMMUNITY, { replace: true });
@@ -134,6 +176,7 @@ export default function ComboDetail() {
   const { title, image, isMine, shared, paidAt, author, intro, hashtags, items } = combo;
   const { likeCount, liked, bookmarked } = combo;
   const canShare = isMine && !!paidAt && !shared;
+  const soldOutCount = items.filter(({ soldOut }) => soldOut).length;
   const paidDate = paidAt ? formatMonthDay(paidAt) : '';
 
   return (
@@ -143,8 +186,7 @@ export default function ComboDetail() {
         onBack={onBack}
         right={
           isMine ? (
-            // TODO: #73에서 삭제 확인 모달(C-01-2, C-01-3) 연결
-            <S.Remove aria-label={COMBO_DETAIL_COPY.remove}>
+            <S.Remove aria-label={COMBO_DETAIL_COPY.remove} onClick={() => setDeleteOpen(true)}>
               <TrashIcon aria-hidden />
             </S.Remove>
           ) : (
@@ -152,7 +194,14 @@ export default function ComboDetail() {
               $on={bookmarked}
               aria-label={COMBO_DETAIL_COPY.bookmark}
               aria-pressed={bookmarked}
-              onClick={() => isIdle(bookmarkKey) && bookmark.mutate(!bookmarked)}
+              onClick={() =>
+                isIdle(bookmarkKey) &&
+                bookmark.mutate(!bookmarked, {
+                  onSuccess: (result) =>
+                    result.bookmarked &&
+                    toast(COMBO_DETAIL_TOAST_COPY.bookmarked, { type: 'saved' }),
+                })
+              }
             >
               <BookmarkIcon aria-hidden />
             </S.Bookmark>
@@ -226,16 +275,16 @@ export default function ComboDetail() {
             <span>{items.length}</span>
           </S.ItemsLabel>
           <S.ItemList>
-            {items.map(({ id, productId, name, price, quantity, image: thumb }) => (
+            {items.map(({ id, productId, name, price, quantity, image: thumb, soldOut }) => (
               <li key={id}>
                 {/* TODO: 상품 상세 화면(P-01)이 생기면 ROUTES 경로로 교체 */}
                 <S.Item to={`/product/${productId}`}>
-                  <S.Thumb>{thumb && <img src={thumb} alt="" />}</S.Thumb>
-                  <S.ItemText>
+                  <S.Thumb $dimmed={!!soldOut}>{thumb && <img src={thumb} alt="" />}</S.Thumb>
+                  <S.ItemText $dimmed={!!soldOut}>
                     <strong>{name}</strong>
                     <span>{formatPrice(price)}</span>
                   </S.ItemText>
-                  <S.Quantity>{quantity}개</S.Quantity>
+                  {soldOut ? <SoldOutBadge /> : <S.Quantity>{quantity}개</S.Quantity>}
                 </S.Item>
               </li>
             ))}
@@ -244,6 +293,9 @@ export default function ComboDetail() {
             <span>{COMBO_DETAIL_COPY.total}</span>
             <strong>{formatPrice(sumComboDetail(items))}</strong>
           </S.Total>
+          {soldOutCount > 0 && (
+            <S.SoldOutNote>{COMBO_DETAIL_COPY.soldOutExcluded(soldOutCount)}</S.SoldOutNote>
+          )}
         </S.Items>
       </S.Content>
 
@@ -265,12 +317,33 @@ export default function ComboDetail() {
             ref={cartButtonRef}
             size="M"
             disabled={addToCart.isPending}
-            onClick={() => addToCart.mutate(undefined, { onSuccess: () => navigate(ROUTES.CART) })}
+            onClick={() =>
+              isIdle(cartKey) &&
+              addToCart.mutate(undefined, { onSuccess: () => navigate(ROUTES.CART) })
+            }
           >
             {COMBO_DETAIL_COPY.addToCart}
           </Button>
         )}
       </S.Footer>
+      <Modal
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={COMBO_DELETE_COPY.title}
+        description={
+          shared
+            ? COMBO_DELETE_COPY.shared
+            : paidAt
+              ? COMBO_DELETE_COPY.paid
+              : COMBO_DELETE_COPY.created
+        }
+        cancelLabel={COMBO_DELETE_COPY.cancel}
+        confirmLabel={COMBO_DELETE_COPY.confirm}
+        danger
+        pending={remove.isPending}
+        onAfterClose={leaveAfterDelete}
+        onConfirm={confirmDelete}
+      />
     </S.Page>
   );
 }

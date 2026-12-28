@@ -8,6 +8,7 @@ export interface ComboDetailItem {
   price: number;
   quantity: number;
   image?: string;
+  soldOut?: boolean;
 }
 
 export interface ComboDetailAuthor {
@@ -33,7 +34,7 @@ export interface ComboDetail {
 }
 
 export const sumComboDetail = (items: ComboDetailItem[]) =>
-  items.reduce((sum, { price, quantity }) => sum + price * quantity, 0);
+  items.reduce((sum, { price, quantity, soldOut }) => (soldOut ? sum : sum + price * quantity), 0);
 
 const MOCK_DELAY = 400;
 
@@ -75,4 +76,12 @@ export const setComboBookmark = async (comboId: string, bookmarked: boolean) => 
 export const addComboDetailToCart = async (comboId: string) => {
   await delay();
   findDetail(comboId);
+};
+
+// TODO: combination-service 조합 삭제 API 나오면 api.delete로 교체
+export const deleteComboDetail = async (comboId: string, { fail = false } = {}) => {
+  await delay();
+  findDetail(comboId);
+  if (fail) throw new ApiError('COMBO_DELETE_FAILED', '조합을 삭제하지 못했어요', 500);
+  mockDetails.delete(comboId);
 };
