@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useBlocker, useNavigate, useSearchParams } from 'react-router';
 import ChevronDownIcon from '@/assets/icons/chevron-down.svg?react';
 import CloseIcon from '@/assets/icons/close.svg?react';
@@ -11,16 +11,18 @@ import EmptyState from '@/components/EmptyState';
 import Modal from '@/components/Modal';
 import MoleSticker from '@/components/MoleSticker';
 import PageLoading from '@/components/PageLoading';
+import Skeleton from '@/components/Skeleton';
 import TopBar from '@/components/TopBar';
 import {
   PANTRY_CATEGORIES,
+  PANTRY_CATEGORY_LABEL,
   PANTRY_COPY,
   PANTRY_LEAVE_COPY,
   PANTRY_TOAST_COPY,
 } from '@/constants/pantry';
 import { useToastAbove } from '@/hooks/useToastAbove';
 import { queryKeys } from '@/lib';
-import { getPantry, savePantry, type PantryItem } from '@/services/pantryService';
+import { getPantry, savePantry, searchPantry, type PantryItem } from '@/services/pantryService';
 import { toast } from '@/stores/useToastStore';
 import { getHistoryIndex, waitForHistorySettle } from '@/utils/history';
 import * as S from './Pantry.styles';
@@ -31,6 +33,23 @@ const ownedOf = (items: PantryItem[]) => items.filter(({ owned }) => owned).map(
 
 const isSameSet = (a: string[], b: string[]) =>
   a.length === b.length && a.every((id) => b.includes(id));
+
+const SEARCH_DELAY_MS = 300;
+const MAX_NAME_LENGTH = 20;
+
+// 검색어와 겹치는 부분만 강조
+const highlight = (name: string, keyword: string) => {
+  const start = name.indexOf(keyword);
+  if (!keyword || start < 0) return name;
+  const end = start + keyword.length;
+  return (
+    <>
+      {name.slice(0, start)}
+      <S.Match>{name.slice(start, end)}</S.Match>
+      {name.slice(end)}
+    </>
+  );
+};
 
 export default function Pantry() {
   const navigate = useNavigate();
@@ -44,6 +63,8 @@ export default function Pantry() {
   });
 
   const [draft, setDraft] = useState<string[] | null>(null);
+  // 검색이나 직접 추가로 담았지만 아직 저장 전이라 목록에 없는 조미료
+  const [added, setAdded] = useState<PantryItem[]>([]);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ suggestions: true });
   const toggleSection = (id: string) =>
     setCollapsed((current) => ({ ...current, [id]: !current[id] }));
@@ -51,6 +72,40 @@ export default function Pantry() {
   const ownedIds = draft ?? savedIds;
   const dirty = draft !== null && !isSameSet(draft, savedIds);
   const suggestions = data?.filter(({ id }) => !ownedIds.includes(id)) ?? [];
+  const items = [
+    ...(data ?? []),
+    ...added.filter(({ id }) => !data?.some((item) => item.id === id)),
+  ];
+
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [input, setInput] = useState('');
+  const [query, setQuery] = useState('');
+  const keyword = input.trim();
+  const searching = keyword.length > 0;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(input.trim()), SEARCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [input]);
+
+  const search = useQuery({
+    queryKey: [...queryKeys.pantry.search(query), mock],
+    queryFn: () => searchPantry(query, { fail: mock === 'search-error' }),
+    enabled: query.length > 0,
+  });
+  // 직접 추가한 조미료처럼 검색 API에 없는 것도 지금 보관함에 있으면 같이 보여 줌
+  const results =
+    searching && query === keyword && search.data
+      ? [
+          ...search.data.map((found) => items.find(({ id }) => id === found.id) ?? found),
+          ...items.filter(
+            ({ id, name }) =>
+              ownedIds.includes(id) &&
+              name.includes(query) &&
+              !search.data.some((found) => found.id === id),
+          ),
+        ]
+      : undefined;
 
   const footerRef = useRef<HTMLDivElement>(null);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
@@ -58,7 +113,11 @@ export default function Pantry() {
 
   const save = useMutation({
     mutationKey: SAVE_KEY,
-    mutationFn: (ids: string[]) => savePantry(ids, { fail: mock === 'save-error' }),
+    mutationFn: (ids: string[]) =>
+      savePantry(
+        items.filter(({ id }) => ids.includes(id)),
+        { fail: mock === 'save-error' },
+      ),
     onSuccess: (items) => qc.setQueryData(queryKey, items),
     onError: () => toast(PANTRY_TOAST_COPY.saveFailed, { type: 'danger' }),
   });
@@ -79,6 +138,27 @@ export default function Pantry() {
       const base = current ?? savedIds;
       return base.includes(id) ? base.filter((value) => value !== id) : [...base, id];
     });
+
+  const addItem = (item: PantryItem) => {
+    if (save.isPending) return;
+    if (!items.some(({ id }) => id === item.id)) setAdded((current) => [...current, item]);
+    setDraft((current) => {
+      const base = current ?? savedIds;
+      return base.includes(item.id) ? base : [...base, item.id];
+    });
+  };
+
+  const addCustom = () => {
+    if (save.isPending) return;
+    addItem({ id: `custom:${keyword}`, name: keyword, category: 'custom', owned: false });
+    setCollapsed((current) => ({ ...current, custom: false }));
+    setInput('');
+  };
+
+  const onSearchSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    searchRef.current?.blur();
+  };
 
   const leavingRef = useRef(false);
   const [pageIndex] = useState(getHistoryIndex);
@@ -148,13 +228,99 @@ export default function Pantry() {
           <MoleSticker pose="chef" width="5rem" />
         </S.Header>
 
-        {/* TODO: #77에서 조미료 이름 검색과 추가 연결 */}
-        <S.Search>
-          <SearchIcon aria-hidden />
-          {PANTRY_COPY.search}
-        </S.Search>
+        <form role="search" onSubmit={onSearchSubmit}>
+          <S.Search>
+            <SearchIcon aria-hidden />
+            <S.SearchInput
+              ref={searchRef}
+              type="search"
+              value={input}
+              placeholder={PANTRY_COPY.search}
+              aria-label={PANTRY_COPY.search}
+              enterKeyHint="search"
+              maxLength={MAX_NAME_LENGTH}
+              onChange={(event) => setInput(event.target.value)}
+            />
+            {input && (
+              <S.ClearButton
+                type="button"
+                aria-label={PANTRY_COPY.clearSearch}
+                onClick={() => {
+                  setInput('');
+                  searchRef.current?.focus();
+                }}
+              >
+                <CloseIcon aria-hidden />
+              </S.ClearButton>
+            )}
+          </S.Search>
+        </form>
 
-        {ownedIds.length === 0 ? (
+        {searching ? (
+          search.isError && results === undefined ? (
+            <EmptyState
+              size="inline"
+              pose="surprised"
+              title={PANTRY_COPY.searchError}
+              action={{ label: PANTRY_COPY.retry, onClick: () => void search.refetch() }}
+            />
+          ) : !results ? (
+            <S.ResultCard aria-busy>
+              {[0, 1, 2].map((index) => (
+                <li key={index}>
+                  <S.ResultSkeleton>
+                    <Skeleton width="5rem" height="1.25rem" />
+                    <Skeleton width="3rem" height="1rem" />
+                  </S.ResultSkeleton>
+                </li>
+              ))}
+            </S.ResultCard>
+          ) : results.length === 0 ? (
+            <EmptyState
+              size="inline"
+              pose="detective"
+              title={PANTRY_COPY.noResults}
+              description={PANTRY_COPY.noResultsHint}
+              action={{ label: PANTRY_COPY.addCustom(keyword), onClick: addCustom }}
+            />
+          ) : (
+            <S.ResultCard>
+              {results.map((item) => {
+                const isAdded = ownedIds.includes(item.id);
+                return (
+                  <li key={item.id}>
+                    <S.ResultRow
+                      $added={isAdded}
+                      aria-label={
+                        isAdded
+                          ? PANTRY_COPY.alreadyAddedLabel(item.name)
+                          : PANTRY_COPY.add(item.name)
+                      }
+                      disabled={save.isPending}
+                      onClick={() =>
+                        isAdded ? toast(PANTRY_TOAST_COPY.alreadyAdded) : addItem(item)
+                      }
+                    >
+                      <S.ResultText>
+                        <strong>
+                          {isAdded ? <S.Match>{item.name}</S.Match> : highlight(item.name, query)}
+                        </strong>
+                        <span>{PANTRY_CATEGORY_LABEL[item.category]}</span>
+                      </S.ResultText>
+                      {isAdded ? (
+                        <S.Tag>{PANTRY_COPY.alreadyAdded}</S.Tag>
+                      ) : (
+                        <S.AddIcon>
+                          <PlusIcon aria-hidden />
+                        </S.AddIcon>
+                      )}
+                    </S.ResultRow>
+                  </li>
+                );
+              })}
+            </S.ResultCard>
+          )
+        ) : ownedIds.length === 0 ? (
           <EmptyState
             pose={null}
             title={PANTRY_COPY.emptyTitle}
@@ -162,8 +328,10 @@ export default function Pantry() {
           />
         ) : (
           PANTRY_CATEGORIES.map(({ id, label }) => {
-            const items = data.filter((item) => item.category === id && ownedIds.includes(item.id));
-            if (items.length === 0) return null;
+            const owned = items.filter(
+              (item) => item.category === id && ownedIds.includes(item.id),
+            );
+            if (owned.length === 0) return null;
             return (
               <S.Category key={id}>
                 <h2>
@@ -174,12 +342,12 @@ export default function Pantry() {
                     onClick={() => toggleSection(id)}
                   >
                     {label}
-                    <span>{items.length}</span>
+                    <span>{owned.length}</span>
                     <ChevronDownIcon aria-hidden />
                   </S.CategoryToggle>
                 </h2>
                 <S.Chips id={`pantry-${id}`} hidden={collapsed[id]}>
-                  {items.map((item) => (
+                  {owned.map((item) => (
                     <Chip
                       key={item.id}
                       state="soft"
@@ -198,7 +366,7 @@ export default function Pantry() {
           })
         )}
 
-        {suggestions.length > 0 && (
+        {!searching && suggestions.length > 0 && (
           <S.Category>
             <h2>
               <S.CategoryToggle

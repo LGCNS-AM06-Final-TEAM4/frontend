@@ -47,23 +47,131 @@ export const HeaderText = styled.div`
   }
 `;
 
-export const Search = styled.div`
-  ${({ theme }) => theme.typography.body.l400};
+export const Search = styled.label`
   display: flex;
   gap: ${({ theme }) => theme.spacing.s8};
   align-items: center;
   height: 3rem;
   padding: 0 ${({ theme }) => theme.spacing.s16};
-  color: ${({ theme }) => theme.colors.grayScale.gy400};
+  color: ${({ theme }) => theme.colors.grayScale.gy600};
   background-color: ${({ theme }) => theme.colors.grayScale.white};
   border-radius: ${({ theme }) => theme.radius.r24};
   box-shadow: ${({ theme }) => theme.dropShadow.ds200};
 
-  svg {
+  > svg {
     flex-shrink: 0;
     width: 1.25rem;
     height: 1.25rem;
   }
+`;
+
+export const SearchInput = styled.input`
+  ${({ theme }) => theme.typography.body.l400};
+  flex: 1;
+  min-width: 0;
+  color: ${({ theme }) => theme.colors.grayScale.gy800};
+  background: transparent;
+  border: none;
+  outline: none;
+
+  &::placeholder {
+    color: ${({ theme }) => theme.colors.grayScale.gy400};
+  }
+
+  &::-webkit-search-cancel-button {
+    display: none;
+  }
+`;
+
+export const ClearButton = styled.button`
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: ${({ theme }) => theme.colors.grayScale.gy400};
+
+  svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+`;
+
+export const ResultCard = styled.ul`
+  display: flex;
+  flex-direction: column;
+  padding: ${({ theme }) => theme.spacing.s16};
+  background-color: ${({ theme }) => theme.colors.grayScale.white};
+  border-radius: ${({ theme }) => theme.radius.r24};
+`;
+
+export const ResultRow = styled.button<{ $added: boolean }>`
+  display: flex;
+  gap: ${({ theme }) => theme.spacing.s8};
+  align-items: center;
+  width: 100%;
+  padding: ${({ theme }) => theme.spacing.s8}
+    ${({ theme, $added }) => ($added ? theme.spacing.s16 : theme.spacing.s8)}
+    ${({ theme }) => theme.spacing.s8} ${({ theme }) => theme.spacing.s16};
+  text-align: left;
+`;
+
+export const ResultText = styled.span`
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.spacing.s8};
+  min-width: 0;
+
+  strong {
+    ${({ theme }) => theme.typography.body.m500};
+    color: ${({ theme }) => theme.colors.grayScale.gy800};
+  }
+
+  span {
+    ${({ theme }) => theme.typography.body.s400};
+    color: ${({ theme }) => theme.colors.grayScale.gy400};
+  }
+`;
+
+export const Match = styled.mark`
+  color: ${({ theme }) => theme.colors.primary.pp500};
+  background: none;
+`;
+
+export const Tag = styled.span`
+  ${({ theme }) => theme.typography.body.s600};
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 1.375rem;
+  padding: 0 ${({ theme }) => theme.spacing.s8};
+  color: ${({ theme }) => theme.colors.grayScale.gy600};
+  background-color: ${({ theme }) => theme.colors.grayScale.gy100};
+  border-radius: 0.375rem;
+`;
+
+export const AddIcon = styled.span`
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: ${({ theme }) => theme.colors.grayScale.gy800};
+
+  svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+`;
+
+export const ResultSkeleton = styled.span`
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.spacing.s8};
+  padding: ${({ theme }) => theme.spacing.s8} ${({ theme }) => theme.spacing.s16};
 `;
 
 export const Category = styled.section`
