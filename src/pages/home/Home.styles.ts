@@ -30,6 +30,22 @@ export const Page = styled.div`
       padding: ${s.s16} ${s.s24} 0.75rem;
       white-space: nowrap;
 
+      &[data-list='true'] {
+        position: sticky;
+        top: 0;
+        background: ${c.grayScale.gy50};
+        transition: transform 0.3s ease;
+
+        @media (prefers-reduced-motion: reduce) {
+          transition: none;
+        }
+      }
+
+      /* 바깥을 누르면 닫히도록 배경막이 탭바까지 덮음 */
+      &[data-open='true'] {
+        z-index: 11;
+      }
+
       button {
         position: relative;
 
@@ -76,7 +92,11 @@ export const Page = styled.div`
           flex-shrink: 0;
           margin: 0.1rem;
           color: ${c.grayScale.gy600};
-          transform: rotate(90deg);
+          transition: transform 150ms ease;
+        }
+
+        &[aria-expanded='true'] svg {
+          transform: rotate(180deg);
         }
       }
 
