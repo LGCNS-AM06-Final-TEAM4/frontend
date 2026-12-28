@@ -231,7 +231,13 @@ export default function Pantry() {
       </S.Content>
 
       <S.Footer ref={footerRef}>
-        <Button ref={saveButtonRef} disabled={!dirty || save.isPending} onClick={onSave}>
+        {/* 저장 중에는 disabled 대신 aria-disabled로 두어 실패해도 포커스가 버튼에 남게 함 (중복 저장은 onSave에서 막음) */}
+        <Button
+          ref={saveButtonRef}
+          disabled={!dirty}
+          aria-disabled={save.isPending || undefined}
+          onClick={onSave}
+        >
           {PANTRY_COPY.save}
         </Button>
       </S.Footer>
