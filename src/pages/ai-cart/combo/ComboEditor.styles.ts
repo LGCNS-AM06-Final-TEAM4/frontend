@@ -1,4 +1,5 @@
 import styled from 'styled-components';
+import ComboImage from '@/components/ComboImage';
 
 export const Page = styled.main`
   display: flex;
@@ -15,7 +16,7 @@ export const Hero = styled.div`
   background-color: ${({ theme }) => theme.colors.grayScale.gy100};
 `;
 
-export const HeroImage = styled.img`
+export const HeroImage = styled(ComboImage)`
   position: absolute;
   inset: 0;
   width: 100%;

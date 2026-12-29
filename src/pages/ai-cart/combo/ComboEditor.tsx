@@ -25,6 +25,7 @@ import {
 } from '@/services/comboService';
 import { toast } from '@/stores/useToastStore';
 import { waitForHistorySettle } from '@/utils/history';
+import { pickFallbackImage } from '@/utils/comboImage';
 import BudgetStepper from './BudgetStepper';
 import * as S from './ComboEditor.styles';
 import ComboItemRow from './ComboItemRow';
@@ -326,7 +327,10 @@ export default function ComboEditor({
   return (
     <S.Page>
       <S.Hero>
-        {combo.image && <S.HeroImage src={combo.image} alt="" />}
+        <S.HeroImage
+          src={combo.image}
+          fallbackSrc={pickFallbackImage(draft.sections.flatMap(({ items }) => items))}
+        />
         <S.Scrim aria-hidden />
         <TopBar
           transparent

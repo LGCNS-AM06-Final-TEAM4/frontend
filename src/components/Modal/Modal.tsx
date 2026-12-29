@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
+import CloseIcon from '@/assets/icons/close.svg?react';
 import Button from '@/components/Button';
 import MoleSticker, { type MolePose } from '@/components/MoleSticker';
 import { keepOpenOnToast } from '@/components/Toast';
@@ -11,11 +13,14 @@ interface ModalProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
+  children?: ReactNode;
   pose?: MolePose;
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
   pending?: boolean;
+  confirmDisabled?: boolean;
+  showCloseButton?: boolean;
   onConfirm: () => void;
   onAfterClose?: () => void;
 }
@@ -25,11 +30,14 @@ export default function Modal({
   onOpenChange,
   title,
   description,
+  children,
   pose,
   confirmLabel = '확인',
   cancelLabel,
   danger = false,
   pending = false,
+  confirmDisabled = false,
+  showCloseButton = false,
   onConfirm,
   onAfterClose,
 }: ModalProps) {
@@ -47,6 +55,16 @@ export default function Modal({
           onPointerDownOutside={keepOpenOnToast}
           {...(!description && { 'aria-describedby': undefined })}
         >
+          {showCloseButton && (
+            <S.CloseButton
+              size="M"
+              aria-label="닫기"
+              disabled={pending}
+              onClick={() => handleOpenChange(false)}
+            >
+              <CloseIcon aria-hidden />
+            </S.CloseButton>
+          )}
           {pose && (
             <>
               <MoleSticker pose={pose} width="5.25rem" aspectRatio="7 / 6" />
@@ -55,6 +73,7 @@ export default function Modal({
           )}
           <S.Title>{title}</S.Title>
           {description && <S.Description>{description}</S.Description>}
+          {children && <S.Body>{children}</S.Body>}
           <S.Buttons>
             {cancelLabel && (
               <Dialog.Close asChild>
@@ -66,7 +85,7 @@ export default function Modal({
             <Button
               variant={danger ? 'danger' : 'primary'}
               size="M"
-              disabled={pending}
+              disabled={pending || confirmDisabled}
               onClick={onConfirm}
             >
               {confirmLabel}

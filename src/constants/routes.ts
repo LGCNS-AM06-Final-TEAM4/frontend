@@ -27,6 +27,9 @@ export const ROUTES = {
   MYPAGE: '/mypage',
   MY_WISHLIST: '/my/wishlist',
   MY_PICKLIST: '/my/picklist',
+  MY_WISHLIST: '/my/wishlist',
+  MY_ORDERS: '/my/orders',
+  MY_TASTE: '/my/taste',
   MY_PANTRY: '/my/pantry',
   ORDER_COMPLETE: '/orders/:orderId/complete',
 } as const;

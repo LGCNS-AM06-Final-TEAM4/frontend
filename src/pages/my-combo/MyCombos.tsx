@@ -37,7 +37,12 @@ export default function MyCombos() {
 
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: [...queryKeys.myCombos.saved(), mock],
-    queryFn: () => getMyCombos({ empty: mock === 'empty', fail: mock === 'error' }),
+    queryFn: () =>
+      getMyCombos({
+        empty: mock === 'empty',
+        fail: mock === 'error',
+        imageFallback: mock === 'image-fallback',
+      }),
     enabled: tab === 'saved',
   });
 
@@ -57,7 +62,12 @@ export default function MyCombos() {
 
   const drafts = useQuery({
     queryKey: [...queryKeys.myCombos.drafts(), mock],
-    queryFn: () => getDraftCombos({ empty: mock === 'empty', fail: mock === 'error' }),
+    queryFn: () =>
+      getDraftCombos({
+        empty: mock === 'empty',
+        fail: mock === 'error',
+        imageFallback: mock === 'image-fallback',
+      }),
     enabled: tab === 'draft',
   });
 
@@ -280,29 +290,31 @@ export default function MyCombos() {
 
     return (
       <S.Grid>
-        {visibleDrafts.map(({ id, title, image, itemCount, totalPrice, updatedAt, expiresAt }) => {
-          const daysLeft = getDaysLeft(expiresAt, now);
-          const edited = formatEditedAgo(updatedAt, now);
-          return (
-            <li key={id}>
-              <S.Card to={generatePath(ROUTES.AI_CART_COMBO, { comboId: id })}>
-                <S.ThumbnailFrame $selected={false}>
-                  <S.Thumbnail src={image} alt="" />
-                  {daysLeft !== null && daysLeft > 0 && (
-                    <S.ExpiryChip $lastDay={daysLeft === 1}>
-                      {daysLeft === 1 ? MY_COMBO_COPY.lastDay : MY_COMBO_COPY.expiresIn(daysLeft)}
-                    </S.ExpiryChip>
-                  )}
-                </S.ThumbnailFrame>
-                <S.Info>
-                  <strong>{title}</strong>
-                  <span>{MY_COMBO_COPY.summary(itemCount, formatPrice(totalPrice))}</span>
-                  {edited && <small>{edited}</small>}
-                </S.Info>
-              </S.Card>
-            </li>
-          );
-        })}
+        {visibleDrafts.map(
+          ({ id, title, image, fallbackImageUrl, itemCount, totalPrice, updatedAt, expiresAt }) => {
+            const daysLeft = getDaysLeft(expiresAt, now);
+            const edited = formatEditedAgo(updatedAt, now);
+            return (
+              <li key={id}>
+                <S.Card to={generatePath(ROUTES.AI_CART_COMBO, { comboId: id })}>
+                  <S.ThumbnailFrame $selected={false}>
+                    <S.Thumbnail src={image} fallbackSrc={fallbackImageUrl} />
+                    {daysLeft !== null && daysLeft > 0 && (
+                      <S.ExpiryChip $lastDay={daysLeft === 1}>
+                        {daysLeft === 1 ? MY_COMBO_COPY.lastDay : MY_COMBO_COPY.expiresIn(daysLeft)}
+                      </S.ExpiryChip>
+                    )}
+                  </S.ThumbnailFrame>
+                  <S.Info>
+                    <strong>{title}</strong>
+                    <span>{MY_COMBO_COPY.summary(itemCount, formatPrice(totalPrice))}</span>
+                    {edited && <small>{edited}</small>}
+                  </S.Info>
+                </S.Card>
+              </li>
+            );
+          },
+        )}
       </S.Grid>
     );
   };
@@ -337,12 +349,12 @@ export default function MyCombos() {
 
     return (
       <S.Grid>
-        {combos.map(({ id, title, image, itemCount, totalPrice }) => {
+        {combos.map(({ id, title, image, fallbackImageUrl, itemCount, totalPrice }) => {
           const checked = selectedIds.includes(id);
           const content = (
             <>
               <S.ThumbnailFrame $selected={isEditing && checked}>
-                <S.Thumbnail src={image} alt="" />
+                <S.Thumbnail src={image} fallbackSrc={fallbackImageUrl} />
                 {isEditing && (
                   <S.CardCheck $checked={checked} aria-hidden>
                     <CheckIcon />

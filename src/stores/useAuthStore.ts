@@ -16,6 +16,7 @@ interface AuthState {
   profileImageUrl: string | null;
   setSession: (session: AuthSession) => void;
   setAccessToken: (accessToken: string) => void;
+  updateProfile: (profile: { nickname: string; profileImageUrl: string | null }) => void;
   clearSession: () => void;
 }
 
@@ -35,6 +36,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       sessionGeneration: state.sessionGeneration + 1,
     })),
   setAccessToken: (accessToken) => set({ accessToken }),
+  updateProfile: ({ nickname, profileImageUrl }) => set({ nickname, profileImageUrl }),
   clearSession: () =>
     set((state) => ({
       accessToken: null,
