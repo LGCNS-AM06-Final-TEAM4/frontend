@@ -11,6 +11,7 @@ import { ROUTES } from '@/constants/routes';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useToastAbove } from '@/hooks/useToastAbove';
 import { queryKeys, toApiError } from '@/lib';
+import { generateIdempotencyKey } from '@/lib/idempotency';
 import {
   addComboToCart,
   buyCombo,
@@ -23,6 +24,7 @@ import {
   sumItems,
   updateCombo,
 } from '@/services/comboService';
+import { useCartStore } from '@/stores/useCartStore';
 import { toast } from '@/stores/useToastStore';
 import { waitForHistorySettle } from '@/utils/history';
 import BudgetStepper from './BudgetStepper';
@@ -168,40 +170,57 @@ export default function ComboEditor({
     return true;
   };
 
-  const { mutate: putInCart, isPending: addingToCart } = useMutation({
-    networkMode: 'always',
-    mutationFn: async () => {
-      if (empty || !(await saveBeforeLeave())) return false;
-      await addComboToCart(combo.id);
-      return true;
-    },
-    onSuccess: (done) =>
-      done &&
-      mounted.current &&
-      navigate(ROUTES.AI_CART_DONE, {
-        state: {
-          title: draft.title,
-          count: draft.sections.flatMap(({ items }) => items).filter(({ removed }) => !removed)
-            .length,
-        },
-      }),
-    onError: (error) => toast(toApiError(error).message, { type: 'danger' }),
-  });
+  const cartKey = [...detailKey, 'cart'];
+  const buyKey = [...detailKey, 'buy'];
+  const isLeaving = () =>
+    queryClient.isMutating({ mutationKey: cartKey }) +
+      queryClient.isMutating({ mutationKey: buyKey }) >
+    0;
 
-  const { mutate: buyNow, isPending: buying } = useMutation({
+  const { mutate: putInCart, isPending: addingToCart } = useMutation({
+    mutationKey: cartKey,
     networkMode: 'always',
     mutationFn: async () => {
       if (empty || !(await saveBeforeLeave())) return null;
-      return buyCombo(combo.id);
+      return addComboToCart(combo.id);
     },
-    onSuccess: (order) =>
-      order &&
-      mounted.current &&
-      navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId: order.orderId }), {
-        state: { kind: 'combo' },
-      }),
-    onError: (error) => toast(toApiError(error).message, { type: 'danger' }),
+    onSuccess: (added) => {
+      if (!added) return;
+      useCartStore.getState().setCount(added.cartCount);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.cart.all });
+      if (mounted.current) {
+        navigate(ROUTES.AI_CART_DONE, { state: { title: added.title, count: added.itemCount } });
+      }
+    },
   });
+
+  const buyKeyRef = useRef<string | null>(null);
+  const { mutate: buyNow, isPending: buying } = useMutation({
+    mutationKey: buyKey,
+    networkMode: 'always',
+    mutationFn: async () => {
+      if (empty || !(await saveBeforeLeave())) return null;
+      buyKeyRef.current ??= generateIdempotencyKey();
+      return buyCombo(combo.id, { idempotencyKey: buyKeyRef.current });
+    },
+    onSuccess: (order) => {
+      if (!order) return;
+      buyKeyRef.current = null;
+      if (mounted.current) {
+        navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId: order.orderId }), {
+          state: { kind: 'combo' },
+        });
+      }
+    },
+    onError: (error) => {
+      const { status, code } = toApiError(error);
+      if (status !== undefined && status >= 400 && status < 500 && code !== 'COMMAND_IN_PROGRESS') {
+        buyKeyRef.current = null;
+      }
+    },
+  });
+
+  const showError = (error: unknown) => toast(toApiError(error).message, { type: 'danger' });
 
   const leaving = addingToCart || buying;
   const locked = leaving || recovering;
@@ -408,11 +427,14 @@ export default function ComboEditor({
           <Button
             variant="secondary"
             disabled={leaving || empty || composing}
-            onClick={() => putInCart()}
+            onClick={() => !isLeaving() && putInCart(undefined, { onError: showError })}
           >
             {COMBO_EDIT_COPY.addToCart}
           </Button>
-          <Button disabled={leaving || empty || composing} onClick={() => buyNow()}>
+          <Button
+            disabled={leaving || empty || composing}
+            onClick={() => !isLeaving() && buyNow(undefined, { onError: showError })}
+          >
             {COMBO_EDIT_COPY.buyNow}
           </Button>
         </S.Footer>

@@ -58,9 +58,9 @@ export default function LoadingAnswer() {
     );
 
     createSituationCard({ text, conditions }, { signal: controller.signal, mockError })
-      .then(() => {
+      .then(({ requestId }) => {
         allowLeaveRef.current = true;
-        navigate(ROUTES.AI_CART_EVENTS, { replace: true, state: { text, conditions } });
+        navigate(ROUTES.AI_CART_EVENTS, { replace: true, state: { text, conditions, requestId } });
       })
       .catch(() => {
         if (controller.signal.aborted) return;

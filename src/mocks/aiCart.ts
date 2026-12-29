@@ -22,9 +22,3 @@ export const MOCK_CONCEPT_CARDS: ConceptCard[] = [
   { id: 'mini-gimbap', title: '꼬마김밥 소풍', pick: 'custom' },
   { id: 'sandwich-picnic', title: '샌드위치 피크닉', pick: 'classic' },
 ];
-
-// TODO: 조건 확인(2.9.11)과 로딩(2.9.14)에서 넘겨주는 값으로 교체
-export const MOCK_EVENTS_STATE = {
-  text: '토요일에 아들 소풍 도시락 싸야 해. 공룡 엄청 좋아하거든',
-  conditions: ['12/5 토', '4인분'],
-};
