@@ -23,6 +23,7 @@ import OnboardingDone from '@/pages/onboarding/steps/OnboardingDone';
 import OnboardingHousehold from '@/pages/onboarding/steps/OnboardingHousehold';
 import OnboardingTaste from '@/pages/onboarding/steps/OnboardingTaste';
 import OnboardingType from '@/pages/onboarding/steps/OnboardingType';
+import Pantry from '@/pages/pantry/Pantry';
 import ProductDetail from '@/pages/product/ProductDetail';
 
 export const router = createBrowserRouter([
@@ -62,6 +63,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.AI_CART_EVENTS, element: <AiCartEvents /> },
       { path: ROUTES.AI_CART_COMBO, element: <AiCartCombo /> },
       { path: ROUTES.COMBO_DETAIL, element: <ComboDetail /> },
+      { path: ROUTES.MY_PANTRY, element: <Pantry /> },
       {
         path: ROUTES.AI_CART_DONE,
         lazy: async () => ({ Component: (await import('@/pages/ai-cart/AiCartDone')).default }),
