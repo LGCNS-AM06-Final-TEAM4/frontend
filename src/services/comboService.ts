@@ -6,7 +6,12 @@ import { addCartCombination, addMockCartCombination } from '@/services/cartServi
 import { checkoutDirect, type DirectCheckoutResponse } from '@/services/orderService';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { MOCK_ALTERNATIVES, MOCK_COMBOS, MOCK_COMPOSITIONS, MOCK_SEARCH_POOL } from '@/mocks/combo';
-import { addMockMyCombo, isDeletedMockMyCombo, isMockMyCombo } from './comboDetailService';
+import {
+  addMockMyCombo,
+  isDeletedMockMyCombo,
+  isMockMyCombo,
+  upsertMockMyCombo,
+} from './comboDetailService';
 
 export interface ComboProduct {
   id: string;
@@ -33,6 +38,7 @@ export interface Combo {
   image?: string;
   version: number;
   savedToMyCombos: boolean;
+  savedVersion?: number | null;
   totalPrice: number;
   budgetSteps: number[];
   budgetStep: number;
@@ -121,6 +127,7 @@ export const getCombo = async (comboId: string): Promise<Combo> => {
   await delay();
   const combo = findCombo(comboId);
   combo.savedToMyCombos = combo.savedToMyCombos && isMockMyCombo(comboId);
+  if (!combo.savedToMyCombos) combo.savedVersion = null;
   return structuredClone(combo);
 };
 
@@ -216,7 +223,8 @@ export const saveToMyCombos = async (comboId: string) => {
   await delayInSession();
   const combo = findCombo(comboId);
   combo.savedToMyCombos = true;
-  addMockMyCombo({
+  combo.savedVersion = combo.version;
+  upsertMockMyCombo({
     id: combo.id,
     title: combo.title,
     image: combo.image,
@@ -238,6 +246,7 @@ export const saveToMyCombos = async (comboId: string) => {
         image,
       })),
   });
+  return { savedVersion: combo.version };
 };
 
 // TODO: #108에서 상황 요청, 조합 조회와 수정, 장바구니 조회 실API를 붙인 뒤 VITE_USE_REAL_API 기준으로 바꾸기
@@ -293,12 +302,34 @@ export const buyCombo = async (
   const combo = findCombo(comboId);
   assertNotEmpty(combo);
   const id = `mock-${Date.now()}`;
+  const orderedAt = new Date().toISOString();
+  const purchaseCombinationId = `pc-${id}`;
+  addMockMyCombo({
+    id: purchaseCombinationId,
+    title: combo.title,
+    image: combo.image,
+    isMine: true,
+    shared: false,
+    paidAt: orderedAt,
+    hashtags: [],
+    likeCount: 0,
+    liked: false,
+    bookmarked: false,
+    items: activeItems(combo).map(({ id: itemId, productId, name, price, quantity, image }) => ({
+      id: itemId,
+      productId,
+      name,
+      price,
+      quantity,
+      image,
+    })),
+  });
   return {
     orderId: id,
-    orderedAt: new Date().toISOString(),
+    orderedAt,
     paidAmount: sumItems(combo.sections),
     excludedItems: [],
-    purchaseCombinationId: `pc-${id}`,
+    purchaseCombinationId,
   };
 };
 

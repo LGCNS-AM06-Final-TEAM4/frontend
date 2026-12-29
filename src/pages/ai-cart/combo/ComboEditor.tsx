@@ -136,19 +136,49 @@ export default function ComboEditor({
   const saveMineKey = [...detailKey, 'save-mine'];
   const { mutate: saveMine, isPending: savingMine } = useMutation({
     mutationKey: saveMineKey,
-    mutationFn: () => saveToMyCombos(combo.id),
-    onSuccess: () => {
+    mutationFn: async () => {
+      if (!(await saveBeforeLeave())) return null;
+      return saveToMyCombos(combo.id);
+    },
+    onSuccess: (saved) => {
+      if (!saved) return;
       queryClient.setQueryData<Combo>(detailKey, (cached) =>
-        cached ? { ...cached, savedToMyCombos: true } : cached,
+        cached ? { ...cached, savedToMyCombos: true, savedVersion: saved.savedVersion } : cached,
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.all });
     },
   });
 
+  const syncSavedCombo = async () => {
+    const latest = queryClient.getQueryData<Combo>(detailKey);
+    if (!latest?.savedToMyCombos || latest.version <= (latest.savedVersion ?? latest.version))
+      return;
+    const saved = await saveToMyCombos(latest.id);
+    queryClient.setQueryData<Combo>(detailKey, (cached) =>
+      cached ? { ...cached, savedVersion: saved.savedVersion } : cached,
+    );
+    void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.all });
+  };
+
+  const syncRef = useRef(syncSavedCombo);
+  syncRef.current = syncSavedCombo;
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  useEffect(
+    () => () => {
+      void flushRef
+        .current()
+        .then(() => syncRef.current())
+        .catch(() => undefined);
+    },
+    [],
+  );
+
   const onSaveMine = () => {
     if (combo.savedToMyCombos || queryClient.isMutating({ mutationKey: saveMineKey }) > 0) return;
     saveMine(undefined, {
-      onSuccess: () =>
+      onSuccess: (saved) =>
+        saved &&
         toast(COMBO_TOAST_COPY.savedToMyCombos, {
           type: 'positive',
           action: {
@@ -167,6 +197,7 @@ export default function ComboEditor({
       toast(COMBO_TOAST_COPY.saveBeforeLeave, { type: 'danger' });
       return false;
     }
+    await syncSavedCombo().catch(() => undefined);
     return true;
   };
 
@@ -207,6 +238,10 @@ export default function ComboEditor({
       if (!order) return;
       buyKeyRef.current = null;
       if (mounted.current) {
+        leavingAnyway.current = true;
+        navigate(generatePath(ROUTES.COMBO_DETAIL, { comboId: order.purchaseCombinationId }), {
+          replace: true,
+        });
         navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId: order.orderId }), {
           state: { kind: 'combo' },
         });
@@ -349,39 +384,43 @@ export default function ComboEditor({
         <S.Scrim aria-hidden />
         <TopBar
           transparent
+          onImage
           right={
-            <S.SaveButton
-              type="button"
-              $saved={combo.savedToMyCombos}
-              disabled={savingMine || combo.savedToMyCombos}
-              onClick={onSaveMine}
-            >
-              <S.SavePill $saved={combo.savedToMyCombos}>
-                {combo.savedToMyCombos && <CheckIcon aria-hidden />}
-                {combo.savedToMyCombos
-                  ? COMBO_EDIT_COPY.savedToMyCombos
-                  : COMBO_EDIT_COPY.saveToMyCombos}
-              </S.SavePill>
-            </S.SaveButton>
+            combo.savedToMyCombos ? (
+              <Button variant="secondary" size="S" icon={<CheckIcon />} aria-disabled>
+                {COMBO_EDIT_COPY.savedToMyCombos}
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                size="S"
+                disabled={savingMine || locked}
+                onClick={onSaveMine}
+              >
+                {COMBO_EDIT_COPY.saveToMyCombos}
+              </Button>
+            )
           }
         />
       </S.Hero>
 
       <S.Sheet>
-        <TitleField
-          title={draft.title}
-          status={<SaveStatus status={status} onRetry={retry} />}
-          disabled={locked}
-          onChange={(title) => setDraft((prev) => ({ ...prev, title }))}
-        />
-        <BudgetStepper
-          price={price}
-          steps={combo.budgetSteps}
-          step={draft.budgetStep}
-          reason={combo.reason}
-          disabled={locked}
-          onStepChange={(budgetStep) => setDraft((prev) => ({ ...prev, budgetStep }))}
-        />
+        <S.Top>
+          <TitleField
+            title={draft.title}
+            status={<SaveStatus status={status} onRetry={retry} />}
+            disabled={locked}
+            onChange={(title) => setDraft((prev) => ({ ...prev, title }))}
+          />
+          <BudgetStepper
+            price={price}
+            steps={combo.budgetSteps}
+            step={draft.budgetStep}
+            reason={combo.reason}
+            disabled={locked}
+            onStepChange={(budgetStep) => setDraft((prev) => ({ ...prev, budgetStep }))}
+          />
+        </S.Top>
 
         {combo.sections.map((section, index) => (
           <Fragment key={section.id}>

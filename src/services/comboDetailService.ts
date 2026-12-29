@@ -109,6 +109,14 @@ export const addMockMyCombo = (detail: ComboDetail) => {
 };
 
 // TODO: 나만의 조합 저장 API가 생기면 지우기
+export const upsertMockMyCombo = (detail: ComboDetail) => {
+  removedFromMyCombos.delete(detail.id);
+  deletedMyCombos.delete(detail.id);
+  const prev = mockDetails.get(detail.id);
+  mockDetails.set(detail.id, structuredClone(prev ? { ...prev, ...detail } : detail));
+};
+
+// TODO: 나만의 조합 저장 API가 생기면 지우기
 export const isMockMyCombo = (comboId: string) =>
   mockDetails.has(comboId) && !removedFromMyCombos.has(comboId);
 

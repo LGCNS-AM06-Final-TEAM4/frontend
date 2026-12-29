@@ -19,6 +19,16 @@ interface SaveStatusProps {
 }
 
 export default function SaveStatus({ status, onRetry }: SaveStatusProps) {
+  if (status === 'idle') {
+    return (
+      <S.Status $status="saved" $settled>
+        <S.Icon $status="saved" aria-hidden>
+          <CheckIcon />
+        </S.Icon>
+        {SAVE_STATUS_COPY.saved}
+      </S.Status>
+    );
+  }
   if (status !== 'saving' && status !== 'saved' && status !== 'error' && status !== 'offline') {
     return <S.Empty aria-hidden />;
   }
