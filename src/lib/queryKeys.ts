@@ -66,6 +66,11 @@ export const queryKeys = {
     detail: (orderId: string) => [...queryKeys.orders.all, 'detail', orderId] as const,
     create: () => [...queryKeys.orders.all, 'create'] as const,
   },
+  pantry: {
+    all: ['pantry'] as const,
+    detail: () => [...queryKeys.pantry.all, 'detail'] as const,
+    search: (query: string) => [...queryKeys.pantry.all, 'search', query] as const,
+  },
   comboDetail: {
     all: ['combo-detail'] as const,
     detail: (comboId: string) => [...queryKeys.comboDetail.all, comboId] as const,

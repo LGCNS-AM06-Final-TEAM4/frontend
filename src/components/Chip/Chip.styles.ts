@@ -33,13 +33,22 @@ const stateStyles = (theme: DefaultTheme) => ({
 
 const isBold = (state: ChipState) => state === 'selected' || state === 'soft';
 
-export const Chip = styled.button<{ $state: ChipState; $size: ChipSize }>`
+const sidePadding = (size: ChipSize, hasIcon: boolean) =>
+  size === 'M' ? (hasIcon ? '0.5rem' : '1rem') : hasIcon ? '0.25rem' : '0.75rem';
+
+export const Chip = styled.button<{
+  $state: ChipState;
+  $size: ChipSize;
+  $leading: boolean;
+  $trailing: boolean;
+}>`
   display: inline-flex;
   flex-shrink: 0;
   gap: ${({ theme }) => theme.spacing.s4};
   align-items: center;
   height: ${({ $size }) => ($size === 'M' ? '2.25rem' : '2rem')};
-  padding: 0 ${({ theme, $size }) => ($size === 'M' ? theme.spacing.s16 : '0.75rem')};
+  padding: 0 ${({ $size, $trailing }) => sidePadding($size, $trailing)} 0
+    ${({ $size, $leading }) => sidePadding($size, $leading)};
   white-space: nowrap;
   border-radius: ${({ theme }) => theme.radius.full};
   ${({ theme, $size, $state }) =>
