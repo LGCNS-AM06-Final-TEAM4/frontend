@@ -57,18 +57,11 @@ export default function MyCombos() {
 
   const drafts = useQuery({
     queryKey: [...queryKeys.myCombos.drafts(), mock],
-    queryFn: () =>
-      getDraftCombos({
-        empty: mock === 'empty',
-        fail: mock === 'error',
-        ...MY_COMBO_DRAFT_POLICY,
-      }),
+    queryFn: () => getDraftCombos({ empty: mock === 'empty', fail: mock === 'error' }),
     enabled: tab === 'draft',
   });
 
-  const visibleDrafts = drafts.data?.filter(
-    ({ updatedAt }) => getDaysLeft(updatedAt, now, MY_COMBO_DRAFT_POLICY.keepDays) !== 0,
-  );
+  const visibleDrafts = drafts.data?.filter(({ expiresAt }) => getDaysLeft(expiresAt, now) !== 0);
 
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -193,7 +186,9 @@ export default function MyCombos() {
               {MY_COMBO_COPY.draftNotice(MY_COMBO_DRAFT_POLICY.keepDays)}
             </S.DraftNotice>
           ) : (
-            <Skeleton width="12rem" />
+            <S.DraftNotice as="span">
+              <Skeleton width="12rem" />
+            </S.DraftNotice>
           )}
         </S.Toolbar>
       );
@@ -285,8 +280,8 @@ export default function MyCombos() {
 
     return (
       <S.Grid>
-        {visibleDrafts.map(({ id, title, image, itemCount, totalPrice, updatedAt }) => {
-          const daysLeft = getDaysLeft(updatedAt, now, MY_COMBO_DRAFT_POLICY.keepDays);
+        {visibleDrafts.map(({ id, title, image, itemCount, totalPrice, updatedAt, expiresAt }) => {
+          const daysLeft = getDaysLeft(expiresAt, now);
           const edited = formatEditedAgo(updatedAt, now);
           return (
             <li key={id}>

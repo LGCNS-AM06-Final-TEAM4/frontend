@@ -38,9 +38,9 @@ export const formatEditedAgo = (updatedAt: string, now: Date) => {
   return MY_COMBO_COPY.editedDaysAgo(days);
 };
 
-export const getDaysLeft = (updatedAt: string, now: Date, keepDays: number) => {
-  const date = parse(updatedAt);
+export const getDaysLeft = (expiresAt: string, now: Date) => {
+  const date = parse(expiresAt);
   if (!date) return null;
-  const remaining = date.getTime() + keepDays * DAY_MS - now.getTime();
+  const remaining = date.getTime() - now.getTime();
   return remaining > 0 ? Math.ceil(remaining / DAY_MS) : 0;
 };

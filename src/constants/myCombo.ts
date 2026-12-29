@@ -31,4 +31,4 @@ export const MY_COMBO_COPY = {
 
 export const FROM_MY_COMBOS_STATE = { fromMyCombos: true } as const;
 
-export const MY_COMBO_DRAFT_POLICY = { keepDays: 7, maxCount: 10 } as const;
+export const MY_COMBO_DRAFT_POLICY = { keepDays: 7 } as const;

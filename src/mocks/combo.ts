@@ -1,6 +1,7 @@
 import sampleKimbap from '@/assets/images/home/sample-kimbap.webp';
 import sampleKit from '@/assets/images/home/sample-kit.webp';
 import sampleParty from '@/assets/images/home/sample-party.webp';
+import { MY_COMBO_DRAFT_POLICY } from '@/constants/myCombo';
 import type {
   Combo,
   ComboAlternatives,
@@ -8,7 +9,12 @@ import type {
   ComboProduct,
 } from '@/services/comboService';
 
-const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+const HOUR_MS = 60 * 60 * 1000;
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * HOUR_MS).toISOString();
+const expiresFrom = (createdHoursAgo: number) =>
+  new Date(
+    Date.now() + (MY_COMBO_DRAFT_POLICY.keepDays * 24 - createdHoursAgo) * HOUR_MS,
+  ).toISOString();
 
 // TODO: 조합 API 확정 후 서버 데이터로 교체, 대표 이미지와 상품 이미지는 API 응답 값 사용
 const DRAFT: Combo = {
@@ -16,6 +22,7 @@ const DRAFT: Combo = {
   title: '민서의 공룡 탐험 소풍',
   image: sampleKimbap,
   updatedAt: hoursAgo(2),
+  expiresAt: expiresFrom(2),
   version: 1,
   savedToMyCombos: false,
   totalPrice: 19960,
@@ -63,13 +70,15 @@ export const MOCK_COMBOS: Combo[] = [
     title: '크리스마스 홈파티',
     image: sampleParty,
     updatedAt: hoursAgo(26),
+    expiresAt: expiresFrom(26),
   },
   {
     ...structuredClone(DRAFT),
     id: 'draft-3',
     title: '글램핑 바비큐',
     image: sampleKit,
-    updatedAt: hoursAgo(156),
+    updatedAt: hoursAgo(72),
+    expiresAt: expiresFrom(156),
   },
 ];
 

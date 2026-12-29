@@ -34,6 +34,7 @@ export interface Combo {
   sections: ComboSection[];
   pantryExcluded: string[];
   updatedAt: string;
+  expiresAt: string;
 }
 
 export interface DraftCombo {
@@ -43,6 +44,7 @@ export interface DraftCombo {
   itemCount: number;
   totalPrice: number;
   updatedAt: string;
+  expiresAt: string;
 }
 
 export interface ComboDraftSection {
@@ -105,38 +107,30 @@ export const getCombo = async (comboId: string): Promise<Combo> => {
   return structuredClone(combo);
 };
 
-// TODO: combination-service 임시 저장 목록 API(FN-MY-036) 나오면 api.get으로 교체
-export const getDraftCombos = async ({
-  empty = false,
-  fail = false,
-  keepDays,
-  maxCount,
-}: {
-  empty?: boolean;
-  fail?: boolean;
-  keepDays: number;
-  maxCount: number;
-}): Promise<DraftCombo[]> => {
+// TODO: 임시 저장 목록 API(ORD-023) 나오면 api.get과 커서 페이지네이션으로 교체
+export const getDraftCombos = async ({ empty = false, fail = false } = {}): Promise<
+  DraftCombo[]
+> => {
   await delay();
   if (fail) throw new ApiError('DRAFT_COMBOS_FAILED', '임시 저장한 조합을 불러오지 못했어요', 500);
   if (empty) return [];
-  const expiredBefore = Date.now() - keepDays * 24 * 60 * 60 * 1000;
+  const now = Date.now();
   return [...mockCombos.values()]
-    .filter(({ id, updatedAt, savedToMyCombos }) => {
-      const time = Date.parse(updatedAt);
-      return (
-        !(savedToMyCombos && isMockMyCombo(id)) && !isDeletedMockMyCombo(id) && time > expiredBefore
-      );
-    })
+    .filter(
+      ({ id, expiresAt, savedToMyCombos }) =>
+        !(savedToMyCombos && isMockMyCombo(id)) &&
+        !isDeletedMockMyCombo(id) &&
+        Date.parse(expiresAt) > now,
+    )
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-    .slice(0, maxCount)
-    .map(({ id, title, image, sections, updatedAt }) => ({
+    .map(({ id, title, image, sections, updatedAt, expiresAt }) => ({
       id,
       title,
       image,
       itemCount: activeProductIds(sections).length,
       totalPrice: sumItems(sections),
       updatedAt,
+      expiresAt,
     }));
 };
 
