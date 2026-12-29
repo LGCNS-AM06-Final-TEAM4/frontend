@@ -4,7 +4,7 @@ import { generatePath, useNavigate, useSearchParams } from 'react-router';
 import EmptyState from '@/components/EmptyState';
 import Skeleton from '@/components/Skeleton';
 import TopBar from '@/components/TopBar';
-import { MY_COMBO_COPY } from '@/constants/myCombo';
+import { FROM_MY_COMBOS_STATE, MY_COMBO_COPY } from '@/constants/myCombo';
 import { ROUTES } from '@/constants/routes';
 import { queryKeys } from '@/lib';
 import { getMyCombos } from '@/services/comboDetailService';
@@ -107,7 +107,10 @@ export default function MyCombos() {
       <S.Grid>
         {data.map(({ id, title, image, itemCount, totalPrice }) => (
           <li key={id}>
-            <S.Card to={generatePath(ROUTES.COMBO_DETAIL, { comboId: id })}>
+            <S.Card
+              to={generatePath(ROUTES.COMBO_DETAIL, { comboId: id })}
+              state={FROM_MY_COMBOS_STATE}
+            >
               <S.Thumbnail src={image} alt="" />
               <S.Info>
                 <strong>{title}</strong>

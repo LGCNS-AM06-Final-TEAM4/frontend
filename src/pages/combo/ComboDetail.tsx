@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import BookmarkIcon from '@/assets/icons/bookmark.svg?react';
 import ThumbsUpFillIcon from '@/assets/icons/thumbs-up-fill.svg?react';
 import ThumbsUpIcon from '@/assets/icons/thumbs-up.svg?react';
@@ -52,6 +52,8 @@ const formatMonthDay = (date: string) => {
 export default function ComboDetail() {
   const { comboId = '' } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromMyCombos = (location.state as { fromMyCombos?: boolean } | null)?.fromMyCombos === true;
   const [searchParams] = useSearchParams();
   const deleteFails = import.meta.env.DEV && searchParams.get('mock') === 'delete-error';
   const qc = useQueryClient();
@@ -147,7 +149,8 @@ export default function ComboDetail() {
 
   const leaveAfterDelete = () => {
     if (!deletedRef.current) return;
-    navigate(ROUTES.MY_PICKLIST, { replace: true });
+    if (fromMyCombos && hasPreviousHistory()) navigate(-1);
+    else navigate(ROUTES.MY_PICKLIST, { replace: true });
     qc.removeQueries({ queryKey });
     toast(COMBO_DETAIL_TOAST_COPY.deleted, { type: 'deleted' });
   };

@@ -13,3 +13,5 @@ export const MY_COMBO_COPY = {
   loadError: '나만의 조합을 불러오지 못했어요',
   retry: '다시 시도',
 } as const;
+
+export const FROM_MY_COMBOS_STATE = { fromMyCombos: true } as const;
