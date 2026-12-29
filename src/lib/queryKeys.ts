@@ -40,6 +40,8 @@ export const queryKeys = {
     reviews: (productId: string) => [...queryKeys.products.all, 'reviews', productId] as const,
   },
   wishes: {
+    all: ['wishes'] as const,
+    list: (categoryId: string | null) => [...queryKeys.wishes.all, 'list', categoryId] as const,
     status: (productId: string) => ['wishes', 'status', productId] as const,
   },
   search: {

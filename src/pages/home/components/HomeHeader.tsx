@@ -72,7 +72,11 @@ export default function HomeHeader({
           <button {...ICON} aria-label="상품 검색" onClick={() => nav(ROUTES.SEARCH)}>
             <SearchIcon />
           </button>
-          <button {...ICON} aria-label={`찜한 상품 ${wish}개`} onClick={() => nav('/my/wishlist')}>
+          <button
+            {...ICON}
+            aria-label={`찜한 상품 ${wish}개`}
+            onClick={() => nav(ROUTES.MY_WISHLIST)}
+          >
             <HeartIcon />
             <WishBadge count={wish} />
           </button>
