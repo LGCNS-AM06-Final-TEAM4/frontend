@@ -1,5 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import styled from 'styled-components';
+import IconButton from '@/components/IconButton';
 import { centerDialog, dimOverlay } from '@/styles/overlay';
 
 export const Overlay = styled(Dialog.Overlay)`
@@ -20,6 +21,13 @@ export const Content = styled(Dialog.Content)`
   text-align: center;
 `;
 
+export const CloseButton = styled(IconButton)`
+  position: absolute;
+  top: 1.125rem;
+  right: 1rem;
+  color: ${({ theme }) => theme.colors.grayScale.gy600};
+`;
+
 export const IllustrationSpacer = styled.div`
   width: 0.0625rem;
   height: ${({ theme }) => theme.spacing.s4};
@@ -34,6 +42,12 @@ export const Description = styled(Dialog.Description)`
   ${({ theme }) => theme.typography.body.m400};
   color: ${({ theme }) => theme.colors.grayScale.gy600};
   white-space: pre-line;
+`;
+
+export const Body = styled.div`
+  width: 100%;
+  margin-top: ${({ theme }) => theme.spacing.s8};
+  text-align: left;
 `;
 
 export const Buttons = styled.div`

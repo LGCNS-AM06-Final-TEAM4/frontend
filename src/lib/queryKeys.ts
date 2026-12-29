@@ -22,6 +22,8 @@ export interface SearchResultsQueryKeyParams {
   sort: SearchSort;
 }
 
+export type MyPageSummarySection = 'combos' | 'orders' | 'wishes' | 'taste' | 'pantry';
+
 export const queryKeys = {
   onboarding: {
     all: ['onboarding'] as const,
@@ -32,6 +34,10 @@ export const queryKeys = {
     all: ['user'] as const,
     me: () => [...queryKeys.user.all, 'me'] as const,
     taste: () => [...queryKeys.user.all, 'taste'] as const,
+    summary: (section: MyPageSummarySection, mock?: string | null) =>
+      mock
+        ? ([...queryKeys.user.all, 'summary', section, mock] as const)
+        : ([...queryKeys.user.all, 'summary', section] as const),
   },
   products: {
     all: ['products'] as const,
