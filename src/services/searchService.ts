@@ -8,7 +8,7 @@ import { queryKeys } from '@/lib/queryKeys';
 import { generateUuidV7 } from '@/lib/uuidv7';
 import type { ApiResponse } from '@/types/api';
 
-export const USE_SEARCH_MOCK =
+const isSearchMock = () =>
   import.meta.env.VITE_USE_REAL_API !== 'true' ||
   (import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock'));
 
@@ -163,7 +163,7 @@ const mockSearch = async (request: SearchRequest): Promise<SearchResponse> => {
 };
 
 const getRecentKeywords = async (): Promise<RecentKeywords> => {
-  if (USE_SEARCH_MOCK) {
+  if (isSearchMock()) {
     await delay();
     return { etag: mockEtag(), items: mockRecent };
   }
@@ -181,7 +181,7 @@ export const deleteRecentKeyword = async ({
   keyword: string;
   etag: string | null;
 }) => {
-  if (USE_SEARCH_MOCK) {
+  if (isSearchMock()) {
     await delay();
     assertMockVersion(etag);
     mockRecent = mockRecent.filter((item) => item.keyword !== keyword);
@@ -198,7 +198,7 @@ export const deleteRecentKeyword = async ({
 };
 
 const getPopularSearch = async (): Promise<PopularSearch> => {
-  if (!USE_SEARCH_MOCK) return api.get(`${BASE}/popular`);
+  if (!isSearchMock()) return api.get(`${BASE}/popular`);
   await delay();
   if (mockScenario() === 'popular-503')
     throw new ApiError(SEARCH_ERROR_CODE.POPULAR_NOT_READY, '아직 준비하지 못했어요', 503);
@@ -214,7 +214,7 @@ const getPopularSearch = async (): Promise<PopularSearch> => {
 };
 
 const getAutocomplete = async (keyword: string, signal: AbortSignal): Promise<Autocomplete> => {
-  if (!USE_SEARCH_MOCK)
+  if (!isSearchMock())
     return api.get(`${BASE}/autocomplete`, {
       params: { keyword },
       headers: { 'Search-Request-Id': generateUuidV7() },
@@ -228,7 +228,7 @@ const getAutocomplete = async (keyword: string, signal: AbortSignal): Promise<Au
 
 const search = async ({ requestId, ...request }: SearchRequest): Promise<SearchResultsPage> => {
   const { keyword, sort, cursor, recentVersion } = request;
-  const page = USE_SEARCH_MOCK
+  const page = isSearchMock()
     ? await mockSearch({ requestId, ...request })
     : await api.get<SearchResponse>(BASE, {
         params: { keyword, sort, cursor, size: SEARCH_PAGE_SIZE },
@@ -302,7 +302,7 @@ export const recordSearchSelection = (
   productId: string,
   source: 'RESULTS' | 'AUTOCOMPLETE',
 ) => {
-  if (USE_SEARCH_MOCK || !queryId || !selectionToken) return;
+  if (isSearchMock() || !queryId || !selectionToken) return;
   void api
     .post<null>(`${BASE}/selections`, { queryId, productId, source, selectionToken })
     .catch(() => undefined);

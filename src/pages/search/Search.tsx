@@ -200,7 +200,7 @@ function SearchHome({ onSearch }: Pick<KeywordProps, 'onSearch'>) {
 }
 
 function Suggestions({ keyword, onSearch }: KeywordProps) {
-  const { data } = useQuery({
+  const { data, isPlaceholderData } = useQuery({
     ...searchQueries.autocomplete(keyword),
     enabled: keyword.length > 0,
     placeholderData: keepPreviousData,
@@ -218,7 +218,10 @@ function Suggestions({ keyword, onSearch }: KeywordProps) {
         <li key={`product-${productId}`}>
           <S.ProductRow
             to={`/product/${encodeURIComponent(productId)}`}
-            onClick={() => recordSearchSelection(data, productId, 'AUTOCOMPLETE')}
+            onClick={() => {
+              // 이전 검색어 추천이 잠깐 남아 있을 때는 구 토큰으로 선택 기록을 보내지 않음
+              if (!isPlaceholderData) recordSearchSelection(data, productId, 'AUTOCOMPLETE');
+            }}
           >
             <S.Thumb>{imageUrl && <img src={imageUrl} alt="" />}</S.Thumb>
             <S.RowText>
