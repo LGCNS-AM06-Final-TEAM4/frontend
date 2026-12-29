@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useRef, type KeyboardEvent } from 'react';
 import { generatePath, useNavigate, useSearchParams } from 'react-router';
 import EmptyState from '@/components/EmptyState';
 import Skeleton from '@/components/Skeleton';
@@ -29,6 +30,8 @@ export default function MyCombos() {
     enabled: tab === 'saved',
   });
 
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
   const selectTab = (id: (typeof TABS)[number]['id']) =>
     setSearchParams(
       (current) => {
@@ -40,6 +43,21 @@ export default function MyCombos() {
       { replace: true },
     );
 
+  const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const current = TABS.findIndex(({ id }) => id === tab);
+    const last = TABS.length - 1;
+    const target = {
+      ArrowLeft: current === 0 ? last : current - 1,
+      ArrowRight: current === last ? 0 : current + 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    selectTab(TABS[target].id);
+    tabRefs.current[target]?.focus();
+  };
+
   const renderSaved = () => {
     if (isPending) {
       return (
@@ -47,7 +65,7 @@ export default function MyCombos() {
           {Array.from({ length: SKELETON_COUNT }, (_, index) => (
             <S.SkeletonCard key={index}>
               <S.SkeletonThumbnail>
-                <Skeleton shape="box" width="100%" height="100%" />
+                <S.ThumbnailSkeleton shape="box" width="100%" height="100%" />
               </S.SkeletonThumbnail>
               <S.SkeletonInfo>
                 <Skeleton width="100%" />
@@ -106,15 +124,19 @@ export default function MyCombos() {
     <S.Page>
       <TopBar title={MY_COMBO_COPY.title} background="gray" />
       <S.Content>
-        <S.TabList role="tablist" aria-label={MY_COMBO_COPY.tabsLabel}>
-          {TABS.map(({ id, label }) => (
+        <S.TabList role="tablist" aria-label={MY_COMBO_COPY.tabsLabel} onKeyDown={onTabKeyDown}>
+          {TABS.map(({ id, label }, index) => (
             <S.Tab
               key={id}
+              ref={(node) => {
+                tabRefs.current[index] = node;
+              }}
               type="button"
               role="tab"
               id={`my-combo-tab-${id}`}
+              tabIndex={tab === id ? 0 : -1}
               aria-selected={tab === id}
-              aria-controls={`my-combo-panel-${id}`}
+              aria-controls={tab === id ? `my-combo-panel-${id}` : undefined}
               $active={tab === id}
               onClick={() => selectTab(id)}
             >
