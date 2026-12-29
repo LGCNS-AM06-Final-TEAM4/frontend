@@ -1,4 +1,5 @@
 import styled from 'styled-components';
+import BaseComboImage from '@/components/ComboImage';
 import MoleSticker from '@/components/MoleSticker';
 
 const COMBO_GRADIENT_END = 'rgb(17 17 17 / 60%)';
@@ -184,16 +185,10 @@ export const ComboThumb = styled.li`
   }
 `;
 
-export const ComboImage = styled.img`
+export const ComboImage = styled(BaseComboImage)`
   width: 100%;
   height: 100%;
   object-fit: cover;
-`;
-
-export const ComboImagePlaceholder = styled.div`
-  width: 100%;
-  height: 100%;
-  background-color: ${({ theme }) => theme.colors.grayScale.gy200};
 `;
 
 export const ComboInfo = styled.div`
