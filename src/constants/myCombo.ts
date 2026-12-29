@@ -10,6 +10,13 @@ export const MY_COMBO_COPY = {
   draftEmptyTitle: '임시 저장한 조합이 없어요',
   draftEmptyDescription: 'AI와 함께 조합을 만들어 보세요',
   startAiCart: 'AI 장보기 시작',
+  edit: '편집',
+  done: '완료',
+  selectAll: '전체 선택',
+  selectedCount: (selected: number, total: number) => `${selected}/${total}`,
+  select: (title: string) => `${title} 선택`,
+  delete: '삭제',
+  deleteTitle: (count: number) => `조합 ${count}개를 삭제할까요?`,
   loadError: '나만의 조합을 불러오지 못했어요',
   retry: '다시 시도',
 } as const;
