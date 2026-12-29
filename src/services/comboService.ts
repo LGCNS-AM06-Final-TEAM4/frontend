@@ -1,5 +1,6 @@
 import { MY_COMBO_DRAFT_POLICY } from '@/constants/myCombo';
-import { api, ApiError } from '@/lib';
+import { api, ApiError, CLIENT_ERROR_CODE } from '@/lib';
+import { DEFAULT_MESSAGE } from '@/lib/apiError';
 import { generateIdempotencyKey } from '@/lib/idempotency';
 import { addCartCombination, addMockCartCombination } from '@/services/cartService';
 import { checkoutDirect, type DirectCheckoutResponse } from '@/services/orderService';
@@ -98,6 +99,17 @@ let conflictOnce = false;
 
 const delay = () => new Promise((resolve) => setTimeout(resolve, MOCK_DELAY));
 
+const delayInSession = async () => {
+  const session = useAuthStore.getState().sessionGeneration;
+  await delay();
+  if (useAuthStore.getState().sessionGeneration !== session) {
+    throw new ApiError(
+      CLIENT_ERROR_CODE.SESSION_CHANGED,
+      DEFAULT_MESSAGE[CLIENT_ERROR_CODE.SESSION_CHANGED],
+    );
+  }
+};
+
 const findCombo = (comboId: string) => {
   const combo = mockCombos.get(comboId);
   if (!combo) throw new ApiError('COMBO_NOT_FOUND', '조합을 찾을 수 없어요', 404);
@@ -145,7 +157,7 @@ export const updateCombo = async (
   draft: ComboDraft & { version: number },
   { mock }: { mock?: 'save-error' | 'conflict' | null } = {},
 ): Promise<Combo> => {
-  await delay();
+  await delayInSession();
   if (mock === 'save-error') throw new ApiError('INTERNAL_ERROR', '저장하지 못했어요', 500);
   const combo = findCombo(comboId);
   if (mock === 'conflict' && !conflictOnce) {
@@ -201,7 +213,7 @@ export const searchProducts = async (query: string): Promise<ComboCandidate[]> =
 
 // TODO: combination-service 내 조합 저장 API(FN-CMB-027) 나오면 api.post로 교체
 export const saveToMyCombos = async (comboId: string) => {
-  await delay();
+  await delayInSession();
   const combo = findCombo(comboId);
   combo.savedToMyCombos = true;
   addMockMyCombo({
@@ -277,7 +289,7 @@ export const buyCombo = async (
   if (!USE_COMBO_MOCK) {
     return checkoutDirect({ combinationId: comboId, allergyWarningConfirmed }, idempotencyKey);
   }
-  await delay();
+  await delayInSession();
   const combo = findCombo(comboId);
   assertNotEmpty(combo);
   const id = `mock-${Date.now()}`;
@@ -301,6 +313,13 @@ export interface GenerationJob {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const mockJobs = new Map<string, GenerationJob>();
+
+useAuthStore.subscribe((state, prev) => {
+  if (state.sessionGeneration === prev.sessionGeneration) return;
+  mockCombos.clear();
+  MOCK_COMBOS.forEach((combo) => mockCombos.set(combo.id, structuredClone(combo)));
+  mockJobs.clear();
+});
 
 const createMockCombination = (eventCardId: string, title: string) => {
   const template = MOCK_COMBOS[0];
@@ -336,7 +355,7 @@ export const requestCombination = async ({
       { headers: { 'Idempotency-Key': generateIdempotencyKey() } },
     );
   }
-  await delay();
+  await delayInSession();
   const jobId = `job-${Date.now()}`;
   const resultId = createMockCombination(eventCardId, title);
   mockJobs.set(jobId, { jobId, status: 'SUCCEEDED', resultId, errorCode: null });
