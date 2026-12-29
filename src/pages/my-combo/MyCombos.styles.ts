@@ -96,7 +96,6 @@ export const SkeletonThumbnail = styled.span`
   aspect-ratio: 163 / 122;
 `;
 
-// 공통 Skeleton box는 r16이라 카드 이미지에 맞춰 r12로 덮어씀
 export const ThumbnailSkeleton = styled(Skeleton)`
   border-radius: ${({ theme }) => theme.radius.r12};
 `;
