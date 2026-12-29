@@ -1,4 +1,9 @@
-import { ApiError } from '@/lib';
+import { MY_COMBO_DRAFT_POLICY } from '@/constants/myCombo';
+import { api, ApiError } from '@/lib';
+import { generateIdempotencyKey } from '@/lib/idempotency';
+import { addCartCombination, addMockCartCombination } from '@/services/cartService';
+import { checkoutDirect, type DirectCheckoutResponse } from '@/services/orderService';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { MOCK_ALTERNATIVES, MOCK_COMBOS, MOCK_COMPOSITIONS, MOCK_SEARCH_POOL } from '@/mocks/combo';
 import { addMockMyCombo, isDeletedMockMyCombo, isMockMyCombo } from './comboDetailService';
 
@@ -223,21 +228,142 @@ export const saveToMyCombos = async (comboId: string) => {
   });
 };
 
-// TODO: 2.9.17 cartService 머지 후 장바구니 담기 API로 교체
+// TODO: #108에서 상황 요청, 조합 조회와 수정, 장바구니 조회 실API를 붙인 뒤 VITE_USE_REAL_API 기준으로 바꾸기
+export const USE_COMBO_MOCK = true;
+
 const assertNotEmpty = (combo: Combo) => {
   if (activeProductIds(combo.sections).length === 0) {
     throw new ApiError('COMBO_EMPTY', '담긴 상품이 없어요', 400);
   }
 };
 
-export const addComboToCart = async (comboId: string) => {
-  await delay();
-  assertNotEmpty(findCombo(comboId));
+const activeItems = (combo: Combo) =>
+  combo.sections.flatMap(({ items }) => items).filter(({ removed }) => !removed);
+
+export const addComboToCart = async (comboId: string, { allergyWarningConfirmed = false } = {}) => {
+  if (!USE_COMBO_MOCK) {
+    return addCartCombination({
+      sourceType: 'AI_COMBINATION',
+      sourceId: comboId,
+      allergyWarningConfirmed,
+    });
+  }
+  const combo = findCombo(comboId);
+  assertNotEmpty(combo);
+  return addMockCartCombination({
+    comboId,
+    title: combo.title,
+    author: useAuthStore.getState().nickname ?? '',
+    items: activeItems(combo).map(({ productId, name, price, quantity, image }) => ({
+      productId,
+      name,
+      price,
+      quantity,
+      image,
+    })),
+  });
 };
 
-// TODO: 2.9.18 orderService 머지 후 바로 구매 API로 교체
-export const buyCombo = async (comboId: string) => {
+export const buyCombo = async (
+  comboId: string,
+  {
+    idempotencyKey,
+    allergyWarningConfirmed = false,
+  }: {
+    idempotencyKey: string;
+    allergyWarningConfirmed?: boolean;
+  },
+): Promise<DirectCheckoutResponse> => {
+  if (!USE_COMBO_MOCK) {
+    return checkoutDirect({ combinationId: comboId, allergyWarningConfirmed }, idempotencyKey);
+  }
   await delay();
-  assertNotEmpty(findCombo(comboId));
-  return { orderId: `mock-${Date.now()}` };
+  const combo = findCombo(comboId);
+  assertNotEmpty(combo);
+  const id = `mock-${Date.now()}`;
+  return {
+    orderId: id,
+    orderedAt: new Date().toISOString(),
+    paidAmount: sumItems(combo.sections),
+    excludedItems: [],
+    purchaseCombinationId: `pc-${id}`,
+  };
+};
+
+export type GenerationJobStatus = 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED';
+
+export interface GenerationJob {
+  jobId: string;
+  status: GenerationJobStatus;
+  resultId: string | null;
+  errorCode: string | null;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const mockJobs = new Map<string, GenerationJob>();
+
+const createMockCombination = (eventCardId: string, title: string) => {
+  const template = MOCK_COMBOS[0];
+  const id = `${eventCardId}-${Date.now()}`;
+  const now = Date.now();
+  mockCombos.set(id, {
+    ...structuredClone(template),
+    id,
+    title,
+    version: 1,
+    savedToMyCombos: false,
+    updatedAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + MY_COMBO_DRAFT_POLICY.keepDays * DAY_MS).toISOString(),
+  });
+  MOCK_COMPOSITIONS[id] = structuredClone(MOCK_COMPOSITIONS[MOCK_COMBOS[0].id]);
+  return id;
+};
+
+// TODO: 실API만 쓰게 되면 목업 분기(draft-1 구성 복사) 지우기
+export const requestCombination = async ({
+  requestId,
+  eventCardId,
+  title,
+}: {
+  requestId: string;
+  eventCardId: string;
+  title: string;
+}): Promise<Pick<GenerationJob, 'jobId' | 'status'>> => {
+  if (!USE_COMBO_MOCK) {
+    return api.post<Pick<GenerationJob, 'jobId' | 'status'>>(
+      '/v1/combinations',
+      { requestId, eventCardId },
+      { headers: { 'Idempotency-Key': generateIdempotencyKey() } },
+    );
+  }
+  await delay();
+  const jobId = `job-${Date.now()}`;
+  const resultId = createMockCombination(eventCardId, title);
+  mockJobs.set(jobId, { jobId, status: 'SUCCEEDED', resultId, errorCode: null });
+  return { jobId, status: 'RUNNING' };
+};
+
+export const getGenerationJob = async (jobId: string): Promise<GenerationJob> => {
+  if (!USE_COMBO_MOCK) return api.get<GenerationJob>(`/v1/ai-shopping/jobs/${jobId}`);
+  await delay();
+  const job = mockJobs.get(jobId);
+  if (!job) throw new ApiError('JOB_NOT_FOUND', '조합을 만드는 작업을 찾지 못했어요', 404);
+  return job;
+};
+
+const JOB_POLL_MS = 1000;
+const JOB_TIMEOUT_MS = 60 * 1000;
+
+export const waitForCombination = async (jobId: string, signal?: AbortSignal) => {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < JOB_TIMEOUT_MS) {
+    if (signal?.aborted) throw new ApiError('CANCELED', '요청이 취소됐어요');
+    const job = await getGenerationJob(jobId);
+    if (job.status === 'SUCCEEDED' && job.resultId) return job.resultId;
+    if (job.status === 'FAILED' || job.status === 'CANCELLED') {
+      throw new ApiError(job.errorCode ?? 'COMBINATION_FAILED', '조합을 만들지 못했어요', 500);
+    }
+    await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
+  }
+  throw new ApiError('COMBINATION_TIMEOUT', '조합을 만드는 데 시간이 오래 걸리고 있어요', 504);
 };
