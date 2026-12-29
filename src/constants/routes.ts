@@ -9,6 +9,8 @@ export const ROUTES = {
   ONBOARDING_TASTE: '/onboarding/taste',
   ONBOARDING_DONE: '/onboarding/done',
   HOME: '/home',
+  SEARCH: '/search',
+  SEARCH_RESULT: '/search/result',
   AI_CART: '/ai-cart',
   AI_CART_LISTENING: '/ai-cart/listening',
   AI_CART_CONFIRM: '/ai-cart/confirm',

@@ -1,3 +1,5 @@
+import type { SearchSort } from '@/constants/search';
+
 export interface ProductListFilter {
   feed?: 'popular' | 'taste';
   categoryId?: string | null;
@@ -13,6 +15,11 @@ export interface HomeProductsFilter {
   snapshotVersion: string;
   categoryId: string | null;
   anchorProductId: string | null;
+}
+
+export interface SearchResultsQueryKeyParams {
+  keyword: string;
+  sort: SearchSort;
 }
 
 export const queryKeys = {
@@ -34,6 +41,14 @@ export const queryKeys = {
   },
   wishes: {
     status: (productId: string) => ['wishes', 'status', productId] as const,
+  },
+  search: {
+    all: ['search'] as const,
+    recentKeywords: () => [...queryKeys.search.all, 'recent-keywords'] as const,
+    popular: () => [...queryKeys.search.all, 'popular'] as const,
+    autocomplete: (keyword: string) => [...queryKeys.search.all, 'autocomplete', keyword] as const,
+    results: (params: SearchResultsQueryKeyParams) =>
+      [...queryKeys.search.all, 'results', params] as const,
   },
   home: {
     all: ['home'] as const,

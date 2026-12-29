@@ -8,6 +8,7 @@ interface SelectMenuProps<T extends string> {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
+  onOpenChange?: (open: boolean) => void;
   align?: 'start' | 'end';
 }
 
@@ -16,10 +17,11 @@ export default function SelectMenu<T extends string>({
   options,
   value,
   onChange,
+  onOpenChange,
   align = 'end',
 }: SelectMenuProps<T>) {
   return (
-    <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Root modal={false} onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <S.Content align={align} sideOffset={8}>
