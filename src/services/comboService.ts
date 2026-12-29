@@ -6,11 +6,13 @@ import { addCartCombination, addMockCartCombination } from '@/services/cartServi
 import { checkoutDirect, type DirectCheckoutResponse } from '@/services/orderService';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { MOCK_ALTERNATIVES, MOCK_COMBOS, MOCK_COMPOSITIONS, MOCK_SEARCH_POOL } from '@/mocks/combo';
+import { pickFallbackImage } from '@/utils/comboImage';
 import {
   addMockMyCombo,
   isDeletedMockMyCombo,
   isMockMyCombo,
   upsertMockMyCombo,
+  withMockImageFallbacks,
 } from './comboDetailService';
 
 export interface ComboProduct {
@@ -52,7 +54,8 @@ export interface Combo {
 export interface DraftCombo {
   id: string;
   title: string;
-  image?: string;
+  image?: string | null;
+  fallbackImageUrl: string | null;
   itemCount: number;
   totalPrice: number;
   updatedAt: string;
@@ -132,14 +135,16 @@ export const getCombo = async (comboId: string): Promise<Combo> => {
 };
 
 // TODO: 임시 저장 목록 API(ORD-023) 나오면 api.get과 커서 페이지네이션으로 교체
-export const getDraftCombos = async ({ empty = false, fail = false } = {}): Promise<
-  DraftCombo[]
-> => {
+export const getDraftCombos = async ({
+  empty = false,
+  fail = false,
+  imageFallback = false,
+} = {}): Promise<DraftCombo[]> => {
   await delay();
   if (fail) throw new ApiError('DRAFT_COMBOS_FAILED', '임시 저장한 조합을 불러오지 못했어요', 500);
   if (empty) return [];
   const now = Date.now();
-  return [...mockCombos.values()]
+  const drafts = [...mockCombos.values()]
     .filter(
       ({ id, expiresAt, savedToMyCombos }) =>
         !(savedToMyCombos && isMockMyCombo(id)) &&
@@ -151,11 +156,13 @@ export const getDraftCombos = async ({ empty = false, fail = false } = {}): Prom
       id,
       title,
       image,
+      fallbackImageUrl: pickFallbackImage(sections.flatMap(({ items }) => items)),
       itemCount: activeProductIds(sections).length,
       totalPrice: sumItems(sections),
       updatedAt,
       expiresAt,
     }));
+  return imageFallback ? withMockImageFallbacks(drafts) : drafts;
 };
 
 // TODO: combination-service 조합 수정 API(FN-CMB-020, PUT) 나오면 교체, 금액 단계를 바꾸면 서버가 구성을 다시 짠다고 가정

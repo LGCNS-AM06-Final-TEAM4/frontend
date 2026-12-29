@@ -7,6 +7,7 @@ import ThumbsUpIcon from '@/assets/icons/thumbs-up.svg?react';
 import TrashIcon from '@/assets/icons/trash.svg?react';
 import defaultAvatar from '@/assets/images/mole/default-avatar.webp';
 import Button from '@/components/Button';
+import ComboImage from '@/components/ComboImage';
 import EmptyState from '@/components/EmptyState';
 import Modal from '@/components/Modal';
 import PageLoading from '@/components/PageLoading';
@@ -32,6 +33,7 @@ import {
 } from '@/services/comboDetailService';
 import { toast } from '@/stores/useToastStore';
 import { hasPreviousHistory } from '@/utils/history';
+import { pickFallbackImage } from '@/utils/comboImage';
 import { formatPrice } from '../ai-cart/combo/formatPrice';
 import * as S from './ComboDetail.styles';
 
@@ -213,7 +215,9 @@ export default function ComboDetail() {
         }
       />
       <S.Content>
-        <S.Hero>{image && <img src={image} alt="" />}</S.Hero>
+        <S.Hero>
+          <ComboImage src={image} fallbackSrc={pickFallbackImage(items)} />
+        </S.Hero>
 
         {shared ? (
           <S.Intro>

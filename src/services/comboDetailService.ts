@@ -1,5 +1,6 @@
 import { ApiError } from '@/lib';
 import { MOCK_COMBO_DETAILS } from '@/mocks/comboDetail';
+import { pickFallbackImage } from '@/utils/comboImage';
 
 export interface ComboDetailItem {
   id: string;
@@ -81,12 +82,28 @@ export const addComboDetailToCart = async (comboId: string) => {
 export interface MyCombo {
   id: string;
   title: string;
-  image?: string;
+  image?: string | null;
+  fallbackImageUrl: string | null;
   itemCount: number;
   totalPrice: number;
   shared: boolean;
   paid: boolean;
 }
+
+export const MOCK_BROKEN_IMAGE = '/mock-broken-image.webp';
+
+// TODO: 실API 응답의 fallbackImageUrl을 쓰게 되면 지우기 (대표 사진 없음, 둘 다 없음, 깨진 주소 순서로 확인용)
+export const withMockImageFallbacks = <
+  T extends { image?: string | null; fallbackImageUrl: string | null },
+>(
+  list: T[],
+): T[] =>
+  list.map((item, index) => {
+    if (index === 0) return { ...item, image: null };
+    if (index === 1) return { ...item, image: null, fallbackImageUrl: null };
+    if (index === 2) return { ...item, image: MOCK_BROKEN_IMAGE };
+    return item;
+  });
 
 const removedFromMyCombos = new Set<string>();
 
@@ -124,21 +141,27 @@ export const isMockMyCombo = (comboId: string) =>
 export const isDeletedMockMyCombo = (comboId: string) => deletedMyCombos.has(comboId);
 
 // TODO: combination-service 나만의 조합 목록 API(FN-MY-015) 나오면 api.get으로 교체
-export const getMyCombos = async ({ empty = false, fail = false } = {}): Promise<MyCombo[]> => {
+export const getMyCombos = async ({
+  empty = false,
+  fail = false,
+  imageFallback = false,
+} = {}): Promise<MyCombo[]> => {
   await delay();
   if (fail) throw new ApiError('MY_COMBOS_FAILED', '나만의 조합을 불러오지 못했어요', 500);
   if (empty) return [];
-  return [...mockDetails.values()]
+  const combos = [...mockDetails.values()]
     .filter(({ id, isMine }) => isMine && !removedFromMyCombos.has(id))
     .map(({ id, title, image, items, shared, paidAt }) => ({
       id,
       title,
       image,
+      fallbackImageUrl: pickFallbackImage(items),
       itemCount: items.length,
       totalPrice: sumComboDetail(items),
       shared,
       paid: !!paidAt,
     }));
+  return imageFallback ? withMockImageFallbacks(combos) : combos;
 };
 
 // TODO: combination-service 나만의 조합 선택 삭제 API 나오면 api.delete로 교체
