@@ -7,6 +7,7 @@ import ThumbsUpIcon from '@/assets/icons/thumbs-up.svg?react';
 import TrashIcon from '@/assets/icons/trash.svg?react';
 import defaultAvatar from '@/assets/images/mole/default-avatar.webp';
 import Button from '@/components/Button';
+import ComboImage from '@/components/ComboImage';
 import EmptyState from '@/components/EmptyState';
 import Modal from '@/components/Modal';
 import PageLoading from '@/components/PageLoading';
@@ -213,7 +214,9 @@ export default function ComboDetail() {
         }
       />
       <S.Content>
-        <S.Hero>{image && <img src={image} alt="" />}</S.Hero>
+        <S.Hero>
+          <ComboImage src={image} fallbackSrc={items.find((item) => item.image)?.image} />
+        </S.Hero>
 
         {shared ? (
           <S.Intro>

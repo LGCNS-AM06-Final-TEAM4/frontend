@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import styled, { css } from 'styled-components';
+import ComboImage from '@/components/ComboImage';
 import Skeleton from '@/components/Skeleton';
 
 export const Page = styled.div`
@@ -176,7 +177,7 @@ export const ExpiryChip = styled.span<{ $lastDay: boolean }>`
   backdrop-filter: blur(0.25rem);
 `;
 
-export const Thumbnail = styled.img`
+export const Thumbnail = styled(ComboImage)`
   width: 100%;
   aspect-ratio: 163 / 122;
   object-fit: cover;

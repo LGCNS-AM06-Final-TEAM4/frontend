@@ -326,7 +326,14 @@ export default function ComboEditor({
   return (
     <S.Page>
       <S.Hero>
-        {combo.image && <S.HeroImage src={combo.image} alt="" />}
+        <S.HeroImage
+          src={combo.image}
+          fallbackSrc={
+            draft.sections
+              .flatMap(({ items }) => items)
+              .find(({ image, removed }) => image && !removed)?.image
+          }
+        />
         <S.Scrim aria-hidden />
         <TopBar
           transparent

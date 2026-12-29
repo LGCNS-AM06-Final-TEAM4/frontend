@@ -41,7 +41,7 @@ export default function PopularCarousel() {
     >
       {MOCK_POPULAR_COMBOS.map(({ id, title, likes, image }) => (
         <S.ComboThumb key={id}>
-          {image ? <S.ComboImage src={image} alt="" /> : <S.ComboImagePlaceholder aria-hidden />}
+          <S.ComboImage src={image} />
           <S.ComboInfo>
             <S.ComboTitle>{title}</S.ComboTitle>
             <S.ComboLikes>
