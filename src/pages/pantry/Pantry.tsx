@@ -129,7 +129,6 @@ export default function Pantry() {
         setDraft((current) => (current && isSameSet(current, submitted) ? null : current));
         toast(PANTRY_TOAST_COPY.saved, { type: 'saved' });
       },
-      // 화면을 떠난 뒤 실패하면 다른 화면에 토스트가 뜨지 않게 호출부에서 처리
       onError: () => toast(PANTRY_TOAST_COPY.saveFailed, { type: 'danger' }),
     });
   };
@@ -260,7 +259,7 @@ export default function Pantry() {
         </form>
 
         {searching ? (
-          search.isError && results === undefined ? (
+          query === keyword && search.isError && !search.isFetching && results === undefined ? (
             <EmptyState
               size="inline"
               pose="surprised"
@@ -402,7 +401,6 @@ export default function Pantry() {
       </S.Content>
 
       <S.Footer ref={footerRef}>
-        {/* 저장 중에는 disabled 대신 aria-disabled로 두어 실패해도 포커스가 버튼에 남게 함 (중복 저장은 onSave에서 막음) */}
         <Button
           ref={saveButtonRef}
           disabled={!dirty}

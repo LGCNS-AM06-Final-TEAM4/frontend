@@ -59,7 +59,6 @@ export const Search = styled.div`
   box-shadow: ${({ theme }) => theme.dropShadow.ds200};
 `;
 
-// 지우기 버튼은 label 밖에 두고, 아이콘과 입력만 label로 묶음
 export const SearchField = styled.label`
   display: flex;
   flex: 1;
@@ -103,7 +102,6 @@ export const ClearButton = styled.button`
   height: 1.25rem;
   color: ${({ theme }) => theme.colors.grayScale.gy400};
 
-  /* 보이는 크기는 20 그대로 두고 누르는 영역만 44로 넓힘 */
   &::before {
     position: absolute;
     inset: -0.75rem;
