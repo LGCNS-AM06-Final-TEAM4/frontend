@@ -148,10 +148,13 @@ export default function ComboEditor({
       queryClient.setQueryData<Combo>(detailKey, (cached) =>
         cached ? { ...cached, savedToMyCombos: true } : cached,
       );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.all });
       toast(COMBO_TOAST_COPY.savedToMyCombos, {
         type: 'positive',
-        // TODO: 나만의 조합 화면이 생기면 그 경로로 교체
-        action: { label: COMBO_TOAST_COPY.viewMyCombos, onClick: () => navigate(ROUTES.MYPAGE) },
+        action: {
+          label: COMBO_TOAST_COPY.viewMyCombos,
+          onClick: () => navigate(ROUTES.MY_PICKLIST),
+        },
       });
     },
     onError: (error) => toast(toApiError(error).message, { type: 'danger' }),

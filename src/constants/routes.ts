@@ -23,5 +23,6 @@ export const ROUTES = {
   COMMUNITY: '/community',
   COMBO_DETAIL: '/combo/:comboId',
   MYPAGE: '/mypage',
+  MY_PICKLIST: '/my/picklist',
   ORDER_COMPLETE: '/orders/:orderId/complete',
 } as const;

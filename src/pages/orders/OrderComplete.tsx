@@ -18,8 +18,10 @@ export default function OrderComplete() {
       title={copy.title}
       description={copy.description}
       actionLabel={copy.action}
-      // TODO: 나만의 조합, 주문 상세 화면이 생기면 각 경로로 교체
-      onAction={() => navigate(ROUTES.MYPAGE, { replace: true })}
+      // TODO: 주문 상세 화면이 생기면 general도 그 경로로 교체
+      onAction={() =>
+        navigate(state.kind === 'combo' ? ROUTES.MY_PICKLIST : ROUTES.MYPAGE, { replace: true })
+      }
     />
   );
 }
