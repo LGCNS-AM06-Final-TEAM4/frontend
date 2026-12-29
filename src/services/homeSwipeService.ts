@@ -1,4 +1,5 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
+import { api } from '@/lib';
 import { generateIdempotencyKey } from '@/lib/idempotency';
 import { queryKeys } from '@/lib/queryKeys';
 import type { DislikeReason, SwipeDirection, SwipeFeed } from '@/stores/useSwipeStore';
@@ -102,6 +103,12 @@ export type HomeDailySummary = {
 };
 export type HomeEndPreview = 'end' | 'end-empty' | 'end-null';
 
+const FALLBACK_CATEGORIES: HomeCategory[] = [{ categoryId: null, name: '전체', order: 0 }];
+
+const isHomeCategoriesMock = () =>
+  import.meta.env.VITE_USE_REAL_API !== 'true' ||
+  (import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock'));
+
 const loadMock = async () =>
   import.meta.env.DEV ? (await import('./homeSwipeMock')).mockHomeSwipe : null;
 
@@ -121,13 +128,20 @@ export const changeHomeScope = async (p: HomeScopeRequest): Promise<HomeSession>
 };
 
 export const homeSwipeQueries = {
-  categories: () =>
-    queryOptions({
-      queryKey: queryKeys.home.categories(),
-      queryFn: async (): Promise<HomeCategory[]> =>
-        (await loadMock())?.fetchCategories() ?? [{ categoryId: null, name: '전체', order: 0 }],
+  categories: (mock?: boolean) => {
+    const useMock = mock ?? isHomeCategoriesMock();
+    return queryOptions({
+      queryKey: useMock
+        ? ([...queryKeys.home.categories(), 'mock'] as const)
+        : queryKeys.home.categories(),
+      queryFn: async (): Promise<HomeCategory[]> => {
+        if (useMock) return (await loadMock())?.fetchCategories() ?? FALLBACK_CATEGORIES;
+        const response = await api.get<{ items?: HomeCategory[] }>('/v1/home/categories');
+        return response?.items?.length ? response.items : FALLBACK_CATEGORIES;
+      },
       staleTime: Infinity,
-    }),
+    });
+  },
   session: (scope: HomeScope) =>
     queryOptions({
       queryKey: queryKeys.home.session(),
