@@ -24,6 +24,7 @@ import {
   updateCombo,
 } from '@/services/comboService';
 import { toast } from '@/stores/useToastStore';
+import { waitForHistorySettle } from '@/utils/history';
 import BudgetStepper from './BudgetStepper';
 import * as S from './ComboEditor.styles';
 import ComboItemRow from './ComboItemRow';
@@ -34,8 +35,6 @@ import TitleField from './TitleField';
 
 type SaveMock = 'save-error' | 'conflict' | null;
 
-const HISTORY_SETTLE_MS = 150;
-
 const toComboProduct = (candidate: ComboCandidate, quantity = 1): ComboProduct => ({
   id: `ci-${candidate.productId}-${Date.now()}`,
   productId: candidate.productId,
@@ -45,17 +44,6 @@ const toComboProduct = (candidate: ComboCandidate, quantity = 1): ComboProduct =
   image: candidate.image,
   allergen: candidate.allergen,
 });
-
-const waitForHistorySettle = () =>
-  new Promise<void>((resolve) => {
-    const done = () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('popstate', done);
-      resolve();
-    };
-    const timer = window.setTimeout(done, HISTORY_SETTLE_MS);
-    window.addEventListener('popstate', done);
-  });
 
 interface ComboEditorProps {
   combo: Combo;
