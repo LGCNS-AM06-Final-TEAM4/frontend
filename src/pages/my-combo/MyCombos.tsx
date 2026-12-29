@@ -8,7 +8,7 @@ import Modal from '@/components/Modal';
 import Skeleton from '@/components/Skeleton';
 import TopBar from '@/components/TopBar';
 import { COMBO_DELETE_COPY, COMBO_DETAIL_TOAST_COPY } from '@/constants/comboDetail';
-import { MY_COMBO_COPY } from '@/constants/myCombo';
+import { FROM_MY_COMBOS_STATE, MY_COMBO_COPY } from '@/constants/myCombo';
 import { ROUTES } from '@/constants/routes';
 import { useToastAbove } from '@/hooks/useToastAbove';
 import { queryKeys } from '@/lib';
@@ -270,7 +270,12 @@ export default function MyCombos() {
                   {content}
                 </S.SelectCard>
               ) : (
-                <S.Card to={generatePath(ROUTES.COMBO_DETAIL, { comboId: id })}>{content}</S.Card>
+                <S.Card
+                  to={generatePath(ROUTES.COMBO_DETAIL, { comboId: id })}
+                  state={FROM_MY_COMBOS_STATE}
+                >
+                  {content}
+                </S.Card>
               )}
             </li>
           );
