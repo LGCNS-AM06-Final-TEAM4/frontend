@@ -90,20 +90,30 @@ export interface MyCombo {
 
 const removedFromMyCombos = new Set<string>();
 
+const deletedMyCombos = new Set<string>();
+
 const removeFromMyCombos = (comboId: string) => {
-  if (mockDetails.get(comboId)?.shared) removedFromMyCombos.add(comboId);
-  else mockDetails.delete(comboId);
+  if (mockDetails.get(comboId)?.shared) {
+    removedFromMyCombos.add(comboId);
+    return;
+  }
+  mockDetails.delete(comboId);
+  deletedMyCombos.add(comboId);
 };
 
 // TODO: 나만의 조합 저장 API가 생기면 지우기 (AI 조합 목업 저장을 나만의 조합 목업에도 남김)
 export const addMockMyCombo = (detail: ComboDetail) => {
   removedFromMyCombos.delete(detail.id);
+  deletedMyCombos.delete(detail.id);
   if (!mockDetails.has(detail.id)) mockDetails.set(detail.id, structuredClone(detail));
 };
 
 // TODO: 나만의 조합 저장 API가 생기면 지우기
 export const isMockMyCombo = (comboId: string) =>
   mockDetails.has(comboId) && !removedFromMyCombos.has(comboId);
+
+// TODO: 나만의 조합 저장 API가 생기면 지우기
+export const isDeletedMockMyCombo = (comboId: string) => deletedMyCombos.has(comboId);
 
 // TODO: combination-service 나만의 조합 목록 API(FN-MY-015) 나오면 api.get으로 교체
 export const getMyCombos = async ({ empty = false, fail = false } = {}): Promise<MyCombo[]> => {

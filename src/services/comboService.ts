@@ -1,6 +1,6 @@
 import { ApiError } from '@/lib';
 import { MOCK_ALTERNATIVES, MOCK_COMBOS, MOCK_COMPOSITIONS, MOCK_SEARCH_POOL } from '@/mocks/combo';
-import { addMockMyCombo, isMockMyCombo } from './comboDetailService';
+import { addMockMyCombo, isDeletedMockMyCombo, isMockMyCombo } from './comboDetailService';
 
 export interface ComboProduct {
   id: string;
@@ -33,6 +33,16 @@ export interface Combo {
   reason: string;
   sections: ComboSection[];
   pantryExcluded: string[];
+  updatedAt?: string;
+}
+
+export interface DraftCombo {
+  id: string;
+  title: string;
+  image?: string;
+  itemCount: number;
+  totalPrice: number;
+  updatedAt: string;
 }
 
 export interface ComboDraftSection {
@@ -95,6 +105,41 @@ export const getCombo = async (comboId: string): Promise<Combo> => {
   return structuredClone(combo);
 };
 
+// TODO: combination-service 임시 저장 목록 API(FN-MY-036) 나오면 api.get으로 교체
+export const getDraftCombos = async ({
+  empty = false,
+  fail = false,
+  keepDays,
+  maxCount,
+}: {
+  empty?: boolean;
+  fail?: boolean;
+  keepDays: number;
+  maxCount: number;
+}): Promise<DraftCombo[]> => {
+  await delay();
+  if (fail) throw new ApiError('DRAFT_COMBOS_FAILED', '임시 저장한 조합을 불러오지 못했어요', 500);
+  if (empty) return [];
+  const expiredBefore = Date.now() - keepDays * 24 * 60 * 60 * 1000;
+  return [...mockCombos.values()]
+    .filter(({ id, updatedAt, savedToMyCombos }) => {
+      const time = updatedAt ? Date.parse(updatedAt) : NaN;
+      return (
+        !(savedToMyCombos && isMockMyCombo(id)) && !isDeletedMockMyCombo(id) && time > expiredBefore
+      );
+    })
+    .sort((a, b) => Date.parse(b.updatedAt ?? '') - Date.parse(a.updatedAt ?? ''))
+    .slice(0, maxCount)
+    .map(({ id, title, image, sections, updatedAt }) => ({
+      id,
+      title,
+      image,
+      itemCount: activeProductIds(sections).length,
+      totalPrice: sumItems(sections),
+      updatedAt: updatedAt ?? '',
+    }));
+};
+
 // TODO: combination-service 조합 수정 API(FN-CMB-020, PUT) 나오면 교체, 금액 단계를 바꾸면 서버가 구성을 다시 짠다고 가정
 export const updateCombo = async (
   comboId: string,
@@ -114,6 +159,9 @@ export const updateCombo = async (
   }
   const recomposed = draft.budgetStep !== combo.budgetStep;
   const composition = MOCK_COMPOSITIONS[comboId]?.[draft.budgetStep];
+  if (recomposed && !composition) {
+    throw new ApiError('COMBO_BUDGET_UNAVAILABLE', '이 금액으로는 조합을 만들 수 없어요', 400);
+  }
   combo.title = draft.title;
   combo.budgetStep = draft.budgetStep;
   combo.sections = combo.sections.map((section) => ({
@@ -125,6 +173,7 @@ export const updateCombo = async (
   }));
   combo.totalPrice = sumItems(combo.sections);
   combo.version += 1;
+  combo.updatedAt = new Date().toISOString();
   return structuredClone(combo);
 };
 
