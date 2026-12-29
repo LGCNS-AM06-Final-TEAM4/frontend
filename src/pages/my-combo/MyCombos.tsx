@@ -25,6 +25,7 @@ const TABS = [
 ] as const;
 
 const SKELETON_COUNT = 6;
+const DRAFT_CLOCK_MS = 60 * 1000;
 const DELETE_KEY = [...queryKeys.myCombos.all, 'delete'];
 
 export default function MyCombos() {
@@ -40,6 +41,20 @@ export default function MyCombos() {
     enabled: tab === 'saved',
   });
 
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    if (tab !== 'draft') return;
+    const tick = () => setNow(new Date());
+    const onVisible = () => document.visibilityState === 'visible' && tick();
+    tick();
+    const timer = window.setInterval(tick, DRAFT_CLOCK_MS);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [tab]);
+
   const drafts = useQuery({
     queryKey: [...queryKeys.myCombos.drafts(), mock],
     queryFn: () =>
@@ -50,6 +65,10 @@ export default function MyCombos() {
       }),
     enabled: tab === 'draft',
   });
+
+  const visibleDrafts = drafts.data?.filter(
+    ({ updatedAt }) => getDaysLeft(updatedAt, now, MY_COMBO_DRAFT_POLICY.keepDays) !== 0,
+  );
 
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -166,10 +185,10 @@ export default function MyCombos() {
 
   const renderToolbar = () => {
     if (tab === 'draft') {
-      if (drafts.isError || drafts.data?.length === 0) return null;
+      if (drafts.isError || visibleDrafts?.length === 0) return null;
       return (
         <S.Toolbar $editing={false}>
-          {drafts.data ? (
+          {visibleDrafts ? (
             <S.DraftNotice>
               {MY_COMBO_COPY.draftNotice(MY_COMBO_DRAFT_POLICY.keepDays)}
             </S.DraftNotice>
@@ -251,7 +270,7 @@ export default function MyCombos() {
       );
     }
 
-    if (drafts.data.length === 0) {
+    if (!visibleDrafts?.length) {
       return (
         <S.Centered>
           <EmptyState
@@ -264,10 +283,9 @@ export default function MyCombos() {
       );
     }
 
-    const now = new Date();
     return (
       <S.Grid>
-        {drafts.data.map(({ id, title, image, itemCount, totalPrice, updatedAt }) => {
+        {visibleDrafts.map(({ id, title, image, itemCount, totalPrice, updatedAt }) => {
           const daysLeft = getDaysLeft(updatedAt, now, MY_COMBO_DRAFT_POLICY.keepDays);
           const edited = formatEditedAgo(updatedAt, now);
           return (

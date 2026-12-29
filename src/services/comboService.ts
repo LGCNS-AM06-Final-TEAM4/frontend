@@ -33,7 +33,7 @@ export interface Combo {
   reason: string;
   sections: ComboSection[];
   pantryExcluded: string[];
-  updatedAt?: string;
+  updatedAt: string;
 }
 
 export interface DraftCombo {
@@ -123,12 +123,12 @@ export const getDraftCombos = async ({
   const expiredBefore = Date.now() - keepDays * 24 * 60 * 60 * 1000;
   return [...mockCombos.values()]
     .filter(({ id, updatedAt, savedToMyCombos }) => {
-      const time = updatedAt ? Date.parse(updatedAt) : NaN;
+      const time = Date.parse(updatedAt);
       return (
         !(savedToMyCombos && isMockMyCombo(id)) && !isDeletedMockMyCombo(id) && time > expiredBefore
       );
     })
-    .sort((a, b) => Date.parse(b.updatedAt ?? '') - Date.parse(a.updatedAt ?? ''))
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
     .slice(0, maxCount)
     .map(({ id, title, image, sections, updatedAt }) => ({
       id,
@@ -136,7 +136,7 @@ export const getDraftCombos = async ({
       image,
       itemCount: activeProductIds(sections).length,
       totalPrice: sumItems(sections),
-      updatedAt: updatedAt ?? '',
+      updatedAt,
     }));
 };
 
