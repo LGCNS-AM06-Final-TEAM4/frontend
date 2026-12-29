@@ -1,5 +1,6 @@
 import { ApiError } from '@/lib';
 import { MOCK_COMBO_DETAILS } from '@/mocks/comboDetail';
+import { pickFallbackImage } from '@/utils/comboImage';
 
 export interface ComboDetailItem {
   id: string;
@@ -146,7 +147,7 @@ export const getMyCombos = async ({
       id,
       title,
       image,
-      fallbackImageUrl: items.find((item) => item.image)?.image ?? null,
+      fallbackImageUrl: pickFallbackImage(items),
       itemCount: items.length,
       totalPrice: sumComboDetail(items),
       shared,

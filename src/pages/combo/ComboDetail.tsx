@@ -33,6 +33,7 @@ import {
 } from '@/services/comboDetailService';
 import { toast } from '@/stores/useToastStore';
 import { hasPreviousHistory } from '@/utils/history';
+import { pickFallbackImage } from '@/utils/comboImage';
 import { formatPrice } from '../ai-cart/combo/formatPrice';
 import * as S from './ComboDetail.styles';
 
@@ -215,7 +216,7 @@ export default function ComboDetail() {
       />
       <S.Content>
         <S.Hero>
-          <ComboImage src={image} fallbackSrc={items.find((item) => item.image)?.image} />
+          <ComboImage src={image} fallbackSrc={pickFallbackImage(items)} />
         </S.Hero>
 
         {shared ? (

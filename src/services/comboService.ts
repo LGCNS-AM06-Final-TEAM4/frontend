@@ -1,5 +1,6 @@
 import { ApiError } from '@/lib';
 import { MOCK_ALTERNATIVES, MOCK_COMBOS, MOCK_COMPOSITIONS, MOCK_SEARCH_POOL } from '@/mocks/combo';
+import { pickFallbackImage } from '@/utils/comboImage';
 import {
   addMockMyCombo,
   isDeletedMockMyCombo,
@@ -135,9 +136,7 @@ export const getDraftCombos = async ({
       id,
       title,
       image,
-      fallbackImageUrl:
-        sections.flatMap(({ items }) => items).find(({ image, removed }) => image && !removed)
-          ?.image ?? null,
+      fallbackImageUrl: pickFallbackImage(sections.flatMap(({ items }) => items)),
       itemCount: activeProductIds(sections).length,
       totalPrice: sumItems(sections),
       updatedAt,
