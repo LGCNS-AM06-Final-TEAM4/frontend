@@ -4,6 +4,7 @@ import Checkbox from '@/components/Checkbox';
 import Modal from '@/components/Modal';
 import { toast } from '@/components/Toast';
 import { MYPAGE_COPY } from '@/constants/mypage';
+import { queryKeys } from '@/lib';
 import { withdrawAccount } from '@/services/mypageService';
 import { useAuthStore } from '@/stores/useAuthStore';
 import * as S from '../MyPage.styles';
@@ -16,6 +17,8 @@ interface WithdrawModalProps {
   onWithdrawn: () => void;
   onAfterClose?: () => void;
 }
+
+const WITHDRAW_MUTATION_KEY = [...queryKeys.user.all, 'withdraw'] as const;
 
 const formatCount = (count: number | null) =>
   count !== null ? `${count}개` : MYPAGE_COPY.withdraw.allLabel;
@@ -40,6 +43,7 @@ export default function WithdrawModal({
   }, []);
 
   const mutation = useMutation({
+    mutationKey: WITHDRAW_MUTATION_KEY,
     mutationFn: withdrawAccount,
     onSuccess: () => {
       if (!mountedRef.current) {
@@ -57,6 +61,7 @@ export default function WithdrawModal({
 
   const handleWithdraw = () => {
     if (!agreed || mutation.isPending) return;
+    if (queryClient.isMutating({ mutationKey: WITHDRAW_MUTATION_KEY }) > 0) return;
     mutation.mutate(undefined, {
       onSuccess: () => {
         setAgreed(false);

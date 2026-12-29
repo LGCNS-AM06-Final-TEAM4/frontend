@@ -24,6 +24,8 @@ import {
 import { useAuthStore } from '@/stores/useAuthStore';
 import * as S from '../MyPage.styles';
 
+const UPDATE_PROFILE_MUTATION_KEY = [...queryKeys.user.all, 'update-profile'] as const;
+
 type Availability = 'idle' | 'checking' | 'available' | 'duplicated' | 'invalid' | 'error';
 
 interface ProfileEditModalProps {
@@ -46,6 +48,7 @@ export default function ProfileEditModal({ open, onOpenChange, profile }: Profil
   const [availability, setAvailability] = useState<Availability>('idle');
 
   const mutation = useMutation({
+    mutationKey: UPDATE_PROFILE_MUTATION_KEY,
     mutationFn: updateMyProfile,
     onSuccess: (updated) => {
       queryClient.setQueriesData<MyProfile>({ queryKey: queryKeys.user.me() }, (prev) =>
@@ -155,6 +158,7 @@ export default function ProfileEditModal({ open, onOpenChange, profile }: Profil
 
   const handleSave = () => {
     if (!canSubmit) return;
+    if (queryClient.isMutating({ mutationKey: UPDATE_PROFILE_MUTATION_KEY }) > 0) return;
     const payload: UpdateMyProfilePayload = {};
     if (nicknameChanged) payload.nickname = normalizedNickname;
     if (selectedFile) payload.profileImage = selectedFile;

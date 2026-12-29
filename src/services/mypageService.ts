@@ -10,6 +10,7 @@ import {
 } from '@/constants/mypage';
 import { HOUSEHOLD_SIZES } from '@/constants/onboarding';
 import { api, ApiError } from '@/lib';
+import { getMyCombos } from '@/services/comboDetailService';
 
 export interface MyProfile {
   userId: string;
@@ -35,6 +36,10 @@ export interface RecentOrderPreview {
   orderId: string;
   orderedAt: string;
   paidAmount: number;
+}
+export interface FormattedOrderSummary {
+  date: string | null;
+  amount: string;
 }
 export interface MyWishesPreview {
   allCount: number;
@@ -68,14 +73,6 @@ let mockProfile: MyProfile = {
 let mockAvatarObjectUrl: string | null = null;
 
 const MOCK_DATA = {
-  combos: {
-    totalCount: 6,
-    items: [
-      { id: 'mock-c1', title: '주말 파스타 2인', imageUrl: sampleKit },
-      { id: 'mock-c2', title: '캠핑 바비큐 4인', imageUrl: sampleParty },
-      { id: 'mock-c3', title: '간단 혼밥 한상', imageUrl: sampleKimbap },
-    ],
-  } satisfies MyCombosPreview,
   order: {
     orderId: 'mock-ord-1',
     orderedAt: '2026-12-01T05:20:00Z',
@@ -124,14 +121,17 @@ const getMockScenario = (): string | null =>
     ? new URLSearchParams(window.location.search).get('mock')
     : null;
 
-export const formatOrderSummary = (orderedAt: string, paidAmount: number): string => {
+export const formatOrderSummary = (
+  orderedAt: string,
+  paidAmount: number,
+): FormattedOrderSummary => {
   const amount = `${paidAmount.toLocaleString('ko-KR')}원`;
   const date = new Date(orderedAt);
-  if (Number.isNaN(date.getTime())) return amount;
+  if (Number.isNaN(date.getTime())) return { date: null, amount };
   const parts = KST_MONTH_DAY.formatToParts(date);
   const month = parts.find((p) => p.type === 'month')?.value;
   const day = parts.find((p) => p.type === 'day')?.value;
-  return month && day ? `${month}.${day} / ${amount}` : amount;
+  return { date: month && day ? `${month}.${day}` : null, amount };
 };
 
 export const formatTasteSummary = (taste: MyTastePreview): string | null => {
@@ -227,10 +227,19 @@ export const withdrawAccount = async (): Promise<{ requestId: string }> => {
 
 export const getMyCombosPreview = async (): Promise<MyCombosPreview> => {
   if (isMyPageMock()) {
-    await mockDelay();
-    return getMockScenario() === MYPAGE_MOCK_SCENARIO.EMPTY
-      ? { totalCount: 0, items: [] }
-      : MOCK_DATA.combos;
+    if (getMockScenario() === MYPAGE_MOCK_SCENARIO.EMPTY) {
+      await mockDelay();
+      return { totalCount: 0, items: [] };
+    }
+    const list = await getMyCombos();
+    return {
+      totalCount: list.length,
+      items: list.slice(0, 3).map((item) => ({
+        id: item.id,
+        title: item.title,
+        imageUrl: item.image ?? null,
+      })),
+    };
   }
   const data = await api.get<{
     totalCount: number;

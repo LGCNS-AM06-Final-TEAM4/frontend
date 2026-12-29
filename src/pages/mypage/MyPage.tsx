@@ -29,6 +29,8 @@ import ProfileEditModal from './components/ProfileEditModal';
 import WithdrawModal from './components/WithdrawModal';
 import * as S from './MyPage.styles';
 
+const LOGOUT_MUTATION_KEY = [...queryKeys.user.all, 'logout'] as const;
+
 type ActiveModal = 'profile' | 'logout' | 'withdraw' | null;
 
 export default function MyPage() {
@@ -100,6 +102,7 @@ export default function MyPage() {
   });
 
   const logoutMutation = useMutation({
+    mutationKey: LOGOUT_MUTATION_KEY,
     mutationFn: logout,
     onSuccess: () => {
       if (!mountedRef.current) {
@@ -136,6 +139,7 @@ export default function MyPage() {
 
   const handleLogout = () => {
     if (logoutMutation.isPending) return;
+    if (queryClient.isMutating({ mutationKey: LOGOUT_MUTATION_KEY }) > 0) return;
     logoutMutation.mutate(undefined, {
       onSuccess: finishSession,
       onError: () => {
@@ -194,9 +198,6 @@ export default function MyPage() {
   const orderSummary = ordersQuery.data
     ? formatOrderSummary(ordersQuery.data.orderedAt, ordersQuery.data.paidAmount)
     : null;
-  const orderParts = orderSummary ? orderSummary.split(' / ') : null;
-  const orderDate = orderParts && orderParts.length === 2 ? orderParts[0] : null;
-  const orderAmount = orderParts ? (orderParts[1] ?? orderParts[0]) : null;
   const tasteSummary = tasteQuery.data ? formatTasteSummary(tasteQuery.data) : null;
   const pantrySummary = pantryQuery.data ? formatPantrySummary(pantryQuery.data) : null;
 
@@ -266,10 +267,10 @@ export default function MyPage() {
             </S.CardHeader>
             {ordersQuery.isPending ? (
               <Skeleton width="75%" height="1.25rem" />
-            ) : orderAmount ? (
+            ) : orderSummary ? (
               <S.OrderSummary>
-                {orderDate && <S.OrderDate>{orderDate}</S.OrderDate>}
-                <S.OrderAmount>{orderAmount}</S.OrderAmount>
+                {orderSummary.date && <S.OrderDate>{orderSummary.date}</S.OrderDate>}
+                <S.OrderAmount>{orderSummary.amount}</S.OrderAmount>
               </S.OrderSummary>
             ) : (
               <S.SummaryText $empty>{MYPAGE_COPY.sections.orders.empty}</S.SummaryText>
