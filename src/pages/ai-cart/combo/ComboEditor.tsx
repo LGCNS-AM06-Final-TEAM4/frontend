@@ -130,20 +130,32 @@ export default function ComboEditor({
     });
   }, [combo.sections, warnAllergy]);
 
+  const saveMineKey = [...detailKey, 'save-mine'];
   const { mutate: saveMine, isPending: savingMine } = useMutation({
+    mutationKey: saveMineKey,
     mutationFn: () => saveToMyCombos(combo.id),
     onSuccess: () => {
       queryClient.setQueryData<Combo>(detailKey, (cached) =>
         cached ? { ...cached, savedToMyCombos: true } : cached,
       );
-      toast(COMBO_TOAST_COPY.savedToMyCombos, {
-        type: 'positive',
-        // TODO: 나만의 조합 화면이 생기면 그 경로로 교체
-        action: { label: COMBO_TOAST_COPY.viewMyCombos, onClick: () => navigate(ROUTES.MYPAGE) },
-      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.all });
     },
-    onError: (error) => toast(toApiError(error).message, { type: 'danger' }),
   });
+
+  const onSaveMine = () => {
+    if (combo.savedToMyCombos || queryClient.isMutating({ mutationKey: saveMineKey }) > 0) return;
+    saveMine(undefined, {
+      onSuccess: () =>
+        toast(COMBO_TOAST_COPY.savedToMyCombos, {
+          type: 'positive',
+          action: {
+            label: COMBO_TOAST_COPY.viewMyCombos,
+            onClick: () => navigate(ROUTES.MY_PICKLIST),
+          },
+        }),
+      onError: (error) => toast(toApiError(error).message, { type: 'danger' }),
+    });
+  };
 
   const saveBeforeLeave = async () => {
     await flush();
@@ -322,7 +334,7 @@ export default function ComboEditor({
               type="button"
               $saved={combo.savedToMyCombos}
               disabled={savingMine || combo.savedToMyCombos}
-              onClick={() => saveMine()}
+              onClick={onSaveMine}
             >
               <S.SavePill $saved={combo.savedToMyCombos}>
                 {combo.savedToMyCombos && <CheckIcon aria-hidden />}

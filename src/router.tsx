@@ -15,6 +15,7 @@ import ServerError, { RouteErrorBoundary } from '@/pages/error/ServerError';
 import Home from '@/pages/home/Home';
 import LoadingAnswer from '@/pages/loading-answer/LoadingAnswer';
 import Login from '@/pages/login/Login';
+import MyCombos from '@/pages/my-combo/MyCombos';
 import MyPage from '@/pages/mypage/MyPage';
 import Onboarding from '@/pages/onboarding/Onboarding';
 import OnboardingAllergy from '@/pages/onboarding/steps/OnboardingAllergy';
@@ -67,6 +68,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.AI_CART_EVENTS, element: <AiCartEvents /> },
       { path: ROUTES.AI_CART_COMBO, element: <AiCartCombo /> },
       { path: ROUTES.COMBO_DETAIL, element: <ComboDetail /> },
+      { path: ROUTES.MY_PICKLIST, element: <MyCombos /> },
       { path: ROUTES.MY_PANTRY, element: <Pantry /> },
       {
         path: ROUTES.AI_CART_DONE,

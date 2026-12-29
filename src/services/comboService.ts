@@ -1,5 +1,6 @@
 import { ApiError } from '@/lib';
 import { MOCK_ALTERNATIVES, MOCK_COMBOS, MOCK_COMPOSITIONS, MOCK_SEARCH_POOL } from '@/mocks/combo';
+import { addMockMyCombo } from './comboDetailService';
 
 export interface ComboProduct {
   id: string;
@@ -151,7 +152,30 @@ export const searchProducts = async (query: string): Promise<ComboCandidate[]> =
 // TODO: combination-service 내 조합 저장 API(FN-CMB-027) 나오면 api.post로 교체
 export const saveToMyCombos = async (comboId: string) => {
   await delay();
-  findCombo(comboId).savedToMyCombos = true;
+  const combo = findCombo(comboId);
+  combo.savedToMyCombos = true;
+  addMockMyCombo({
+    id: combo.id,
+    title: combo.title,
+    image: combo.image,
+    isMine: true,
+    shared: false,
+    hashtags: [],
+    likeCount: 0,
+    liked: false,
+    bookmarked: false,
+    items: combo.sections
+      .flatMap(({ items }) => items)
+      .filter(({ removed }) => !removed)
+      .map(({ id, productId, name, price, quantity, image }) => ({
+        id,
+        productId,
+        name,
+        price,
+        quantity,
+        image,
+      })),
+  });
 };
 
 // TODO: 2.9.17 cartService 머지 후 장바구니 담기 API로 교체

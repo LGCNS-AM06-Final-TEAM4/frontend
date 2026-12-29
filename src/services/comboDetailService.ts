@@ -78,6 +78,35 @@ export const addComboDetailToCart = async (comboId: string) => {
   findDetail(comboId);
 };
 
+export interface MyCombo {
+  id: string;
+  title: string;
+  image?: string;
+  itemCount: number;
+  totalPrice: number;
+}
+
+// TODO: 나만의 조합 저장 API가 생기면 지우기 (AI 조합 목업 저장을 나만의 조합 목업에도 남김)
+export const addMockMyCombo = (detail: ComboDetail) => {
+  if (!mockDetails.has(detail.id)) mockDetails.set(detail.id, structuredClone(detail));
+};
+
+// TODO: combination-service 나만의 조합 목록 API(FN-MY-015) 나오면 api.get으로 교체
+export const getMyCombos = async ({ empty = false, fail = false } = {}): Promise<MyCombo[]> => {
+  await delay();
+  if (fail) throw new ApiError('MY_COMBOS_FAILED', '나만의 조합을 불러오지 못했어요', 500);
+  if (empty) return [];
+  return [...mockDetails.values()]
+    .filter(({ isMine }) => isMine)
+    .map(({ id, title, image, items }) => ({
+      id,
+      title,
+      image,
+      itemCount: items.length,
+      totalPrice: sumComboDetail(items),
+    }));
+};
+
 // TODO: combination-service 조합 삭제 API 나오면 api.delete로 교체
 export const deleteComboDetail = async (comboId: string, { fail = false } = {}) => {
   await delay();

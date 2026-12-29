@@ -90,4 +90,8 @@ export const queryKeys = {
     all: ['combo-detail'] as const,
     detail: (comboId: string) => [...queryKeys.comboDetail.all, comboId] as const,
   },
+  myCombos: {
+    all: ['my-combos'] as const,
+    saved: () => [...queryKeys.myCombos.all, 'saved'] as const,
+  },
 };
