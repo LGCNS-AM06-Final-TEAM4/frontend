@@ -25,7 +25,6 @@ export const ROUTES = {
   COMMUNITY: '/community',
   COMBO_DETAIL: '/combo/:comboId',
   MYPAGE: '/mypage',
-  MY_WISHLIST: '/my/wishlist',
   MY_PICKLIST: '/my/picklist',
   MY_WISHLIST: '/my/wishlist',
   MY_ORDERS: '/my/orders',
