@@ -84,12 +84,26 @@ export interface MyCombo {
   image?: string;
   itemCount: number;
   totalPrice: number;
+  shared: boolean;
+  paid: boolean;
 }
+
+const removedFromMyCombos = new Set<string>();
+
+const removeFromMyCombos = (comboId: string) => {
+  if (mockDetails.get(comboId)?.shared) removedFromMyCombos.add(comboId);
+  else mockDetails.delete(comboId);
+};
 
 // TODO: 나만의 조합 저장 API가 생기면 지우기 (AI 조합 목업 저장을 나만의 조합 목업에도 남김)
 export const addMockMyCombo = (detail: ComboDetail) => {
+  removedFromMyCombos.delete(detail.id);
   if (!mockDetails.has(detail.id)) mockDetails.set(detail.id, structuredClone(detail));
 };
+
+// TODO: 나만의 조합 저장 API가 생기면 지우기
+export const isMockMyCombo = (comboId: string) =>
+  mockDetails.has(comboId) && !removedFromMyCombos.has(comboId);
 
 // TODO: combination-service 나만의 조합 목록 API(FN-MY-015) 나오면 api.get으로 교체
 export const getMyCombos = async ({ empty = false, fail = false } = {}): Promise<MyCombo[]> => {
@@ -97,14 +111,23 @@ export const getMyCombos = async ({ empty = false, fail = false } = {}): Promise
   if (fail) throw new ApiError('MY_COMBOS_FAILED', '나만의 조합을 불러오지 못했어요', 500);
   if (empty) return [];
   return [...mockDetails.values()]
-    .filter(({ isMine }) => isMine)
-    .map(({ id, title, image, items }) => ({
+    .filter(({ id, isMine }) => isMine && !removedFromMyCombos.has(id))
+    .map(({ id, title, image, items, shared, paidAt }) => ({
       id,
       title,
       image,
       itemCount: items.length,
       totalPrice: sumComboDetail(items),
+      shared,
+      paid: !!paidAt,
     }));
+};
+
+// TODO: combination-service 나만의 조합 선택 삭제 API 나오면 api.delete로 교체
+export const deleteMyCombos = async (comboIds: string[], { fail = false } = {}) => {
+  await delay();
+  if (fail) throw new ApiError('MY_COMBOS_DELETE_FAILED', '조합을 삭제하지 못했어요', 500);
+  comboIds.forEach(removeFromMyCombos);
 };
 
 // TODO: combination-service 조합 삭제 API 나오면 api.delete로 교체
@@ -112,5 +135,5 @@ export const deleteComboDetail = async (comboId: string, { fail = false } = {}) 
   await delay();
   findDetail(comboId);
   if (fail) throw new ApiError('COMBO_DELETE_FAILED', '조합을 삭제하지 못했어요', 500);
-  mockDetails.delete(comboId);
+  removeFromMyCombos(comboId);
 };

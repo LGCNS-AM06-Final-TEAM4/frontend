@@ -1,6 +1,6 @@
 import { ApiError } from '@/lib';
 import { MOCK_ALTERNATIVES, MOCK_COMBOS, MOCK_COMPOSITIONS, MOCK_SEARCH_POOL } from '@/mocks/combo';
-import { addMockMyCombo } from './comboDetailService';
+import { addMockMyCombo, isMockMyCombo } from './comboDetailService';
 
 export interface ComboProduct {
   id: string;
@@ -90,7 +90,9 @@ const findCombo = (comboId: string) => {
 // TODO: combination-service 조합 조회 API(FN-CMB-019) 나오면 api.get으로 교체
 export const getCombo = async (comboId: string): Promise<Combo> => {
   await delay();
-  return structuredClone(findCombo(comboId));
+  const combo = findCombo(comboId);
+  combo.savedToMyCombos = combo.savedToMyCombos && isMockMyCombo(comboId);
+  return structuredClone(combo);
 };
 
 // TODO: combination-service 조합 수정 API(FN-CMB-020, PUT) 나오면 교체, 금액 단계를 바꾸면 서버가 구성을 다시 짠다고 가정
