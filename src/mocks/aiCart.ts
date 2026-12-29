@@ -1,3 +1,6 @@
+import sampleKimbap from '@/assets/images/home/sample-kimbap.webp';
+import sampleKit from '@/assets/images/home/sample-kit.webp';
+import sampleParty from '@/assets/images/home/sample-party.webp';
 import type { PopularCombo } from '@/services/aiCartService';
 import type { ConceptCard } from '@/services/aiEventService';
 
@@ -17,8 +20,8 @@ export const MOCK_POPULAR_COMBOS: PopularCombo[] = [
 
 // TODO: combination-service 컨셉 추천 API(FN-CMB-014) 나오면 교체
 export const MOCK_CONCEPT_CARDS: ConceptCard[] = [
-  { id: 'dino-picnic', title: '공룡 탐험 소풍', pick: 'dudu' },
-  { id: 'season-picnic', title: '공룡 탐험 소풍', pick: 'season' },
-  { id: 'mini-gimbap', title: '꼬마김밥 소풍', pick: 'custom' },
-  { id: 'sandwich-picnic', title: '샌드위치 피크닉', pick: 'classic' },
+  { id: 'dino-picnic', title: '공룡 탐험 소풍', pick: 'dudu', image: sampleKimbap },
+  { id: 'season-picnic', title: '공룡 탐험 소풍', pick: 'season', image: sampleParty },
+  { id: 'mini-gimbap', title: '꼬마김밥 소풍', pick: 'custom', image: sampleKimbap },
+  { id: 'sandwich-picnic', title: '샌드위치 피크닉', pick: 'classic', image: sampleKit },
 ];
