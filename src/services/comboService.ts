@@ -340,7 +340,7 @@ export const buyCombo = async (
   };
 };
 
-export type GenerationJobStatus = 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED';
+export type GenerationJobStatus = 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELED';
 
 export interface GenerationJob {
   jobId: string;
@@ -417,7 +417,7 @@ export const waitForCombination = async (jobId: string, signal?: AbortSignal) =>
     if (signal?.aborted) throw new ApiError('CANCELED', '요청이 취소됐어요');
     const job = await getGenerationJob(jobId);
     if (job.status === 'SUCCEEDED' && job.resultId) return job.resultId;
-    if (job.status === 'FAILED' || job.status === 'CANCELLED') {
+    if (job.status === 'FAILED' || job.status === 'CANCELED') {
       throw new ApiError(job.errorCode ?? 'COMBINATION_FAILED', '조합을 만들지 못했어요', 500);
     }
     await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
