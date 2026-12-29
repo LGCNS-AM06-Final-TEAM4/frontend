@@ -1,13 +1,19 @@
-import { useQuery } from '@tanstack/react-query';
-import { useRef, type KeyboardEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { generatePath, useNavigate, useSearchParams } from 'react-router';
+import CheckIcon from '@/assets/icons/check.svg?react';
+import Button from '@/components/Button';
 import EmptyState from '@/components/EmptyState';
+import Modal from '@/components/Modal';
 import Skeleton from '@/components/Skeleton';
 import TopBar from '@/components/TopBar';
+import { COMBO_DELETE_COPY, COMBO_DETAIL_TOAST_COPY } from '@/constants/comboDetail';
 import { MY_COMBO_COPY } from '@/constants/myCombo';
 import { ROUTES } from '@/constants/routes';
+import { useToastAbove } from '@/hooks/useToastAbove';
 import { queryKeys } from '@/lib';
-import { getMyCombos } from '@/services/comboDetailService';
+import { deleteMyCombos, getMyCombos, type MyCombo } from '@/services/comboDetailService';
+import { toast } from '@/stores/useToastStore';
 import { formatPrice } from '../ai-cart/combo/formatPrice';
 import * as S from './MyCombos.styles';
 
@@ -17,9 +23,11 @@ const TABS = [
 ] as const;
 
 const SKELETON_COUNT = 6;
+const DELETE_KEY = [...queryKeys.myCombos.all, 'delete'];
 
 export default function MyCombos() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const mock = import.meta.env.DEV ? searchParams.get('mock') : null;
   const tab = searchParams.get('tab') === 'draft' ? 'draft' : 'saved';
@@ -30,9 +38,70 @@ export default function MyCombos() {
     enabled: tab === 'saved',
   });
 
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [editing, setEditing] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const combos = data ?? [];
+  const selectedIds = selected.filter((id) => combos.some((combo) => combo.id === id));
+  const selectedCombos = combos.filter(({ id }) => selectedIds.includes(id));
+  const allSelected = combos.length > 0 && selectedIds.length === combos.length;
+  const isEditing = editing && tab === 'saved' && combos.length > 0;
 
-  const selectTab = (id: (typeof TABS)[number]['id']) =>
+  const footerRef = useRef<HTMLDivElement>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  useToastAbove(footerRef, deleteButtonRef, isEditing);
+
+  const remove = useMutation({
+    mutationKey: DELETE_KEY,
+    mutationFn: (ids: string[]) => deleteMyCombos(ids, { fail: mock === 'delete-error' }),
+    onSuccess: (_result, ids) => {
+      qc.setQueriesData<MyCombo[]>({ queryKey: queryKeys.myCombos.saved() }, (cached) =>
+        cached?.filter(({ id }) => !ids.includes(id)),
+      );
+      ids.forEach((id) => {
+        qc.removeQueries({ queryKey: queryKeys.comboDetail.detail(id) });
+        void qc.invalidateQueries({ queryKey: queryKeys.combos.detail(id) });
+      });
+      void qc.invalidateQueries({ queryKey: queryKeys.myCombos.all });
+    },
+  });
+
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const doneButtonRef = useRef<HTMLButtonElement>(null);
+  const focusAfterToggle = useRef<'edit' | 'done' | null>(null);
+  const deletedRef = useRef(false);
+
+  useEffect(() => {
+    const target = focusAfterToggle.current;
+    focusAfterToggle.current = null;
+    if (target === 'edit') editButtonRef.current?.focus();
+    if (target === 'done') doneButtonRef.current?.focus();
+  }, [isEditing]);
+
+  const exitEditing = () => {
+    setEditing(false);
+    setSelected([]);
+  };
+
+  const startEditing = () => {
+    focusAfterToggle.current = 'done';
+    setEditing(true);
+  };
+
+  const finishEditing = () => {
+    focusAfterToggle.current = 'edit';
+    exitEditing();
+  };
+
+  const focusAfterDelete = () => {
+    if (!deletedRef.current) return;
+    deletedRef.current = false;
+    (editButtonRef.current ?? tabRefs.current[0])?.focus();
+  };
+
+  const selectTab = (id: (typeof TABS)[number]['id']) => {
+    exitEditing();
     setSearchParams(
       (current) => {
         const next = new URLSearchParams(current);
@@ -42,6 +111,7 @@ export default function MyCombos() {
       },
       { replace: true },
     );
+  };
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const current = TABS.findIndex(({ id }) => id === tab);
@@ -56,6 +126,70 @@ export default function MyCombos() {
     event.preventDefault();
     selectTab(TABS[target].id);
     tabRefs.current[target]?.focus();
+  };
+
+  const toggle = (id: string) =>
+    setSelected((current) =>
+      current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+    );
+
+  const toggleAll = () => setSelected(allSelected ? [] : combos.map(({ id }) => id));
+
+  const confirmDelete = () => {
+    if (selectedIds.length === 0 || qc.isMutating({ mutationKey: DELETE_KEY }) > 0) return;
+    remove.mutate(selectedIds, {
+      onSuccess: () => {
+        deletedRef.current = true;
+        setDeleteOpen(false);
+        exitEditing();
+        toast(COMBO_DETAIL_TOAST_COPY.deleted, { type: 'deleted' });
+      },
+      onError: () => {
+        setDeleteOpen(false);
+        toast(COMBO_DETAIL_TOAST_COPY.deleteFailed, { type: 'danger' });
+      },
+    });
+  };
+
+  const renderToolbar = () => {
+    if (tab !== 'saved' || isError || (!isPending && combos.length === 0)) return null;
+    if (!isEditing) {
+      return (
+        <S.Toolbar $editing={false}>
+          <S.EditButton
+            ref={editButtonRef}
+            type="button"
+            disabled={isPending}
+            onClick={startEditing}
+          >
+            {MY_COMBO_COPY.edit}
+          </S.EditButton>
+        </S.Toolbar>
+      );
+    }
+    return (
+      <S.Toolbar $editing>
+        <S.SelectAll
+          type="button"
+          role="checkbox"
+          aria-checked={allSelected ? true : selectedIds.length > 0 ? 'mixed' : false}
+          aria-label={MY_COMBO_COPY.selectAll}
+          aria-describedby="my-combo-selected-count"
+          onClick={toggleAll}
+        >
+          <S.SelectAllCheck $checked={allSelected} aria-hidden>
+            {allSelected && <CheckIcon />}
+          </S.SelectAllCheck>
+          {MY_COMBO_COPY.selectAll}
+          <span id="my-combo-selected-count">
+            {MY_COMBO_COPY.selectedCount(selectedIds.length, combos.length)}
+          </span>
+        </S.SelectAll>
+        <S.DoneButton ref={doneButtonRef} type="button" onClick={finishEditing}>
+          {MY_COMBO_COPY.done}
+        </S.DoneButton>
+      </S.Toolbar>
+    );
   };
 
   const renderSaved = () => {
@@ -90,7 +224,7 @@ export default function MyCombos() {
       );
     }
 
-    if (data.length === 0) {
+    if (combos.length === 0) {
       return (
         <S.Centered>
           <EmptyState
@@ -105,25 +239,57 @@ export default function MyCombos() {
 
     return (
       <S.Grid>
-        {data.map(({ id, title, image, itemCount, totalPrice }) => (
-          <li key={id}>
-            <S.Card to={generatePath(ROUTES.COMBO_DETAIL, { comboId: id })}>
-              <S.Thumbnail src={image} alt="" />
+        {combos.map(({ id, title, image, itemCount, totalPrice }) => {
+          const checked = selectedIds.includes(id);
+          const content = (
+            <>
+              <S.ThumbnailFrame $selected={isEditing && checked}>
+                <S.Thumbnail src={image} alt="" />
+                {isEditing && (
+                  <S.CardCheck $checked={checked} aria-hidden>
+                    <CheckIcon />
+                  </S.CardCheck>
+                )}
+              </S.ThumbnailFrame>
               <S.Info>
                 <strong>{title}</strong>
                 <span>{MY_COMBO_COPY.summary(itemCount, formatPrice(totalPrice))}</span>
               </S.Info>
-            </S.Card>
-          </li>
-        ))}
+            </>
+          );
+          return (
+            <li key={id}>
+              {isEditing ? (
+                <S.SelectCard
+                  type="button"
+                  role="checkbox"
+                  aria-checked={checked}
+                  aria-label={MY_COMBO_COPY.select(title)}
+                  onClick={() => toggle(id)}
+                >
+                  {content}
+                </S.SelectCard>
+              ) : (
+                <S.Card to={generatePath(ROUTES.COMBO_DETAIL, { comboId: id })}>{content}</S.Card>
+              )}
+            </li>
+          );
+        })}
       </S.Grid>
     );
   };
 
+  const shared = selectedCombos.some((combo) => combo.shared);
+  const paid = selectedCombos.some((combo) => combo.paid);
+
   return (
     <S.Page>
-      <TopBar title={MY_COMBO_COPY.title} background="gray" />
-      <S.Content>
+      <TopBar
+        title={MY_COMBO_COPY.title}
+        background="gray"
+        onBack={isEditing ? finishEditing : undefined}
+      />
+      <S.Content $editing={isEditing}>
         <S.TabList role="tablist" aria-label={MY_COMBO_COPY.tabsLabel} onKeyDown={onTabKeyDown}>
           {TABS.map(({ id, label }, index) => (
             <S.Tab
@@ -150,7 +316,7 @@ export default function MyCombos() {
           id={`my-combo-panel-${tab}`}
           aria-labelledby={`my-combo-tab-${tab}`}
         >
-          {/* TODO: #79에서 편집 화면(M-04b)과 함께 목록 위 오른쪽 "편집" 줄(높이 22, 위 여백 8) 추가 */}
+          {renderToolbar()}
           {tab === 'saved' ? (
             renderSaved()
           ) : (
@@ -169,6 +335,38 @@ export default function MyCombos() {
           )}
         </S.Panel>
       </S.Content>
+
+      {isEditing && (
+        <S.Footer ref={footerRef}>
+          <Button
+            ref={deleteButtonRef}
+            variant="dark"
+            disabled={selectedIds.length === 0}
+            onClick={() => setDeleteOpen(true)}
+          >
+            {MY_COMBO_COPY.delete}
+          </Button>
+        </S.Footer>
+      )}
+
+      <Modal
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={MY_COMBO_COPY.deleteTitle(selectedIds.length)}
+        description={
+          shared
+            ? COMBO_DELETE_COPY.shared
+            : paid
+              ? COMBO_DELETE_COPY.paid
+              : COMBO_DELETE_COPY.created
+        }
+        cancelLabel={COMBO_DELETE_COPY.cancel}
+        confirmLabel={COMBO_DELETE_COPY.confirm}
+        danger
+        pending={remove.isPending}
+        onAfterClose={focusAfterDelete}
+        onConfirm={confirmDelete}
+      />
     </S.Page>
   );
 }
