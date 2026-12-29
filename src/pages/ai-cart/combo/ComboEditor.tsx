@@ -88,6 +88,7 @@ export default function ComboEditor({
     onSaved: (saved) => {
       version.current = saved.version;
       queryClient.setQueryData(detailKey, saved);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.drafts() });
       if (saved.budgetStep === composedStep) return;
       setComposedStep(saved.budgetStep);
       setDraft((prev) =>

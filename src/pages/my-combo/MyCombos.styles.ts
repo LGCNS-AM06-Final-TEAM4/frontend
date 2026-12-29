@@ -50,6 +50,12 @@ export const Toolbar = styled.div<{ $editing: boolean }>`
   margin: ${({ theme }) => theme.spacing.s8} 0;
 `;
 
+export const DraftNotice = styled.p`
+  ${({ theme }) => theme.typography.body.s400};
+  margin-right: auto;
+  color: ${({ theme }) => theme.colors.grayScale.gy400};
+`;
+
 export const EditButton = styled.button`
   ${({ theme }) => theme.typography.body.m500};
   color: ${({ theme }) => theme.colors.grayScale.gy600};
@@ -156,6 +162,20 @@ export const CardCheck = styled.span<{ $checked: boolean }>`
   }
 `;
 
+export const ExpiryChip = styled.span<{ $lastDay: boolean }>`
+  ${({ theme }) => theme.typography.body.xs600};
+  position: absolute;
+  top: 0.625rem;
+  left: 0.625rem;
+  padding: 0.1875rem ${({ theme }) => theme.spacing.s8};
+  color: ${({ theme, $lastDay }) =>
+    $lastDay ? theme.colors.grayScale.gy800 : theme.colors.grayScale.white};
+  background-color: ${({ theme, $lastDay }) =>
+    $lastDay ? theme.colors.accent.lm : theme.colors.transparency.bk65};
+  border-radius: ${({ theme }) => theme.radius.full};
+  backdrop-filter: blur(0.25rem);
+`;
+
 export const Thumbnail = styled.img`
   width: 100%;
   aspect-ratio: 163 / 122;
@@ -184,6 +204,11 @@ export const Info = styled.div`
     ${({ theme }) => theme.typography.body.s400};
     color: ${({ theme }) => theme.colors.grayScale.gy600};
     white-space: pre;
+  }
+
+  small {
+    ${({ theme }) => theme.typography.body.s400};
+    color: ${({ theme }) => theme.colors.grayScale.gy400};
   }
 `;
 

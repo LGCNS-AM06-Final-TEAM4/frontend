@@ -8,13 +8,15 @@ import Modal from '@/components/Modal';
 import Skeleton from '@/components/Skeleton';
 import TopBar from '@/components/TopBar';
 import { COMBO_DELETE_COPY, COMBO_DETAIL_TOAST_COPY } from '@/constants/comboDetail';
-import { FROM_MY_COMBOS_STATE, MY_COMBO_COPY } from '@/constants/myCombo';
+import { FROM_MY_COMBOS_STATE, MY_COMBO_COPY, MY_COMBO_DRAFT_POLICY } from '@/constants/myCombo';
 import { ROUTES } from '@/constants/routes';
 import { useToastAbove } from '@/hooks/useToastAbove';
 import { queryKeys } from '@/lib';
 import { deleteMyCombos, getMyCombos, type MyCombo } from '@/services/comboDetailService';
 import { toast } from '@/stores/useToastStore';
+import { getDraftCombos } from '@/services/comboService';
 import { formatPrice } from '../ai-cart/combo/formatPrice';
+import { formatEditedAgo, getDaysLeft } from './draftTime';
 import * as S from './MyCombos.styles';
 
 const TABS = [
@@ -36,6 +38,17 @@ export default function MyCombos() {
     queryKey: [...queryKeys.myCombos.saved(), mock],
     queryFn: () => getMyCombos({ empty: mock === 'empty', fail: mock === 'error' }),
     enabled: tab === 'saved',
+  });
+
+  const drafts = useQuery({
+    queryKey: [...queryKeys.myCombos.drafts(), mock],
+    queryFn: () =>
+      getDraftCombos({
+        empty: mock === 'empty',
+        fail: mock === 'error',
+        ...MY_COMBO_DRAFT_POLICY,
+      }),
+    enabled: tab === 'draft',
   });
 
   const [editing, setEditing] = useState(false);
@@ -152,7 +165,21 @@ export default function MyCombos() {
   };
 
   const renderToolbar = () => {
-    if (tab !== 'saved' || isError || (!isPending && combos.length === 0)) return null;
+    if (tab === 'draft') {
+      if (drafts.isError || drafts.data?.length === 0) return null;
+      return (
+        <S.Toolbar $editing={false}>
+          {drafts.data ? (
+            <S.DraftNotice>
+              {MY_COMBO_COPY.draftNotice(MY_COMBO_DRAFT_POLICY.keepDays)}
+            </S.DraftNotice>
+          ) : (
+            <Skeleton width="12rem" />
+          )}
+        </S.Toolbar>
+      );
+    }
+    if (isError || (!isPending && combos.length === 0)) return null;
     if (!isEditing) {
       return (
         <S.Toolbar $editing={false}>
@@ -192,25 +219,83 @@ export default function MyCombos() {
     );
   };
 
-  const renderSaved = () => {
-    if (isPending) {
+  const renderSkeleton = () => (
+    <S.Grid aria-busy>
+      {Array.from({ length: SKELETON_COUNT }, (_, index) => (
+        <S.SkeletonCard key={index}>
+          <S.SkeletonThumbnail>
+            <S.ThumbnailSkeleton shape="box" width="100%" height="100%" />
+          </S.SkeletonThumbnail>
+          <S.SkeletonInfo>
+            <Skeleton width="100%" />
+            <Skeleton width="4.75rem" height="0.625rem" />
+            <Skeleton width="3.3125rem" height="0.625rem" />
+          </S.SkeletonInfo>
+        </S.SkeletonCard>
+      ))}
+    </S.Grid>
+  );
+
+  const renderDraft = () => {
+    if (drafts.isPending) return renderSkeleton();
+
+    if (drafts.isError) {
       return (
-        <S.Grid aria-busy>
-          {Array.from({ length: SKELETON_COUNT }, (_, index) => (
-            <S.SkeletonCard key={index}>
-              <S.SkeletonThumbnail>
-                <S.ThumbnailSkeleton shape="box" width="100%" height="100%" />
-              </S.SkeletonThumbnail>
-              <S.SkeletonInfo>
-                <Skeleton width="100%" />
-                <Skeleton width="4.75rem" height="0.625rem" />
-                <Skeleton width="3.3125rem" height="0.625rem" />
-              </S.SkeletonInfo>
-            </S.SkeletonCard>
-          ))}
-        </S.Grid>
+        <S.Centered>
+          <EmptyState
+            pose="surprised"
+            title={MY_COMBO_COPY.draftLoadError}
+            action={{ label: MY_COMBO_COPY.retry, onClick: () => void drafts.refetch() }}
+          />
+        </S.Centered>
       );
     }
+
+    if (drafts.data.length === 0) {
+      return (
+        <S.Centered>
+          <EmptyState
+            pose="basket"
+            title={MY_COMBO_COPY.draftEmptyTitle}
+            description={MY_COMBO_COPY.draftEmptyDescription}
+            action={{ label: MY_COMBO_COPY.startAiCart, onClick: () => navigate(ROUTES.AI_CART) }}
+          />
+        </S.Centered>
+      );
+    }
+
+    const now = new Date();
+    return (
+      <S.Grid>
+        {drafts.data.map(({ id, title, image, itemCount, totalPrice, updatedAt }) => {
+          const daysLeft = getDaysLeft(updatedAt, now, MY_COMBO_DRAFT_POLICY.keepDays);
+          const edited = formatEditedAgo(updatedAt, now);
+          return (
+            <li key={id}>
+              <S.Card to={generatePath(ROUTES.AI_CART_COMBO, { comboId: id })}>
+                <S.ThumbnailFrame $selected={false}>
+                  <S.Thumbnail src={image} alt="" />
+                  {daysLeft !== null && daysLeft > 0 && (
+                    <S.ExpiryChip $lastDay={daysLeft === 1}>
+                      {daysLeft === 1 ? MY_COMBO_COPY.lastDay : MY_COMBO_COPY.expiresIn(daysLeft)}
+                    </S.ExpiryChip>
+                  )}
+                </S.ThumbnailFrame>
+                <S.Info>
+                  <strong>{title}</strong>
+                  <span>{MY_COMBO_COPY.summary(itemCount, formatPrice(totalPrice))}</span>
+                  {edited && <small>{edited}</small>}
+                </S.Info>
+              </S.Card>
+            </li>
+          );
+        })}
+      </S.Grid>
+    );
+  };
+
+  const renderSaved = () => {
+    if (isPending) return renderSkeleton();
 
     if (isError) {
       return (
@@ -322,22 +407,7 @@ export default function MyCombos() {
           aria-labelledby={`my-combo-tab-${tab}`}
         >
           {renderToolbar()}
-          {tab === 'saved' ? (
-            renderSaved()
-          ) : (
-            // TODO: #80에서 임시 저장 목록(M-04d) 구현, 지금은 빈 상태(M-04e)만
-            <S.Centered>
-              <EmptyState
-                pose="basket"
-                title={MY_COMBO_COPY.draftEmptyTitle}
-                description={MY_COMBO_COPY.draftEmptyDescription}
-                action={{
-                  label: MY_COMBO_COPY.startAiCart,
-                  onClick: () => navigate(ROUTES.AI_CART),
-                }}
-              />
-            </S.Centered>
-          )}
+          {tab === 'saved' ? renderSaved() : renderDraft()}
         </S.Panel>
       </S.Content>
 
