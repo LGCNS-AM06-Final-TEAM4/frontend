@@ -1,4 +1,5 @@
 import styled from 'styled-components';
+import IconButton from '@/components/IconButton';
 
 export const Header = styled.header<{ $transparent?: boolean; $background: 'white' | 'gray' }>`
   position: sticky;
@@ -22,11 +23,17 @@ export const Header = styled.header<{ $transparent?: boolean; $background: 'whit
   }
 `;
 
-export const Title = styled.h1`
+export const BackButton = styled(IconButton)<{ $onImage: boolean }>`
+  color: ${({ theme, $onImage }) =>
+    $onImage ? theme.colors.grayScale.white : theme.colors.grayScale.gy800};
+`;
+
+export const Title = styled.h1<{ $onImage: boolean }>`
   ${({ theme }) => theme.typography.body.xl500};
   position: absolute;
   left: 50%;
-  color: ${({ theme }) => theme.colors.grayScale.gy800};
+  color: ${({ theme, $onImage }) =>
+    $onImage ? theme.colors.grayScale.white : theme.colors.grayScale.gy800};
   white-space: nowrap;
   transform: translateX(-50%);
 `;

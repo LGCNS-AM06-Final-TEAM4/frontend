@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { generatePath, Navigate, useLocation, useNavigate } from 'react-router';
-import CloseIcon from '@/assets/icons/close.svg?react';
 import Button from '@/components/Button';
 import Chip from '@/components/Chip';
 import DotIndicator from '@/components/DotIndicator';
@@ -10,7 +9,7 @@ import { ROUTES } from '@/constants/routes';
 import { toApiError } from '@/lib';
 import { queryKeys } from '@/lib/queryKeys';
 import { getConceptCards, type ConceptCard } from '@/services/aiEventService';
-import { getDraftCombos, requestCombination, waitForCombination } from '@/services/comboService';
+import { requestCombination, waitForCombination } from '@/services/comboService';
 import { toast } from '@/stores/useToastStore';
 import * as S from './AiCartEvents.styles';
 import PickBadge from './PickBadge';
@@ -33,17 +32,9 @@ export default function AiCartEvents() {
   const requestId = state?.requestId;
   const trackRef = useRef<HTMLUListElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [resumeDismissed, setResumeDismissed] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
-
-  const { data: drafts } = useQuery({
-    queryKey: queryKeys.myCombos.drafts(),
-    queryFn: () => getDraftCombos(),
-  });
-  const latestDraft = drafts?.[0];
-  const resumable = !resumeDismissed && latestDraft ? latestDraft : null;
 
   const create = useMutation({
     mutationKey: CREATE_KEY,
@@ -128,28 +119,6 @@ export default function AiCartEvents() {
       <TopBar title="이벤트 제안" transparent hideOnScroll={false} />
 
       <S.Content>
-        {resumable && (
-          <S.ResumeBanner aria-labelledby="resume-title">
-            <S.ResumeTop>
-              <S.ResumeText>
-                <S.ResumeTitle id="resume-title">만들던 조합이 있어요</S.ResumeTitle>
-                <S.ResumeName>{resumable.title}</S.ResumeName>
-              </S.ResumeText>
-              <S.ResumeClose size="M" aria-label="닫기" onClick={() => setResumeDismissed(true)}>
-                <CloseIcon />
-              </S.ResumeClose>
-            </S.ResumeTop>
-            <S.ResumeActions>
-              <Button variant="tertiary" size="M" onClick={() => setResumeDismissed(true)}>
-                새로 만들기
-              </Button>
-              <Button variant="secondary" size="M" onClick={() => openCombo(resumable.id)}>
-                이어서 하기
-              </Button>
-            </S.ResumeActions>
-          </S.ResumeBanner>
-        )}
-
         <S.SectionHeader>
           <S.Said>“{text}”</S.Said>
           <S.Title>이런 분위기를 제안해볼까요?</S.Title>

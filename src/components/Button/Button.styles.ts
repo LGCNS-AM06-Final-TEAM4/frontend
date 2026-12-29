@@ -37,6 +37,12 @@ const sizeStyles = (theme: DefaultTheme) => ({
     height: 3rem;
     border-radius: ${theme.radius.r12};
   `,
+  S: css`
+    ${theme.typography.body.m600};
+    height: 2.25rem;
+    padding: 0 ${theme.spacing.s16};
+    border-radius: ${theme.radius.r8};
+  `,
 });
 
 export const Button = styled.button<{
@@ -61,11 +67,11 @@ export const Button = styled.button<{
   }
 `;
 
-export const Icon = styled.span`
+export const Icon = styled.span<{ $size: ButtonSize }>`
   display: inline-flex;
 
   svg {
-    width: 1.25rem;
-    height: 1.25rem;
+    width: ${({ $size }) => ($size === 'S' ? '1rem' : '1.25rem')};
+    height: ${({ $size }) => ($size === 'S' ? '1rem' : '1.25rem')};
   }
 `;
