@@ -1,5 +1,6 @@
 import { ApiError } from '@/lib';
 import { MOCK_COMBO_DETAILS } from '@/mocks/comboDetail';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { pickFallbackImage } from '@/utils/comboImage';
 
 export interface ComboDetailItem {
@@ -109,6 +110,14 @@ const removedFromMyCombos = new Set<string>();
 
 const deletedMyCombos = new Set<string>();
 
+useAuthStore.subscribe((state, prev) => {
+  if (state.sessionGeneration === prev.sessionGeneration) return;
+  mockDetails.clear();
+  MOCK_COMBO_DETAILS.forEach((detail) => mockDetails.set(detail.id, structuredClone(detail)));
+  removedFromMyCombos.clear();
+  deletedMyCombos.clear();
+});
+
 const removeFromMyCombos = (comboId: string) => {
   if (mockDetails.get(comboId)?.shared) {
     removedFromMyCombos.add(comboId);
@@ -127,10 +136,15 @@ export const addMockMyCombo = (detail: ComboDetail) => {
 
 // TODO: 나만의 조합 저장 API가 생기면 지우기
 export const upsertMockMyCombo = (detail: ComboDetail) => {
+  const prev = isMockMyCombo(detail.id) ? mockDetails.get(detail.id) : undefined;
   removedFromMyCombos.delete(detail.id);
   deletedMyCombos.delete(detail.id);
-  const prev = mockDetails.get(detail.id);
-  mockDetails.set(detail.id, structuredClone(prev ? { ...prev, ...detail } : detail));
+  mockDetails.set(
+    detail.id,
+    structuredClone(
+      prev ? { ...prev, title: detail.title, image: detail.image, items: detail.items } : detail,
+    ),
+  );
 };
 
 // TODO: 나만의 조합 저장 API가 생기면 지우기

@@ -10,7 +10,8 @@ import { COMBO_EDIT_COPY, COMBO_LEAVE_COPY, COMBO_TOAST_COPY } from '@/constants
 import { ROUTES } from '@/constants/routes';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useToastAbove } from '@/hooks/useToastAbove';
-import { queryKeys, toApiError } from '@/lib';
+import { ApiError, CLIENT_ERROR_CODE, queryKeys, toApiError } from '@/lib';
+import { DEFAULT_MESSAGE } from '@/lib/apiError';
 import { generateIdempotencyKey } from '@/lib/idempotency';
 import {
   addComboToCart,
@@ -25,6 +26,7 @@ import {
   updateCombo,
 } from '@/services/comboService';
 import { useCartStore } from '@/stores/useCartStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 import { waitForHistorySettle } from '@/utils/history';
 import { pickFallbackImage } from '@/utils/comboImage';
@@ -159,6 +161,7 @@ export default function ComboEditor({
       cached ? { ...cached, savedVersion: saved.savedVersion } : cached,
     );
     void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.comboDetail.detail(latest.id) });
   };
 
   const syncRef = useRef(syncSavedCombo);
@@ -192,13 +195,22 @@ export default function ComboEditor({
   };
 
   const saveBeforeLeave = async () => {
+    const session = useAuthStore.getState().sessionGeneration;
     await flush();
     if (conflicted.current) return false;
     if (hasPending()) {
       toast(COMBO_TOAST_COPY.saveBeforeLeave, { type: 'danger' });
       return false;
     }
-    await syncSavedCombo().catch(() => undefined);
+    await syncSavedCombo().catch((error: unknown) => {
+      if (toApiError(error).code === CLIENT_ERROR_CODE.SESSION_CHANGED) throw error;
+    });
+    if (useAuthStore.getState().sessionGeneration !== session) {
+      throw new ApiError(
+        CLIENT_ERROR_CODE.SESSION_CHANGED,
+        DEFAULT_MESSAGE[CLIENT_ERROR_CODE.SESSION_CHANGED],
+      );
+    }
     return true;
   };
 
@@ -238,6 +250,7 @@ export default function ComboEditor({
     onSuccess: (order) => {
       if (!order) return;
       buyKeyRef.current = null;
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.all });
       if (mounted.current) {
         leavingAnyway.current = true;
         navigate(generatePath(ROUTES.COMBO_DETAIL, { comboId: order.purchaseCombinationId }), {
