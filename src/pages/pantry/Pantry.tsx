@@ -119,7 +119,6 @@ export default function Pantry() {
         { fail: mock === 'save-error' },
       ),
     onSuccess: (items) => qc.setQueryData(queryKey, items),
-    onError: () => toast(PANTRY_TOAST_COPY.saveFailed, { type: 'danger' }),
   });
 
   const onSave = () => {
@@ -130,6 +129,8 @@ export default function Pantry() {
         setDraft((current) => (current && isSameSet(current, submitted) ? null : current));
         toast(PANTRY_TOAST_COPY.saved, { type: 'saved' });
       },
+      // 화면을 떠난 뒤 실패하면 다른 화면에 토스트가 뜨지 않게 호출부에서 처리
+      onError: () => toast(PANTRY_TOAST_COPY.saveFailed, { type: 'danger' }),
     });
   };
 
