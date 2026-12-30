@@ -28,6 +28,7 @@ import Pantry from '@/pages/pantry/Pantry';
 import ProductDetail from '@/pages/product/ProductDetail';
 import Search from '@/pages/search/Search';
 import SearchResult from '@/pages/search/SearchResult';
+import Taste from '@/pages/taste/Taste';
 import Wishlist from '@/pages/wishlist/Wishlist';
 
 export const router = createBrowserRouter([
@@ -71,6 +72,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.COMBO_DETAIL, element: <ComboDetail /> },
       { path: ROUTES.MY_WISHLIST, element: <Wishlist /> },
       { path: ROUTES.MY_PICKLIST, element: <MyCombos /> },
+      { path: ROUTES.MY_TASTE, element: <Taste /> },
       { path: ROUTES.MY_PANTRY, element: <Pantry /> },
       {
         path: ROUTES.AI_CART_DONE,
