@@ -55,6 +55,7 @@ interface SwipeState {
   markCoachmarkSeen: (key: keyof SwipeState['coachmarkSeen']) => void;
   syncAccount: (userId: string | null) => void;
   resetSession: () => void;
+  resetTaste: () => void;
 }
 
 const EMPTY_DISMISSED: Record<SwipeFeed, string[]> = { popular: [], taste: [] };
@@ -233,6 +234,19 @@ export const useSwipeStore = create<SwipeState>()(
           dismissedIdsByFeed: EMPTY_DISMISSED,
           ...EMPTY_DISLIKES,
           cartItems: [],
+        }),
+      resetTaste: () =>
+        set({
+          feed: 'popular',
+          categoryId: null,
+          likeCount: 0,
+          tasteUnlocked: false,
+          skipStreak: 0,
+          seenCount: 0,
+          lastSwipe: null,
+          beforeLastSwipe: null,
+          dismissedIdsByFeed: EMPTY_DISMISSED,
+          ...EMPTY_DISLIKES,
         }),
     }),
     {
