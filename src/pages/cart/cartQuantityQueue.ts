@@ -11,6 +11,7 @@ const latest = new Map<string, number>();
 const epochs = new Map<string, number>();
 let queue: Promise<void> = Promise.resolve();
 let inFlight = 0;
+let failedWrites = 0;
 
 export const refetchCartWhenIdle = (ownMutations = 0) => {
   const idle =
@@ -47,6 +48,7 @@ const sendQuantity = (itemId: string) => {
       return updateCartItemQuantity({ itemId, quantity });
     })
     .catch((error) => {
+      failedWrites += 1;
       toast(toApiError(error).message, { type: 'danger' });
     })
     .finally(() => {
@@ -58,6 +60,16 @@ const sendQuantity = (itemId: string) => {
 useAuthStore.subscribe((state, prev) => {
   if (state.userId !== prev.userId) dropPendingQuantity([...timers.keys()]);
 });
+
+export const flushPendingQuantity = async () => {
+  const failedBefore = failedWrites;
+  [...timers.keys()].forEach((itemId) => {
+    window.clearTimeout(timers.get(itemId));
+    sendQuantity(itemId);
+  });
+  await queue;
+  return failedWrites === failedBefore;
+};
 
 export const changeQuantity = ({ itemId, quantity }: { itemId: string; quantity: number }) => {
   queryClient.cancelQueries({ queryKey: CART_KEY });

@@ -14,6 +14,8 @@ import * as S from './ComboSheet.styles';
 const SEARCH_DELAY_MS = 300;
 
 interface AddSheetProps {
+  comboId: string;
+  sectionId: string;
   open: boolean;
   title: string;
   addedIds: string[];
@@ -21,7 +23,15 @@ interface AddSheetProps {
   onAdd: (candidate: ComboCandidate) => void;
 }
 
-export default function AddSheet({ open, title, addedIds, onOpenChange, onAdd }: AddSheetProps) {
+export default function AddSheet({
+  comboId,
+  sectionId,
+  open,
+  title,
+  addedIds,
+  onOpenChange,
+  onAdd,
+}: AddSheetProps) {
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -47,8 +57,8 @@ export default function AddSheet({ open, title, addedIds, onOpenChange, onAdd }:
   }, [input]);
 
   const { data, isFetching, isError, refetch } = useQuery({
-    queryKey: queryKeys.combos.search(query),
-    queryFn: () => searchProducts(query),
+    queryKey: queryKeys.combos.search(comboId, sectionId, query),
+    queryFn: () => searchProducts(query, { comboId, sectionId }),
     enabled: open && query.length > 0,
     placeholderData: keepPreviousData,
   });

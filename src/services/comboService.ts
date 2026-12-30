@@ -8,7 +8,16 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { MOCK_ALTERNATIVES, MOCK_COMBOS, MOCK_COMPOSITIONS, MOCK_SEARCH_POOL } from '@/mocks/combo';
 import { pickFallbackImage } from '@/utils/comboImage';
 import {
+  getCombination,
+  getCombinationAlternatives,
+  saveCombination,
+  searchAddableProducts,
+  updateCombination,
+} from './combinationApi';
+import {
   addMockMyCombo,
+  isMyComboMock,
+  MY_COMBO_PAGE_SIZE,
   isDeletedMockMyCombo,
   isMockMyCombo,
   upsertMockMyCombo,
@@ -124,15 +133,25 @@ const findCombo = (comboId: string) => {
   return combo;
 };
 
-// TODO: combination-service 조합 조회 API(FN-CMB-019) 나오면 api.get으로 교체
 export const getCombo = async (comboId: string): Promise<Combo> => {
+  if (!USE_COMBO_MOCK) return getCombination(comboId);
   await delay();
   const combo = findCombo(comboId);
   combo.savedToMyCombos = combo.savedToMyCombos && isMockMyCombo(comboId);
   return structuredClone(combo);
 };
 
-// TODO: ORD-023 GET /v1/my-combinations?tab=DRAFT(cursor 페이지)로 교체, 응답은 savedCombinationId, combinationId, imageUrl, totalAmount로 옴
+interface DraftComboDto {
+  combinationId: string | null;
+  title: string;
+  imageUrl: string | null;
+  fallbackImageUrl: string | null;
+  itemCount: number;
+  totalAmount: number;
+  updatedAt: string;
+  expiresAt: string;
+}
+
 export const getDraftCombos = async ({
   size,
   empty = false,
@@ -141,6 +160,16 @@ export const getDraftCombos = async ({
 }: { size?: number; empty?: boolean; fail?: boolean; imageFallback?: boolean } = {}): Promise<
   DraftCombo[]
 > => {
+  if (!isMyComboMock()) {
+    const { items } = await api.get<{ items: DraftComboDto[] }>('/v1/my-combinations', {
+      params: { tab: 'DRAFT', size: size ?? MY_COMBO_PAGE_SIZE },
+    });
+    return items.flatMap(({ combinationId, imageUrl, totalAmount, ...item }) =>
+      combinationId
+        ? [{ ...item, id: combinationId, image: imageUrl, totalPrice: totalAmount }]
+        : [],
+    );
+  }
   await delay();
   if (fail) throw new ApiError('DRAFT_COMBOS_FAILED', '임시 저장한 조합을 불러오지 못했어요', 500);
   if (empty) return [];
@@ -167,12 +196,12 @@ export const getDraftCombos = async ({
   return imageFallback ? withMockImageFallbacks(drafts) : drafts;
 };
 
-// TODO: combination-service 조합 수정 API(FN-CMB-020, PUT) 나오면 교체, 금액 단계를 바꾸면 서버가 구성을 다시 짠다고 가정
 export const updateCombo = async (
   comboId: string,
   draft: ComboDraft & { version: number },
   { mock }: { mock?: 'save-error' | 'conflict' | null } = {},
 ): Promise<Combo> => {
+  if (!USE_COMBO_MOCK) return updateCombination(comboId, draft);
   await delayInSession();
   if (mock === 'save-error') throw new ApiError('INTERNAL_ERROR', '저장하지 못했어요', 500);
   const combo = findCombo(comboId);
@@ -205,11 +234,11 @@ export const updateCombo = async (
   return structuredClone(combo);
 };
 
-// TODO: combination-service 대체 상품 API(FN-CMB-022) 나오면 api.get으로 교체
 export const getAlternatives = async (
-  productId: string,
+  { comboId, itemId, productId }: { comboId: string; itemId: string; productId: string },
   sort: AlternativeSort,
 ): Promise<ComboAlternatives> => {
+  if (!USE_COMBO_MOCK) return getCombinationAlternatives(comboId, itemId, sort);
   await delay();
   const found = Object.values(MOCK_ALTERNATIVES).find(({ items }) =>
     items.some((candidate) => candidate.productId === productId),
@@ -221,8 +250,11 @@ export const getAlternatives = async (
   return { category: found.category, items };
 };
 
-// TODO: product-service 상품 검색 API(FN-CMB-024) 나오면 api.get으로 교체
-export const searchProducts = async (query: string): Promise<ComboCandidate[]> => {
+export const searchProducts = async (
+  query: string,
+  { comboId, sectionId }: { comboId: string; sectionId: string },
+): Promise<ComboCandidate[]> => {
+  if (!USE_COMBO_MOCK) return searchAddableProducts(comboId, query, sectionId);
   await delay();
   const keyword = query.trim();
   return MOCK_SEARCH_POOL.filter(({ name }) => name.includes(keyword));
@@ -252,16 +284,17 @@ const upsertSavedMock = (combo: Combo) =>
     })),
   });
 
-// TODO: combination-service 내 조합 저장 API(FN-CMB-027) 나오면 api.post로 교체
 export const saveToMyCombos = async (comboId: string) => {
+  if (!USE_COMBO_MOCK) return saveCombination(comboId);
   await delayInSession();
   const combo = findCombo(comboId);
   combo.savedToMyCombos = true;
   upsertSavedMock(combo);
 };
 
-// TODO: #108에서 상황 요청, 조합 조회와 수정, 장바구니 조회 실API를 붙인 뒤 VITE_USE_REAL_API 기준으로 바꾸기
-export const USE_COMBO_MOCK = true;
+export const USE_COMBO_MOCK =
+  import.meta.env.VITE_USE_REAL_API !== 'true' ||
+  (import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock'));
 
 const assertNotEmpty = (combo: Combo) => {
   if (activeProductIds(combo.sections).length === 0) {
@@ -412,16 +445,25 @@ export const getGenerationJob = async (jobId: string): Promise<GenerationJob> =>
 const JOB_POLL_MS = 1000;
 const JOB_TIMEOUT_MS = 60 * 1000;
 
-export const waitForCombination = async (jobId: string, signal?: AbortSignal) => {
+export const waitForJob = async (
+  jobId: string,
+  { signal, label }: { signal?: AbortSignal; label: string },
+) => {
   const startedAt = Date.now();
   while (Date.now() - startedAt < JOB_TIMEOUT_MS) {
     if (signal?.aborted) throw new ApiError('CANCELED', '요청이 취소됐어요');
     const job = await getGenerationJob(jobId);
-    if (job.status === 'SUCCEEDED' && job.resultId) return job.resultId;
+    if (job.status === 'SUCCEEDED') return job;
     if (job.status === 'FAILED' || job.status === 'CANCELED') {
-      throw new ApiError(job.errorCode ?? 'COMBINATION_FAILED', '조합을 만들지 못했어요', 500);
+      throw new ApiError(job.errorCode ?? 'JOB_FAILED', `${label} 만들지 못했어요`, 500);
     }
     await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
   }
-  throw new ApiError('COMBINATION_TIMEOUT', '조합을 만드는 데 시간이 오래 걸리고 있어요', 504);
+  throw new ApiError('JOB_TIMEOUT', `${label} 만드는 데 시간이 오래 걸리고 있어요`, 504);
+};
+
+export const waitForCombination = async (jobId: string, signal?: AbortSignal) => {
+  const { resultId } = await waitForJob(jobId, { signal, label: '조합을' });
+  if (!resultId) throw new ApiError('COMBINATION_FAILED', '조합을 만들지 못했어요', 500);
+  return resultId;
 };

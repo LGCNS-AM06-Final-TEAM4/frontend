@@ -22,10 +22,16 @@ export const COMBO_EDIT_COPY = {
   retry: '다시 시도',
 } as const;
 
+export const COMBO_WARNING_COPY = {
+  allergy: '알레르기',
+  cannotEat: '못 먹는 재료',
+} as const;
+
 export const COMBO_SHEET_COPY = {
   swapTitle: '상품 바꾸기',
   current: '지금 담긴 상품',
-  sameCategory: (category: string) => `같은 ${category}${withRo(category)} 바꿔요`,
+  sameCategory: (category: string) =>
+    category ? `같은 ${category}${withRo(category)} 바꿔요` : '같은 종류로 바꿔요',
   sort: { popular: '인기순', price: '낮은 가격순' },
   inCombo: '담긴 상품',
   selected: '선택됨',

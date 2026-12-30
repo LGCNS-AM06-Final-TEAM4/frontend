@@ -17,9 +17,11 @@ export function conditionLabel(kind: ConditionKind, conditions: SituationConditi
   switch (kind) {
     case 'date': {
       if (!conditions.date) return null;
-      const date = parseDate(conditions.date.date);
-      const slot = conditions.date.timeSlot === ANY_OPTION ? '' : ` ${conditions.date.timeSlot}`;
-      return `${date.getMonth() + 1}/${date.getDate()} ${WEEKDAYS[date.getDay()]}${slot}`;
+      const { date: value, timeSlot } = conditions.date;
+      const slot = timeSlot === ANY_OPTION ? '' : timeSlot;
+      if (!value) return slot || null;
+      const date = parseDate(value);
+      return `${date.getMonth() + 1}/${date.getDate()} ${WEEKDAYS[date.getDay()]}${slot && ` ${slot}`}`;
     }
     case 'place':
       return conditions.place || null;

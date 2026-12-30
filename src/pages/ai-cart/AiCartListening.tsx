@@ -151,7 +151,7 @@ export default function AiCartListening() {
     attemptRef.current += 1;
     setPhase('thinking');
     submitSituation(
-      { text, cookMode },
+      { text, cookMode, inputType: 'VOICE' },
       {
         onSuccess: (result) => {
           if (!result.sufficient) {

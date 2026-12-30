@@ -75,18 +75,21 @@ export const queryKeys = {
   aiCart: {
     all: ['ai-cart'] as const,
     concepts: () => [...queryKeys.aiCart.all, 'concepts'] as const,
+    popular: () => [...queryKeys.aiCart.all, 'popular'] as const,
   },
   combos: {
     all: ['combos'] as const,
     list: () => [...queryKeys.combos.all, 'list'] as const,
     detail: (comboId: string) => [...queryKeys.combos.all, 'detail', comboId] as const,
-    alternatives: (productId: string, sort: string) =>
-      [...queryKeys.combos.all, 'alternatives', productId, sort] as const,
-    search: (query: string) => [...queryKeys.combos.all, 'search', query] as const,
+    alternatives: (comboId: string, itemId: string, sort: string) =>
+      [...queryKeys.combos.all, 'alternatives', comboId, itemId, sort] as const,
+    search: (comboId: string, sectionId: string, query: string) =>
+      [...queryKeys.combos.all, 'search', comboId, sectionId, query] as const,
   },
   cart: {
     all: ['cart'] as const,
     detail: () => [...queryKeys.cart.all, 'detail'] as const,
+    count: () => [...queryKeys.cart.all, 'count'] as const,
   },
   orders: {
     all: ['orders'] as const,
