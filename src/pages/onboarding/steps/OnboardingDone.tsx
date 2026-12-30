@@ -10,8 +10,15 @@ import { ROUTES } from '@/constants/routes';
 import { queryKeys, toApiError } from '@/lib';
 import { DISLIKE_ICONS } from '@/pages/onboarding/constants/assets';
 import { useOnboardingEditMode } from '@/pages/onboarding/hooks/useOnboardingEditMode';
-import { useOnboardingOptions } from '@/pages/onboarding/hooks/useOnboardingOptions';
-import { onboardingService, type SaveOnboardingPayload } from '@/services/onboardingService';
+import {
+  OPTIONS_STALE_TIME_MS,
+  useOnboardingOptions,
+} from '@/pages/onboarding/hooks/useOnboardingOptions';
+import {
+  isOnboardingMock,
+  onboardingService,
+  type SaveOnboardingPayload,
+} from '@/services/onboardingService';
 import {
   selectStepComplete,
   useOnboardingStore,
@@ -62,7 +69,8 @@ export default function OnboardingDone() {
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const { navigateBack } = useOnboardingEditMode();
-  const { data: options } = useOnboardingOptions();
+  const optionsQuery = useOnboardingOptions();
+  const options = optionsQuery.data;
   const footerRef = useRef<HTMLElement>(null);
   const isMountedRef = useRef(true);
   const isSavedRef = useRef(false);
@@ -98,6 +106,11 @@ export default function OnboardingDone() {
     tastes,
   });
   const isAllRequiredComplete = firstIncompleteRoute === null;
+  const isWaitingDislikeOptions =
+    !isOnboardingMock() &&
+    dislikes.length > 0 &&
+    optionsQuery.isFetching &&
+    optionsQuery.dataUpdatedAt === 0;
 
   const mockParam = import.meta.env.DEV ? searchParams.get('mock') : null;
   const mockError =
@@ -140,10 +153,18 @@ export default function OnboardingDone() {
               })
               .catch(() => undefined)
           : undefined;
+      const resolvedOptions =
+        !isOnboardingMock() && payload.dislikes.length > 0
+          ? await queryClient.fetchQuery({
+              queryKey: queryKeys.onboarding.options(),
+              queryFn: () => onboardingService.getOptions(),
+              staleTime: OPTIONS_STALE_TIME_MS,
+            })
+          : options;
       return onboardingService.saveOnboarding(payload, idempotencyKey, {
         mockError,
         allergenCatalog,
-        dislikeOptions: options.cannotEatIngredients,
+        dislikeOptions: resolvedOptions.cannotEatIngredients,
       });
     },
     onSuccess: () => {
@@ -419,7 +440,7 @@ export default function OnboardingDone() {
       <S.Footer ref={footerRef}>
         <Button
           fullWidth
-          disabled={!isAllRequiredComplete || saveMutation.isPending}
+          disabled={!isAllRequiredComplete || saveMutation.isPending || isWaitingDislikeOptions}
           onClick={executeSave}
         >
           {saveMutation.isPending ? '저장 중...' : '시작하기'}

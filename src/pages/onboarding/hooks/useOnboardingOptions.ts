@@ -7,7 +7,7 @@ import {
   type OnboardingOptions,
 } from '@/services/onboardingService';
 
-const OPTIONS_STALE_TIME_MS = 1000 * 60 * 30;
+export const OPTIONS_STALE_TIME_MS = 1000 * 60 * 30;
 
 const REAL_API_INITIAL_OPTIONS: OnboardingOptions = {
   ...LOCAL_ONBOARDING_OPTIONS,
