@@ -1,4 +1,4 @@
-import { ApiError } from '@/lib';
+import { api, ApiError } from '@/lib';
 import { MOCK_COMBO_DETAILS } from '@/mocks/comboDetail';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { pickFallbackImage } from '@/utils/comboImage';
@@ -154,12 +154,43 @@ export const isMockMyCombo = (comboId: string) =>
 // TODO: 나만의 조합 저장 API가 생기면 지우기
 export const isDeletedMockMyCombo = (comboId: string) => deletedMyCombos.has(comboId);
 
-// TODO: combination-service 나만의 조합 목록 API(FN-MY-015) 나오면 api.get으로 교체
+export const isMyComboMock = () =>
+  import.meta.env.VITE_USE_REAL_API !== 'true' ||
+  (import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock'));
+
+export const MY_COMBO_PAGE_SIZE = 50;
+
+interface SavedComboDto {
+  savedCombinationId: string;
+  title: string;
+  imageUrl: string | null;
+  fallbackImageUrl: string | null;
+  itemCount: number;
+  totalAmount: number;
+  purchased: boolean;
+  shared: boolean;
+}
+
 export const getMyCombos = async ({
   empty = false,
   fail = false,
   imageFallback = false,
 } = {}): Promise<MyCombo[]> => {
+  if (!isMyComboMock()) {
+    const { items } = await api.get<{ items: SavedComboDto[] }>('/v1/my-combinations', {
+      params: { tab: 'SAVED', size: MY_COMBO_PAGE_SIZE },
+    });
+    return items.map((item) => ({
+      id: item.savedCombinationId,
+      title: item.title,
+      image: item.imageUrl,
+      fallbackImageUrl: item.fallbackImageUrl,
+      itemCount: item.itemCount,
+      totalPrice: item.totalAmount,
+      shared: item.shared,
+      paid: item.purchased,
+    }));
+  }
   await delay();
   if (fail) throw new ApiError('MY_COMBOS_FAILED', '나만의 조합을 불러오지 못했어요', 500);
   if (empty) return [];
@@ -178,8 +209,11 @@ export const getMyCombos = async ({
   return imageFallback ? withMockImageFallbacks(combos) : combos;
 };
 
-// TODO: combination-service 나만의 조합 선택 삭제 API 나오면 api.delete로 교체
 export const deleteMyCombos = async (comboIds: string[], { fail = false } = {}) => {
+  if (!isMyComboMock()) {
+    await api.post('/v1/my-combinations/batch-unsave', { myCombinationIds: comboIds });
+    return;
+  }
   await delay();
   if (fail) throw new ApiError('MY_COMBOS_DELETE_FAILED', '조합을 삭제하지 못했어요', 500);
   comboIds.forEach(removeFromMyCombos);
