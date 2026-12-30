@@ -9,6 +9,7 @@ import {
 } from '@/constants/aiCartConditions';
 import { api } from '@/lib';
 import { generateIdempotencyKey } from '@/lib/idempotency';
+import { MOCK_POPULAR_COMBOS } from '@/mocks/aiCart';
 import { MOCK_SITUATION_SUMMARY } from '@/mocks/aiCartConditions';
 import type {
   CookTime,
@@ -30,6 +31,29 @@ export interface PopularCombo {
   likes: number;
   image?: string;
 }
+
+interface PopularCombinationDto {
+  feedId: string;
+  imageUrl: string | null;
+  title: string;
+  likeCount: number;
+}
+
+const POPULAR_COMBO_SIZE = 10;
+
+export const getPopularCombos = async (): Promise<PopularCombo[]> => {
+  if (USE_COMBO_MOCK) return MOCK_POPULAR_COMBOS;
+  const { items } = await api.get<{ items: PopularCombinationDto[] }>(
+    '/v1/feeds/popular-combinations',
+    { params: { size: POPULAR_COMBO_SIZE } },
+  );
+  return items.map((item) => ({
+    id: item.feedId,
+    title: item.title,
+    likes: item.likeCount,
+    image: item.imageUrl ?? undefined,
+  }));
+};
 
 export interface SituationResult extends SituationSummary {
   sufficient: boolean;

@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import ArrowUpIcon from '@/assets/icons/arrow-up.svg?react';
@@ -11,7 +11,8 @@ import { ROUTES } from '@/constants/routes';
 import { isSpeechRecognitionSupported } from '@/hooks/useSpeechRecognition';
 import { useToastAbove } from '@/hooks/useToastAbove';
 import { getMicPermission, requestMicPermission } from '@/lib/micPermission';
-import { extractSituation } from '@/services/aiCartService';
+import { queryKeys } from '@/lib';
+import { extractSituation, getPopularCombos } from '@/services/aiCartService';
 import { useAuthStore } from '@/stores/useAuthStore';
 import * as S from './AiCart.styles';
 import PopularCarousel from './PopularCarousel';
@@ -26,6 +27,10 @@ type MicModal = 'request' | 'denied';
 
 export default function AiCart() {
   const navigate = useNavigate();
+  const { data: popularCombos } = useQuery({
+    queryKey: queryKeys.aiCart.popular(),
+    queryFn: getPopularCombos,
+  });
   const inputRef = useRef<HTMLInputElement>(null);
   const inputAreaRef = useRef<HTMLFormElement>(null);
   const inputBarRef = useRef<HTMLDivElement>(null);
@@ -184,13 +189,15 @@ export default function AiCart() {
           </S.ExampleList>
         </Card>
 
-        <S.Popular aria-labelledby="ai-cart-popular">
-          <S.PopularHeading>
-            <S.PopularTitle id="ai-cart-popular">요즘 인기 있는 조합</S.PopularTitle>
-            <S.PopularHint>자동으로 넘어가요</S.PopularHint>
-          </S.PopularHeading>
-          <PopularCarousel />
-        </S.Popular>
+        {popularCombos?.length ? (
+          <S.Popular aria-labelledby="ai-cart-popular">
+            <S.PopularHeading>
+              <S.PopularTitle id="ai-cart-popular">요즘 인기 있는 조합</S.PopularTitle>
+              <S.PopularHint>자동으로 넘어가요</S.PopularHint>
+            </S.PopularHeading>
+            <PopularCarousel combos={popularCombos} />
+          </S.Popular>
+        ) : null}
       </S.Content>
 
       <S.InputArea ref={inputAreaRef} onSubmit={handleSubmit} aria-busy={isPending}>
