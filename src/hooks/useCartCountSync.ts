@@ -1,20 +1,28 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { queryKeys } from '@/lib';
-import { getCart } from '@/services/cartService';
+import { getCart, getCartCount } from '@/services/cartService';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useCartStore } from '@/stores/useCartStore';
 
 export function useCartCountSync() {
   const signedIn = useAuthStore((state) => !!state.accessToken);
   const setCount = useCartStore((state) => state.setCount);
-  const { data: cart } = useQuery({
+  const { data: count, dataUpdatedAt: countUpdatedAt } = useQuery({
+    queryKey: queryKeys.cart.count(),
+    queryFn: getCartCount,
+    enabled: signedIn,
+  });
+  const { data: cart, dataUpdatedAt: cartUpdatedAt } = useQuery({
     queryKey: queryKeys.cart.detail(),
     queryFn: () => getCart(),
-    enabled: signedIn,
+    enabled: false,
   });
 
   useEffect(() => {
-    setCount(cart ? cart.combos.length + cart.items.length : 0);
-  }, [cart, setCount]);
+    if (!signedIn) setCount(0);
+    else if (cart && cartUpdatedAt >= countUpdatedAt)
+      setCount(cart.combos.length + cart.items.length);
+    else setCount(count ?? 0);
+  }, [signedIn, count, countUpdatedAt, cart, cartUpdatedAt, setCount]);
 }

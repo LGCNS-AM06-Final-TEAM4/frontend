@@ -135,6 +135,12 @@ const toCartProduct = (item: CartItemDto): CartProduct => ({
   image: item.imageUrl ?? undefined,
 });
 
+export const getCartCount = async (): Promise<number> => {
+  if (!isCartMock()) return (await api.get<{ count: number }>('/v1/cart/count')).count;
+  await delay();
+  return mockCart.combos.length + mockCart.items.length;
+};
+
 export const getCart = async ({ empty = false } = {}): Promise<Cart> => {
   if (!isCartMock()) {
     const cart = await api.get<CartDto>('/v1/cart');
