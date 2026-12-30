@@ -17,6 +17,7 @@ export interface CartProduct {
 export interface CartCombo {
   id: string;
   comboId: string;
+  detailRef?: { type: 'SAVED' | 'PURCHASED' | 'FEED'; id: string };
   title: string;
   author: string;
   items: CartProduct[];
@@ -99,13 +100,68 @@ export const removeCombos = (cart: Cart, comboIds: string[]): Cart => ({
   combos: cart.combos.filter((combo) => !comboIds.includes(combo.id)),
 });
 
-// TODO: cart-service 장바구니 조회 API(FN-CART-001) 나오면 api.get으로 교체
+const isCartMock = () =>
+  import.meta.env.VITE_USE_REAL_API !== 'true' ||
+  (import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock'));
+
+interface CartItemDto {
+  cartItemId: string;
+  productId: string;
+  name: string;
+  imageUrl: string | null;
+  price: number | null;
+  discountPrice: number | null;
+  quantity: number;
+  soldOut: boolean;
+}
+
+interface CartDto {
+  combinations: {
+    cartCombinationId: string;
+    sourceId: string;
+    detailRef: { type: 'SAVED' | 'PURCHASED' | 'FEED'; id: string } | null;
+    title: string;
+    authorNickname: string | null;
+    items: CartItemDto[];
+  }[];
+  items: CartItemDto[];
+}
+
+const toCartProduct = (item: CartItemDto): CartProduct => ({
+  id: item.cartItemId,
+  productId: item.productId,
+  name: item.name,
+  price: item.discountPrice ?? item.price ?? 0,
+  quantity: item.quantity,
+  soldOut: item.soldOut,
+  image: item.imageUrl ?? undefined,
+});
+
+export const getCartCount = async (): Promise<number> => {
+  if (!isCartMock()) return (await api.get<{ count: number }>('/v1/cart/count')).count;
+  await delay();
+  return mockCart.combos.length + mockCart.items.length;
+};
+
 export const getCart = async ({ empty = false } = {}): Promise<Cart> => {
+  if (!isCartMock()) {
+    const cart = await api.get<CartDto>('/v1/cart');
+    return {
+      combos: cart.combinations.map((combo) => ({
+        id: combo.cartCombinationId,
+        comboId: combo.sourceId,
+        detailRef: combo.detailRef ?? undefined,
+        title: combo.title,
+        author: combo.authorNickname ?? '',
+        items: combo.items.map(toCartProduct),
+      })),
+      items: cart.items.map(toCartProduct),
+    };
+  }
   await delay();
   return empty ? { combos: [], items: [] } : mockCart;
 };
 
-// TODO: cart-service 수량 변경 API(FN-CART-005) 나오면 api.patch로 교체
 export const updateCartItemQuantity = async ({
   itemId,
   quantity,
@@ -113,11 +169,14 @@ export const updateCartItemQuantity = async ({
   itemId: string;
   quantity: number;
 }) => {
+  if (!isCartMock()) {
+    await api.patch(`/v1/cart/items/${encodeURIComponent(itemId)}`, { quantity });
+    return;
+  }
   await delay();
   mockCart = updateQuantity(mockCart, itemId, quantity);
 };
 
-// TODO: cart-service 삭제 API(FN-CART-006) 나오면 api.delete로 교체
 export const removeCartLines = async ({
   comboIds = [],
   itemIds = [],
@@ -125,6 +184,15 @@ export const removeCartLines = async ({
   comboIds?: string[];
   itemIds?: string[];
 }) => {
+  if (!isCartMock()) {
+    for (const id of comboIds) {
+      await api.delete(`/v1/cart/combinations/${encodeURIComponent(id)}`);
+    }
+    for (const id of itemIds) {
+      await api.delete(`/v1/cart/items/${encodeURIComponent(id)}`);
+    }
+    return;
+  }
   await delay();
   mockCart = removeItems(removeCombos(mockCart, comboIds), itemIds);
 };

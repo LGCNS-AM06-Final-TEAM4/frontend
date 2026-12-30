@@ -57,7 +57,17 @@ export default function LoadingAnswer() {
       STEP_INTERVAL,
     );
 
-    createSituationCard({ text, conditions }, { signal: controller.signal, mockError })
+    createSituationCard(
+      {
+        text,
+        conditions,
+        requestId: state?.requestId,
+        situation: state?.situation,
+        people: state?.people,
+        saveAsDefault: state?.saveAsDefault,
+      },
+      { signal: controller.signal, mockError },
+    )
       .then(({ requestId }) => {
         allowLeaveRef.current = true;
         navigate(ROUTES.AI_CART_EVENTS, { replace: true, state: { text, conditions, requestId } });

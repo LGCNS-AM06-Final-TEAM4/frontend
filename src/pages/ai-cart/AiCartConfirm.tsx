@@ -38,7 +38,10 @@ export default function AiCartConfirm() {
     ...state?.situation,
     text: state?.situation?.text || MOCK_SITUATION_SUMMARY.text,
   }));
-  const [defaultPeople] = useState(() => getDefaultPeople(userId, householdSize));
+  const [defaultPeople] = useState(
+    () => state?.situation?.defaultPeople ?? getDefaultPeople(userId, householdSize),
+  );
+  const [saveAsDefault, setSaveAsDefault] = useState(false);
   const spokenPeople = situation.people;
   const askedPeople = spokenPeople === undefined || !isPeopleInRange(spokenPeople);
   const [people, setPeople] = useState(askedPeople ? undefined : spokenPeople);
@@ -86,6 +89,7 @@ export default function AiCartConfirm() {
         onRetry={retry}
         onNext={(count, saveAsDefault) => {
           if (saveAsDefault) saveDefaultPeople(userId, count);
+          setSaveAsDefault(saveAsDefault);
           setPeople(count);
           setStep('confirm');
         }}
@@ -102,6 +106,10 @@ export default function AiCartConfirm() {
             state: {
               text: situation.text,
               summary: situation.summary,
+              requestId: state?.situation?.requestId,
+              situation: conditions,
+              people,
+              saveAsDefault,
               conditions: [
                 ...CONDITION_ORDER.map((kind) => conditionLabel(kind, conditions)),
                 people !== undefined && peopleLabel(people),

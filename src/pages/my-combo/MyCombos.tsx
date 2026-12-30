@@ -381,7 +381,7 @@ export default function MyCombos() {
                 </S.SelectCard>
               ) : (
                 <S.Card
-                  to={generatePath(ROUTES.COMBO_DETAIL, { comboId: id })}
+                  to={`${generatePath(ROUTES.COMBO_DETAIL, { comboId: id })}?type=SAVED`}
                   state={FROM_MY_COMBOS_STATE}
                 >
                   {content}

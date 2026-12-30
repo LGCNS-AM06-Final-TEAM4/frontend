@@ -4,7 +4,7 @@ export type TimeSlot = (typeof TIME_SLOTS)[number];
 export type CookTime = (typeof COOK_TIMES)[number];
 
 export interface SituationConditions {
-  date?: { date: string; timeSlot: TimeSlot };
+  date?: { date?: string; timeSlot: TimeSlot };
   place?: string;
   budget?: string;
   dishes?: string[];
