@@ -7,7 +7,7 @@ import Button from '@/components/Button';
 import MoleSticker from '@/components/MoleSticker';
 import { HOUSEHOLD_SIZES } from '@/constants/onboarding';
 import { ROUTES } from '@/constants/routes';
-import { queryKeys } from '@/lib/queryKeys';
+import { queryKeys, toApiError } from '@/lib';
 import { DISLIKE_ICONS } from '@/pages/onboarding/constants/assets';
 import { useOnboardingEditMode } from '@/pages/onboarding/hooks/useOnboardingEditMode';
 import { useOnboardingOptions } from '@/pages/onboarding/hooks/useOnboardingOptions';
@@ -33,6 +33,8 @@ const EDIT_ROUTE_BY_TARGET: Record<OnboardingEditTarget, string> = {
 };
 
 const SAVE_FAILED_MESSAGE = '저장하지 못했어요. 다시 시도해 주세요';
+const ALREADY_ONBOARDED_CODE = 'ALREADY_ONBOARDED';
+const ALREADY_ONBOARDED_MESSAGE = '이미 온보딩이 완료되었어요. 취향 관리에서 수정할 수 있어요';
 
 function findLabelByCode<T extends readonly { code: string; label: string }[]>(
   items: T,
@@ -154,7 +156,20 @@ export default function OnboardingDone() {
       if (!isMountedRef.current) return;
       navigate(ROUTES.HOME, { replace: true });
     },
-    onError: () => {
+    onError: (error) => {
+      if (toApiError(error).code === ALREADY_ONBOARDED_CODE) {
+        isSavedRef.current = true;
+        if (errorToastIdRef.current !== null) {
+          hideToast(errorToastIdRef.current);
+          errorToastIdRef.current = null;
+        }
+        reset();
+        if (!isMountedRef.current) return;
+        toast(ALREADY_ONBOARDED_MESSAGE);
+        navigate(ROUTES.HOME, { replace: true });
+        return;
+      }
+
       if (!isMountedRef.current) return;
       errorToastIdRef.current = toast(SAVE_FAILED_MESSAGE, {
         type: 'danger',
@@ -235,6 +250,16 @@ export default function OnboardingDone() {
   const shoppingTypeLabel = findLabelByCode(options.shoppingTypes, shoppingType);
   const householdSizeLabel = findHouseholdLabel(householdSize);
   const cookingFrequencyLabel = findLabelByCode(options.cookingFrequencies, cookingFrequency);
+  const displayedDislikes = dislikes.reduce<{ semanticId: string; name: string }[]>((acc, item) => {
+    const matched = options.cannotEatIngredients.find(
+      (option) => option.name === item || option.semanticId === item,
+    );
+    if (!matched || acc.some((entry) => entry.semanticId === matched.semanticId)) {
+      return acc;
+    }
+    acc.push(matched);
+    return acc;
+  }, []);
   const tasteLabels = tastes
     .map((taste) => options.foodCards.find((item) => item.foodId === taste)?.name)
     .filter((label): label is string => label !== undefined);
@@ -349,14 +374,14 @@ export default function OnboardingDone() {
                     <EditIcon />
                   </S.EditButton>
                 </S.BlockHeader>
-                {dislikes.length > 0 ? (
+                {displayedDislikes.length > 0 ? (
                   <S.ChipGroup>
-                    {dislikes.map((item) => {
-                      const iconSrc = DISLIKE_ICONS[item];
+                    {displayedDislikes.map((item) => {
+                      const iconSrc = DISLIKE_ICONS[item.name];
                       return (
-                        <S.DislikeTag key={item}>
+                        <S.DislikeTag key={item.semanticId}>
                           {iconSrc && <S.IngredientIcon src={iconSrc} alt="" aria-hidden />}
-                          {item}
+                          {item.name}
                         </S.DislikeTag>
                       );
                     })}

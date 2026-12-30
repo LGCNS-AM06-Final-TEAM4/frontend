@@ -1,5 +1,5 @@
 import {
-  ALLERGIES,
+  ALLERGEN_OPTIONS,
   COOKING_FREQUENCIES,
   DISLIKED_INGREDIENT_OPTIONS,
   HOUSEHOLD_SIZES,
@@ -112,7 +112,6 @@ export interface OnboardingService {
   ) => Promise<void>;
 }
 
-const MAJOR_ALLERGEN_COUNT = 9;
 const LOCAL_SAVE_DELAY_MS = 180;
 const DEFAULT_SAVE_ERROR_MESSAGE = '저장하지 못했어요. 다시 시도해 주세요';
 const failedOnceKeys = new Set<string>();
@@ -302,10 +301,8 @@ export function parseSaveOnboardingResponse(payload: unknown): void {
   }
 }
 
-export const LOCAL_ALLERGENS: readonly AllergenItem[] = ALLERGIES.map((name, index) => ({
-  allergenCode: `ALLERGEN_${String(index + 1).padStart(2, '0')}`,
-  name,
-  isMajor: index < MAJOR_ALLERGEN_COUNT,
+export const LOCAL_ALLERGENS: readonly AllergenItem[] = ALLERGEN_OPTIONS.map((item) => ({
+  ...item,
 }));
 
 export function filterLocalAllergens(keyword = ''): AllergenItem[] {
@@ -346,7 +343,14 @@ export function toSaveOnboardingRequestDto(
   }
 
   const semanticIdByName = new Map(dislikeOptions.map((item) => [item.name, item.semanticId]));
-  const cannotEatSemanticIds = payload.dislikes.map((name) => semanticIdByName.get(name) ?? name);
+  const validSemanticIds = new Set(dislikeOptions.map((item) => item.semanticId));
+  const cannotEatSemanticIds = [
+    ...new Set(
+      payload.dislikes
+        .map((value) => semanticIdByName.get(value) ?? (validSemanticIds.has(value) ? value : null))
+        .filter((id): id is string => id !== null),
+    ),
+  ];
 
   return {
     shoppingType: payload.shoppingType,
@@ -431,5 +435,16 @@ export const apiOnboardingService: OnboardingService = {
   },
 };
 
-// preference-service API 구현 완료 시 apiOnboardingService로 교체하거나 환경 분기한다.
-export const onboardingService: OnboardingService = localOnboardingService;
+export const isOnboardingMock = (): boolean =>
+  import.meta.env.VITE_USE_REAL_API !== 'true' ||
+  (import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock'));
+
+const getActiveOnboardingService = (): OnboardingService =>
+  isOnboardingMock() ? localOnboardingService : apiOnboardingService;
+
+export const onboardingService: OnboardingService = {
+  getOptions: () => getActiveOnboardingService().getOptions(),
+  getAllergens: (keyword = '') => getActiveOnboardingService().getAllergens(keyword),
+  saveOnboarding: (payload, idempotencyKey, options) =>
+    getActiveOnboardingService().saveOnboarding(payload, idempotencyKey, options),
+};
