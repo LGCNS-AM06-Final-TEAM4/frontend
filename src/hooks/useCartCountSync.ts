@@ -23,6 +23,6 @@ export function useCartCountSync() {
     if (!signedIn) setCount(0);
     else if (cart && cartUpdatedAt >= countUpdatedAt)
       setCount(cart.combos.length + cart.items.length);
-    else setCount(count ?? 0);
+    else if (count !== undefined) setCount(count);
   }, [signedIn, count, countUpdatedAt, cart, cartUpdatedAt, setCount]);
 }
