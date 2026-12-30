@@ -109,3 +109,38 @@ export const End = styled.div`
 export const ThumbnailSkeleton = styled(Skeleton)`
   border-radius: ${({ theme }) => theme.radius.r12};
 `;
+
+export const Actions = styled.div`
+  display: flex;
+  gap: ${({ theme }) => theme.spacing.s8};
+  align-items: center;
+
+  > button:first-child {
+    flex: 1;
+  }
+`;
+
+export const ReorderButton = styled.button`
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  color: ${({ theme }) => theme.colors.grayScale.gy800};
+  background-color: ${({ theme }) => theme.colors.grayScale.gy100};
+  border-radius: ${({ theme }) => theme.radius.r12};
+
+  &[aria-disabled='true'] {
+    cursor: progress;
+  }
+
+  svg {
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+`;
+
+export const ReorderSkeleton = styled(Skeleton)`
+  border-radius: ${({ theme }) => theme.radius.r12};
+`;
