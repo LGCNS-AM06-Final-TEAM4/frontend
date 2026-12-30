@@ -28,7 +28,12 @@ interface SwipeState {
   seenCount: number;
   lastSwipe: SwipeRecord | null;
   // 되돌리기용, 마지막 스와이프 직전 상태
-  beforeLastSwipe: { likeCount: number; skipStreak: number; tasteUnlocked: boolean } | null;
+  beforeLastSwipe: {
+    likeCount: number;
+    skipStreak: number;
+    tasteUnlocked: boolean;
+    deferred?: boolean;
+  } | null;
   dismissedIdsByFeed: Record<SwipeFeed, string[]>;
   dislikedReasonsByProduct: Record<string, SwipeRecord>;
   excludedSemanticIds: string[];
@@ -38,7 +43,11 @@ interface SwipeState {
   setFeed: (feed: SwipeFeed) => void;
   setCategory: (categoryId: string | null) => void;
   addCartItem: (productId: string, imageUrl: string | null) => void;
-  swipe: (record: SwipeRecord) => { unlockedNow: boolean; showSkipNotice: boolean };
+  syncUnlock: (likeCount: number, tasteUnlocked: boolean) => void;
+  swipe: (
+    record: SwipeRecord,
+    deferUnlock?: boolean,
+  ) => { unlockedNow: boolean; showSkipNotice: boolean };
   undo: () => SwipeRecord | null;
   revertFailedSwipe: (
     feed: SwipeFeed,
@@ -48,6 +57,7 @@ interface SwipeState {
     ownerUserId: string | null,
     seq?: number,
     prevSkip?: number,
+    keepUnlock?: boolean,
   ) => boolean;
   dismissCard: (feed: SwipeFeed, productId: string) => void;
   restoreCard: (feed: SwipeFeed, productId: string) => void;
@@ -93,10 +103,22 @@ export const useSwipeStore = create<SwipeState>()(
             ...s.cartItems.filter((i) => i.productId !== productId),
           ],
         })),
-      swipe: (record) => {
+      syncUnlock: (likeCount, tasteUnlocked) =>
+        set((s) =>
+          s.likeCount === likeCount && s.tasteUnlocked === tasteUnlocked
+            ? s
+            : {
+                likeCount,
+                tasteUnlocked,
+                ...(!tasteUnlocked && s.feed === 'taste' ? { feed: 'popular' } : {}),
+              },
+        ),
+      swipe: (record, deferUnlock) => {
         const state = get();
-        const likeCount = state.likeCount + (record.direction === 'like' ? 1 : 0);
-        const unlockedNow = !state.tasteUnlocked && likeCount >= TASTE_UNLOCK_COUNT;
+        const likeCount = deferUnlock
+          ? state.likeCount
+          : state.likeCount + (record.direction === 'like' ? 1 : 0);
+        const unlockedNow = !deferUnlock && !state.tasteUnlocked && likeCount >= TASTE_UNLOCK_COUNT;
         const skipStreak = record.direction === 'skip' ? state.skipStreak + 1 : 0;
         set({
           likeCount,
@@ -111,6 +133,7 @@ export const useSwipeStore = create<SwipeState>()(
                 likeCount: state.likeCount,
                 skipStreak: state.skipStreak,
                 tasteUnlocked: state.tasteUnlocked,
+                ...(deferUnlock ? { deferred: true } : {}),
               },
           ...(record.reason &&
             toDislikes([...Object.values(state.dislikedReasonsByProduct), record])),
@@ -118,19 +141,28 @@ export const useSwipeStore = create<SwipeState>()(
         return { unlockedNow, showSkipNotice: skipStreak >= SKIP_NOTICE_COUNT };
       },
       undo: () => {
-        const { lastSwipe, beforeLastSwipe, seenCount } = get();
+        const { lastSwipe, beforeLastSwipe, seenCount, likeCount } = get();
         if (!lastSwipe || !beforeLastSwipe) return null;
         // 내 취향 열림은 이미 안내했으므로 사용자 되돌리기에서는 유지
         set({
           lastSwipe: null,
           beforeLastSwipe: null,
-          likeCount: beforeLastSwipe.likeCount,
+          likeCount: beforeLastSwipe.deferred ? likeCount : beforeLastSwipe.likeCount,
           skipStreak: beforeLastSwipe.skipStreak,
           seenCount: Math.max(seenCount - 1, 0),
         });
         return lastSwipe;
       },
-      revertFailedSwipe: (feed, productId, direction, unlockedNow, ownerUserId, seq, prevSkip) => {
+      revertFailedSwipe: (
+        feed,
+        productId,
+        direction,
+        unlockedNow,
+        ownerUserId,
+        seq,
+        prevSkip,
+        keepUnlock,
+      ) => {
         const s = get();
         if (s.ownerUserId !== ownerUserId) return false;
         const restored = {
@@ -140,22 +172,23 @@ export const useSwipeStore = create<SwipeState>()(
         const isLast =
           s.lastSwipe?.productId === productId &&
           (seq !== undefined ? s.lastSwipe.seq === seq : s.lastSwipe.feed === feed);
+        const preserve = Boolean(keepUnlock || (isLast && s.beforeLastSwipe?.deferred));
         if (isLast && s.beforeLastSwipe) {
           set({
             lastSwipe: null,
             beforeLastSwipe: null,
-            likeCount: s.beforeLastSwipe.likeCount,
+            likeCount: preserve ? s.likeCount : s.beforeLastSwipe.likeCount,
             skipStreak: s.beforeLastSwipe.skipStreak,
-            tasteUnlocked: s.beforeLastSwipe.tasteUnlocked,
+            tasteUnlocked: preserve ? s.tasteUnlocked : s.beforeLastSwipe.tasteUnlocked,
             seenCount: Math.max(s.seenCount - 1, 0),
             dismissedIdsByFeed: restored,
           });
           return true;
         }
-        const delta = direction === 'like' ? 1 : 0;
+        const delta = !preserve && direction === 'like' ? 1 : 0;
         const likeCount = Math.max(s.likeCount - delta, 0);
         const tasteUnlocked =
-          unlockedNow && likeCount < TASTE_UNLOCK_COUNT ? false : s.tasteUnlocked;
+          !preserve && unlockedNow && likeCount < TASTE_UNLOCK_COUNT ? false : s.tasteUnlocked;
         const prevLike = s.beforeLastSwipe ? Math.max(s.beforeLastSwipe.likeCount - delta, 0) : 0;
         set({
           likeCount,
@@ -165,9 +198,9 @@ export const useSwipeStore = create<SwipeState>()(
           beforeLastSwipe: s.beforeLastSwipe
             ? {
                 ...s.beforeLastSwipe,
-                likeCount: prevLike,
+                likeCount: preserve ? s.beforeLastSwipe.likeCount : prevLike,
                 tasteUnlocked:
-                  unlockedNow && prevLike < TASTE_UNLOCK_COUNT
+                  !preserve && unlockedNow && prevLike < TASTE_UNLOCK_COUNT
                     ? false
                     : s.beforeLastSwipe.tasteUnlocked,
               }
