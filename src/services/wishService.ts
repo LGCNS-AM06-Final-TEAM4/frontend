@@ -7,7 +7,12 @@ import {
 import { WISHLIST_BATCH_DELETE_MAX, WISHLIST_PAGE_SIZE } from '@/constants/wishlist';
 import { api, ApiError, queryKeys, toApiError } from '@/lib';
 import { generateIdempotencyKey } from '@/lib/idempotency';
-import type { HomeFeedPage, HomeSwipeProduct } from '@/services/homeSwipeService';
+import type {
+  HomeCardsPage,
+  HomeFeedPage,
+  HomeSession,
+  HomeSwipeProduct,
+} from '@/services/homeSwipeService';
 
 // epoch은 JSON 문자열로 오가므로 숫자로 바꾸지 않음
 export interface WishState {
@@ -15,6 +20,8 @@ export interface WishState {
   wished: boolean;
   // 해제할 때 If-Match에 따옴표까지 그대로 보냄
   wishTag: string | null;
+  authorityRevision?: string;
+  wishCount?: number;
 }
 
 interface WishStatusResponse {
@@ -258,7 +265,7 @@ const batchDeleteMockWishes = async (
   };
 };
 
-const getWishStatus = async (productId: string): Promise<WishState> => {
+export const getWishStatus = async (productId: string): Promise<WishState> => {
   if (isWishlistMock()) {
     await ensureMockWishlist();
     const { mockHomeSwipe } = await import('./homeSwipeMock');
@@ -314,9 +321,36 @@ export const wishListQuery = (categoryId: string | null, mockScenario: string | 
     staleTime: 0,
   });
 
+export const getWishAllCount = async (): Promise<number> =>
+  isWishlistMock()
+    ? (await ensureMockWishlist()).length
+    : (await api.get<WishListPage>('/v1/wishes', { params: { size: 1 } })).allCount;
+const NUMERIC_REV = /^\d+$/;
+export const syncHomeAuthorityRevision = (qc: QueryClient, rev?: string) => {
+  if (isWishlistMock() || !rev || !NUMERIC_REV.test(rev)) return;
+  qc.setQueryData<HomeSession>(queryKeys.home.session(), (p) =>
+    !p ||
+    p.isMock ||
+    p.sessionId === 'noop' ||
+    (NUMERIC_REV.test(p.authorityRevision) && BigInt(rev) <= BigInt(p.authorityRevision))
+      ? p
+      : { ...p, authorityRevision: rev },
+  );
+};
 // 홈 카드의 하트와 찜 개수를 바뀐 찜 상태에 맞춤
-export const patchHomeWishlistCache = (qc: QueryClient, id: string, next: boolean) =>
+export const patchHomeWishlistCache = (qc: QueryClient, id: string, next: boolean) => {
+  let found = false;
+  let changed = false;
+  const patch = (list?: HomeSwipeProduct[]) => {
+    if (!Array.isArray(list) || !list.some((c) => c.id === id)) return null;
+    found = true;
+    if (!list.some((c) => c.id === id && c.isWished !== next)) return null;
+    changed = true;
+    return list.map((c) => (c.id === id ? { ...c, isWished: next } : c));
+  };
   qc.setQueriesData<InfiniteData<HomeFeedPage>>({ queryKey: queryKeys.products.all }, (c) => {
+    if (Array.isArray(c?.pages) && c.pages.some((p) => p?.items?.some((i) => i.id === id)))
+      found = true;
     if (
       !Array.isArray(c?.pages) ||
       !c.pages.some(
@@ -324,6 +358,7 @@ export const patchHomeWishlistCache = (qc: QueryClient, id: string, next: boolea
       )
     )
       return c;
+    changed = true;
     const d = next ? 1 : -1;
     return {
       ...c,
@@ -334,6 +369,24 @@ export const patchHomeWishlistCache = (qc: QueryClient, id: string, next: boolea
       })),
     };
   });
+  qc.setQueriesData<InfiniteData<HomeCardsPage>>(
+    { queryKey: [...queryKeys.home.all, 'cards'] },
+    (c) => {
+      const nextPages = Array.isArray(c?.pages) ? c.pages.map((p) => patch(p?.cards)) : null;
+      return c && nextPages?.some(Boolean)
+        ? { ...c, pages: c.pages.map((p, i) => ({ ...p, cards: nextPages[i] ?? p.cards })) }
+        : c;
+    },
+  );
+  qc.setQueryData<HomeSession>(queryKeys.home.session(), (p) => {
+    const cards = patch(p?.cards);
+    return p && cards ? { ...p, cards } : p;
+  });
+  if (changed || !found)
+    qc.setQueryData<number>(queryKeys.home.wishCount(), (n) =>
+      typeof n === 'number' ? Math.max(0, n + (next ? 1 : -1)) : n,
+    );
+};
 
 export const toggleWish = async (productId: string, current: WishState): Promise<WishState> => {
   const wished = !current.wished;
@@ -354,7 +407,11 @@ export const toggleWish = async (productId: string, current: WishState): Promise
         ];
       }
     }
-    return toMockState(wished);
+    return {
+      ...toMockState(wished),
+      authorityRevision: String(mockAuthorityRevision),
+      wishCount: mockWishlistRecords?.length ?? 0,
+    };
   }
   const url = `/v1/wishes/${encodeURIComponent(productId)}`;
   const headers = {
@@ -364,10 +421,10 @@ export const toggleWish = async (productId: string, current: WishState): Promise
   if (wished) return api.put<WishState>(url, undefined, { headers });
   // 태그가 없으면 서버가 거절하므로 보내지 않고 재조회로 넘김
   if (!current.wishTag) throw new ApiError('WISH_CONFLICT', '찜 상태를 다시 확인하고 있어요', 409);
-  const { epoch } = await api.delete<Pick<WishState, 'epoch'>>(url, {
+  const { epoch, authorityRevision, wishCount } = await api.delete<WishState>(url, {
     headers: { ...headers, 'If-Match': current.wishTag },
   });
-  return { epoch, wished: false, wishTag: null };
+  return { epoch, wished: false, wishTag: null, authorityRevision, wishCount };
 };
 
 export const batchDeleteWishes = async ({

@@ -66,7 +66,7 @@ export interface RecommendationReason {
 
 const REVIEW_PAGE_SIZE = 10;
 
-export const USE_PRODUCT_MOCK =
+export const isProductMock = () =>
   import.meta.env.VITE_USE_REAL_API !== 'true' ||
   (import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock'));
 
@@ -143,10 +143,10 @@ const getMockReviews = async (id: string, cursor: string | null): Promise<Produc
 const productPath = (productId: string) => `/v1/products/${encodeURIComponent(productId)}`;
 
 export const getProductDetail = (productId: string) =>
-  USE_PRODUCT_MOCK ? getMockProduct(productId) : api.get<ProductDetail>(productPath(productId));
+  isProductMock() ? getMockProduct(productId) : api.get<ProductDetail>(productPath(productId));
 
 const getProductReviews = (productId: string, cursor: string | null) =>
-  USE_PRODUCT_MOCK
+  isProductMock()
     ? getMockReviews(productId, cursor)
     : api.get<ProductReviewsPage>(`${productPath(productId)}/reviews`, {
         params: { cursor: cursor ?? undefined, size: REVIEW_PAGE_SIZE },
@@ -156,7 +156,7 @@ const getRecommendationReason = async (
   productId: string,
   { sessionId, snapshotVersion, cardToken }: RecommendationOrigin,
 ): Promise<RecommendationReason> =>
-  USE_PRODUCT_MOCK
+  isProductMock()
     ? { reasonType: 'ATTRIBUTE', message: '최근 담은 간편식이랑 비슷해서 골라봤어요' }
     : api.get(`/v1/home/recommendation-reasons/${encodeURIComponent(productId)}`, {
         params: { snapshotVersion, sessionId },

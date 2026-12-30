@@ -94,13 +94,15 @@ export default function HomeListView({
             <S.Info>
               <S.Name to={`/product/${p.productId}`}>{p.name}</S.Name>
               <S.Price>
-                {p.discountRate > 0 && <em>{p.discountRate}%</em>}
-                {p.discountPrice.toLocaleString('ko-KR')}원
+                {p.discountRate != null && p.discountRate > 0 && <em>{p.discountRate}%</em>}
+                {(p.discountPrice ?? p.price).toLocaleString('ko-KR')}원
               </S.Price>
-              <S.Rating>
-                <StarIcon width={14} height={14} aria-hidden />
-                {p.rating.toFixed(1)} ({p.reviewCount.toLocaleString('ko-KR')})
-              </S.Rating>
+              {p.rating != null && (
+                <S.Rating>
+                  <StarIcon width={14} height={14} aria-hidden />
+                  {p.rating.toFixed(1)} ({p.reviewCount.toLocaleString('ko-KR')})
+                </S.Rating>
+              )}
               <S.CartButton
                 variant="secondary"
                 size="M"

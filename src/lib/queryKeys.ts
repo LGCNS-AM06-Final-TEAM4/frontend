@@ -63,6 +63,10 @@ export const queryKeys = {
     all: ['home'] as const,
     categories: () => [...queryKeys.home.all, 'categories'] as const,
     session: () => [...queryKeys.home.all, 'session'] as const,
+    cards: (sessionId: string, scopeGeneration: string) =>
+      [...queryKeys.home.all, 'cards', sessionId, scopeGeneration] as const,
+    unlockStatus: () => [...queryKeys.home.all, 'unlock-status'] as const,
+    wishCount: () => [...queryKeys.home.all, 'wish-count'] as const,
     products: (filter: HomeProductsFilter) => [...queryKeys.home.all, 'products', filter] as const,
     summary: (preview?: string) => [...queryKeys.home.all, 'summary', preview] as const,
     reason: (productId: string, cardToken?: string) =>
