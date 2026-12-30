@@ -15,14 +15,22 @@ import Skeleton from '@/components/Skeleton';
 import TopBar from '@/components/TopBar';
 import {
   PANTRY_CATEGORIES,
+  PANTRY_ERROR_CODE,
   PANTRY_CATEGORY_LABEL,
   PANTRY_COPY,
   PANTRY_LEAVE_COPY,
   PANTRY_TOAST_COPY,
 } from '@/constants/pantry';
 import { useToastAbove } from '@/hooks/useToastAbove';
-import { queryKeys } from '@/lib';
-import { getPantry, savePantry, searchPantry, type PantryItem } from '@/services/pantryService';
+import { queryKeys, toApiError } from '@/lib';
+import {
+  customPantryId,
+  getPantry,
+  savePantry,
+  searchPantry,
+  type Pantry as PantryData,
+  type PantryItem,
+} from '@/services/pantryService';
 import { toast } from '@/stores/useToastStore';
 import { getHistoryIndex, waitForHistorySettle } from '@/utils/history';
 import * as S from './Pantry.styles';
@@ -37,7 +45,6 @@ const isSameSet = (a: string[], b: string[]) =>
 const SEARCH_DELAY_MS = 300;
 const MAX_NAME_LENGTH = 20;
 
-// 검색어와 겹치는 부분만 강조
 const highlight = (name: string, keyword: string) => {
   const start = name.indexOf(keyword);
   if (!keyword || start < 0) return name;
@@ -57,13 +64,17 @@ export default function Pantry() {
   const [searchParams] = useSearchParams();
   const mock = import.meta.env.DEV ? searchParams.get('mock') : null;
   const queryKey = [...queryKeys.pantry.detail(), mock];
-  const { data, isPending, refetch } = useQuery({
+  const {
+    data: pantry,
+    isPending,
+    refetch,
+  } = useQuery({
     queryKey,
     queryFn: () => getPantry({ empty: mock === 'empty' }),
   });
+  const data = pantry?.items;
 
   const [draft, setDraft] = useState<string[] | null>(null);
-  // 검색이나 직접 추가로 담았지만 아직 저장 전이라 목록에 없는 조미료
   const [added, setAdded] = useState<PantryItem[]>([]);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ suggestions: true });
   const toggleSection = (id: string) =>
@@ -93,7 +104,6 @@ export default function Pantry() {
     queryFn: () => searchPantry(query, { fail: mock === 'search-error' }),
     enabled: query.length > 0,
   });
-  // 직접 추가한 조미료처럼 검색 API에 없는 것도 지금 보관함에 있으면 같이 보여 줌
   const results =
     searching && query === keyword && search.data
       ? [
@@ -116,20 +126,37 @@ export default function Pantry() {
     mutationFn: (ids: string[]) =>
       savePantry(
         items.filter(({ id }) => ids.includes(id)),
+        pantry,
         { fail: mock === 'save-error' },
       ),
-    onSuccess: (items) => qc.setQueryData(queryKey, items),
+    onSuccess: (saved) => qc.setQueryData<PantryData>(queryKey, saved),
   });
 
   const onSave = () => {
     if (!dirty || qc.isMutating({ mutationKey: SAVE_KEY }) > 0) return;
     const submitted = ownedIds;
+    const base = savedIds;
     save.mutate(submitted, {
       onSuccess: () => {
         setDraft((current) => (current && isSameSet(current, submitted) ? null : current));
         toast(PANTRY_TOAST_COPY.saved, { type: 'saved' });
       },
-      onError: () => toast(PANTRY_TOAST_COPY.saveFailed, { type: 'danger' }),
+      onError: (error) => {
+        const { code, status, message } = toApiError(error);
+        const rejected = status !== undefined && status >= 400 && status < 500;
+        toast(rejected ? message : PANTRY_TOAST_COPY.saveFailed, { type: 'danger' });
+        if (code !== PANTRY_ERROR_CODE.VERSION_CONFLICT) return;
+        void refetch().then(({ data: latest }) => {
+          if (!latest) return;
+          const latestIds = ownedOf(latest.items);
+          setDraft((current) => {
+            const edited = current ?? submitted;
+            const removed = base.filter((id) => !edited.includes(id));
+            const picked = edited.filter((id) => !base.includes(id));
+            return [...new Set([...latestIds, ...picked])].filter((id) => !removed.includes(id));
+          });
+        });
+      },
     });
   };
 
@@ -150,7 +177,7 @@ export default function Pantry() {
 
   const addCustom = () => {
     if (save.isPending) return;
-    addItem({ id: `custom:${keyword}`, name: keyword, category: 'custom', owned: false });
+    addItem({ id: customPantryId(keyword), name: keyword, category: 'custom', owned: false });
     setCollapsed((current) => ({ ...current, custom: false }));
     setInput('');
   };
@@ -168,7 +195,6 @@ export default function Pantry() {
     const block =
       dirty && !leavingRef.current && currentLocation.pathname !== nextLocation.pathname;
     if (block) {
-      // 뒤로 몇 칸 갔는지 기억 (앞으로 가기는 모달 기록이 앞쪽 기록을 지우므로 주소로 이동)
       const nextIndex = getHistoryIndex();
       blockedNav.current = {
         action: historyAction,
