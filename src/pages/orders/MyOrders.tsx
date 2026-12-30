@@ -51,6 +51,7 @@ export default function MyOrders() {
     hasNextPage,
     isFetching,
     isFetchNextPageError,
+    isRefetchError,
     fetchNextPage,
   } = useInfiniteQuery(orderHistoryQueryOptions());
   const orders = data?.pages.flatMap(({ items }) => items) ?? [];
@@ -96,7 +97,7 @@ export default function MyOrders() {
   const renderContent = () => {
     if (isPending) return renderSkeleton();
 
-    if (isError && !data) {
+    if (isError && orders.length === 0) {
       return (
         <S.Centered>
           <EmptyState
@@ -122,6 +123,14 @@ export default function MyOrders() {
 
     return (
       <>
+        {isRefetchError && (
+          <EmptyState
+            size="inline"
+            pose={null}
+            title={ORDER_HISTORY_COPY.loadError}
+            action={{ label: ORDER_HISTORY_COPY.retry, onClick: () => void refetch() }}
+          />
+        )}
         {groupByDate(orders).map(({ date, orders: sameDay }) => (
           <S.Section key={date} aria-label={date}>
             <S.DateHeader>{date}</S.DateHeader>
