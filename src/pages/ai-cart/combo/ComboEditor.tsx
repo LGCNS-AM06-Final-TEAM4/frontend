@@ -265,9 +265,12 @@ export default function ComboEditor({
       void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.all });
       if (mounted.current) {
         leavingAnyway.current = true;
-        navigate(generatePath(ROUTES.COMBO_DETAIL, { comboId: order.purchaseCombinationId }), {
-          replace: true,
-        });
+        navigate(
+          `${generatePath(ROUTES.COMBO_DETAIL, { comboId: order.purchaseCombinationId })}?type=PURCHASED`,
+          {
+            replace: true,
+          },
+        );
         navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId: order.orderId }), {
           state: { kind: 'combo' },
         });

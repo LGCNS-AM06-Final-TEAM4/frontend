@@ -33,7 +33,7 @@ export default function ComboRow({
   onRemoveItem,
 }: ComboRowProps) {
   const navigate = useNavigate();
-  const { id, comboId, title, author, items } = combo;
+  const { id, comboId, detailRef, title, author, items } = combo;
   const panelId = `cart-combo-${id}`;
 
   return (
@@ -84,7 +84,15 @@ export default function ComboRow({
               </S.Item>
             ))}
           </S.Items>
-          <TextButton onClick={() => navigate(generatePath(ROUTES.AI_CART_COMBO, { comboId }))}>
+          <TextButton
+            onClick={() =>
+              navigate(
+                detailRef
+                  ? `${generatePath(ROUTES.COMBO_DETAIL, { comboId: detailRef.id })}?type=${detailRef.type}`
+                  : generatePath(ROUTES.AI_CART_COMBO, { comboId }),
+              )
+            }
+          >
             {CART_COPY.comboDetail}
           </TextButton>
         </>
