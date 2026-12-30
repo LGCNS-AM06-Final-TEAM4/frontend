@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
 import ThumbsUpIcon from '@/assets/icons/thumbs-up.svg?react';
-import { MOCK_POPULAR_COMBOS } from '@/mocks/aiCart';
+import type { PopularCombo } from '@/services/aiCartService';
 import * as S from './AiCart.styles';
 
 const AUTO_SLIDE_INTERVAL = 3000;
 
-export default function PopularCarousel() {
+export default function PopularCarousel({ combos }: { combos: PopularCombo[] }) {
   const trackRef = useRef<HTMLUListElement>(null);
   const pausedRef = useRef(false);
 
@@ -39,7 +39,7 @@ export default function PopularCarousel() {
       onPointerCancel={resume}
       onPointerLeave={resume}
     >
-      {MOCK_POPULAR_COMBOS.map(({ id, title, likes, image }) => (
+      {combos.map(({ id, title, likes, image }) => (
         <S.ComboThumb key={id}>
           <S.ComboImage src={image} />
           <S.ComboInfo>

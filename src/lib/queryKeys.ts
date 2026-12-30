@@ -71,6 +71,7 @@ export const queryKeys = {
   aiCart: {
     all: ['ai-cart'] as const,
     concepts: () => [...queryKeys.aiCart.all, 'concepts'] as const,
+    popular: () => [...queryKeys.aiCart.all, 'popular'] as const,
   },
   combos: {
     all: ['combos'] as const,
