@@ -76,7 +76,7 @@ export default function OnboardingType() {
       <S.PersonaGrid role="radiogroup" aria-label="장보기 유형 선택">
         {options.shoppingTypes.map((item) => {
           const isSelected = shoppingType === item.code;
-          const isWide = item.code === 'DIET';
+          const isWide = item.code === 'HEALTH';
           const personaImage = PERSONA_IMAGES[item.code];
 
           return (

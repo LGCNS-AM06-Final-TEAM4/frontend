@@ -20,8 +20,11 @@ export interface OnboardingAnswers {
   tastes: Taste[];
 }
 
-interface OnboardingState extends OnboardingAnswers {
+type OnboardingPersistedState = OnboardingAnswers & {
   pendingIdempotencyKey: string | null;
+};
+
+interface OnboardingState extends OnboardingPersistedState {
   setShoppingType: (type: ShoppingType) => void;
   toggleSituation: (situation: Situation) => void;
   toggleAllergy: (allergy: string) => void;
@@ -200,6 +203,22 @@ export const useOnboardingStore = create<OnboardingState>()(
     {
       name: 'onboarding-draft',
       storage: createJSONStorage(() => sessionStorage),
+      version: 2,
+      partialize: (state): OnboardingPersistedState => ({
+        shoppingType: state.shoppingType,
+        situations: state.situations,
+        allergies: state.allergies,
+        noAllergy: state.noAllergy,
+        dislikes: state.dislikes,
+        householdSize: state.householdSize,
+        cookingFrequency: state.cookingFrequency,
+        tastes: state.tastes,
+        pendingIdempotencyKey: state.pendingIdempotencyKey,
+      }),
+      migrate: (): OnboardingPersistedState => ({
+        ...initialAnswers,
+        pendingIdempotencyKey: null,
+      }),
     },
   ),
 );
