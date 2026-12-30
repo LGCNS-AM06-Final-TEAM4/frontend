@@ -1,31 +1,23 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { generatePath, useNavigate } from 'react-router';
+import CartPlusIcon from '@/assets/icons/cart-plus.svg?react';
 import Button from '@/components/Button';
 import EmptyState from '@/components/EmptyState';
 import Skeleton from '@/components/Skeleton';
 import TopBar from '@/components/TopBar';
-import { ORDER_HISTORY_COPY } from '@/constants/orders';
+import { ORDER_HISTORY_COPY, REORDER_COPY } from '@/constants/orders';
 import { ROUTES } from '@/constants/routes';
+import { queryKeys } from '@/lib';
 import { formatPrice } from '@/pages/cart/cartSelection';
-import { orderHistoryQueryOptions, type OrderHistoryItem } from '@/services/orderService';
+import { orderHistoryQueryOptions, reorder, type OrderHistoryItem } from '@/services/orderService';
+import { useCartStore } from '@/stores/useCartStore';
+import { toast } from '@/stores/useToastStore';
 import * as S from './MyOrders.styles';
+import { formatOrderDate } from './orderDate';
 
 const SKELETON_COUNT = 3;
-
-const KST_DATE = new Intl.DateTimeFormat('ko-KR', {
-  timeZone: 'Asia/Seoul',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
-const formatOrderDate = (orderedAt: string) => {
-  const parts = KST_DATE.formatToParts(new Date(orderedAt));
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((item) => item.type === type)?.value ?? '';
-  return `${part('year')}. ${part('month')}. ${part('day')}`;
-};
+const REORDER_KEY = [...queryKeys.orders.all, 'reorder'] as const;
 
 const groupByDate = (orders: OrderHistoryItem[]) =>
   orders.reduce<{ date: string; orders: OrderHistoryItem[] }[]>((groups, order) => {
@@ -46,6 +38,27 @@ const detailPath = ({ orderId, orderType, purchaseCombinationIds }: OrderHistory
 
 export default function MyOrders() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { mutate: reorderMutate, variables: reordering } = useMutation({
+    mutationKey: REORDER_KEY,
+    mutationFn: reorder,
+    onSuccess: ({ cartCount }) => {
+      useCartStore.getState().setCount(cartCount);
+      void qc.invalidateQueries({ queryKey: queryKeys.cart.all });
+    },
+  });
+
+  const onReorder = (orderId: string) => {
+    if (qc.isMutating({ mutationKey: REORDER_KEY }) > 0) return;
+    reorderMutate(orderId, {
+      onSuccess: ({ soldOutCount }) =>
+        toast(soldOutCount > 0 ? REORDER_COPY.addedWithSoldOut(soldOutCount) : REORDER_COPY.added, {
+          type: 'positive',
+          action: { label: REORDER_COPY.view, onClick: () => void navigate(ROUTES.CART) },
+        }),
+      onError: () => toast(REORDER_COPY.failed, { type: 'danger' }),
+    });
+  };
   const {
     data,
     isPending,
@@ -93,7 +106,10 @@ export default function MyOrders() {
               <Skeleton width="6.75rem" height="0.625rem" />
             </S.SkeletonText>
           </S.Body>
-          <Skeleton shape="box" width="100%" height="3rem" />
+          <S.Actions>
+            <Skeleton shape="box" width="100%" height="3rem" />
+            <S.ReorderSkeleton shape="box" width="3rem" height="3rem" />
+          </S.Actions>
         </S.Card>
       </S.Section>
     ));
@@ -150,15 +166,24 @@ export default function MyOrders() {
                     </p>
                   </S.Text>
                 </S.Body>
-                <Button
-                  variant="tertiary"
-                  size="M"
-                  fullWidth
-                  aria-label={`${order.representativeName} ${ORDER_HISTORY_COPY.detail}`}
-                  onClick={() => navigate(detailPath(order))}
-                >
-                  {ORDER_HISTORY_COPY.detail}
-                </Button>
+                <S.Actions>
+                  <Button
+                    variant="tertiary"
+                    size="M"
+                    aria-label={`${order.representativeName} ${ORDER_HISTORY_COPY.detail}`}
+                    onClick={() => navigate(detailPath(order))}
+                  >
+                    {ORDER_HISTORY_COPY.detail}
+                  </Button>
+                  <S.ReorderButton
+                    type="button"
+                    aria-label={REORDER_COPY.label(order.representativeName)}
+                    aria-disabled={reordering === order.orderId || undefined}
+                    onClick={() => onReorder(order.orderId)}
+                  >
+                    <CartPlusIcon aria-hidden />
+                  </S.ReorderButton>
+                </S.Actions>
               </S.Card>
             ))}
           </S.Section>

@@ -2,6 +2,7 @@ import { infiniteQueryOptions } from '@tanstack/react-query';
 import { ORDER_HISTORY_PAGE_SIZE } from '@/constants/orders';
 import { api, ApiError, queryKeys } from '@/lib';
 import { removeCartLines } from '@/services/cartService';
+import { useCartStore } from '@/stores/useCartStore';
 
 export interface OrderItem {
   cartItemId: string;
@@ -101,3 +102,67 @@ export const orderHistoryQueryOptions = () =>
     getNextPageParam: (page) => (page.hasNext && page.nextCursor ? page.nextCursor : undefined),
     staleTime: 0,
   });
+
+export interface OrderDetailItem {
+  productId: string;
+  skuId: string;
+  name: string;
+  optionName: string | null;
+  imageUrl: string | null;
+  price: number;
+  quantity: number;
+  amount: number;
+}
+
+export interface OrderDetail {
+  orderId: string;
+  orderedAt: string;
+  status: 'PAID';
+  orderType: OrderType;
+  paidAmount: number;
+  items: OrderDetailItem[];
+  purchasedCombinations: { purchaseCombinationId: string; title: string }[];
+}
+
+export const getOrderDetail = async (orderId: string): Promise<OrderDetail> => {
+  if (!isOrderHistoryMock()) {
+    return api.get<OrderDetail>(`/v1/orders/${encodeURIComponent(orderId)}`);
+  }
+  await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY));
+  if (orderMockScenario() === 'error') {
+    throw new ApiError('INTERNAL_ERROR', '주문 정보를 불러오지 못했어요', 500);
+  }
+  const { MOCK_ORDER_DETAILS } = await import('@/mocks/orders');
+  const detail = MOCK_ORDER_DETAILS[orderId];
+  if (!detail) throw new ApiError('ORDER_NOT_FOUND', '주문을 찾을 수 없어요', 404);
+  return structuredClone(detail);
+};
+
+export interface ReorderResult {
+  addedItemCount: number;
+  addedCombinationCount: number;
+  soldOutCount: number;
+  cartCount: number;
+}
+
+export const reorder = async (orderId: string): Promise<ReorderResult> => {
+  if (!isOrderHistoryMock()) {
+    return api.post<ReorderResult>(`/v1/orders/${encodeURIComponent(orderId)}/reorder`);
+  }
+  await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY));
+  if (orderMockScenario() === 'reorder-error') {
+    throw new ApiError('SERVICE_UNAVAILABLE', '장바구니에 담지 못했어요', 503);
+  }
+  const { MOCK_ORDER_HISTORY, MOCK_REORDER_SOLD_OUT } = await import('@/mocks/orders');
+  const order = MOCK_ORDER_HISTORY.find((item) => item.orderId === orderId);
+  if (!order) throw new ApiError('ORDER_NOT_FOUND', '주문을 찾을 수 없어요', 404);
+  const combination = order.orderType === 'COMBINATION';
+  const addedItemCount = combination ? 0 : order.itemCount;
+  const addedCombinationCount = combination ? 1 : 0;
+  return {
+    addedItemCount,
+    addedCombinationCount,
+    soldOutCount: MOCK_REORDER_SOLD_OUT[orderId] ?? 0,
+    cartCount: useCartStore.getState().count + addedItemCount + addedCombinationCount,
+  };
+};
