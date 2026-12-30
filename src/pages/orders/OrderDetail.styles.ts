@@ -28,7 +28,7 @@ export const Summary = styled.header`
   flex-direction: column;
   gap: ${({ theme }) => theme.spacing.s8};
 
-  h1 {
+  h2 {
     ${({ theme }) => theme.typography.header.h2};
     color: ${({ theme }) => theme.colors.grayScale.gy800};
   }

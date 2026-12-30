@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { generatePath, useParams } from 'react-router';
+import { generatePath, useNavigate, useParams } from 'react-router';
 import Button from '@/components/Button';
 import EmptyState from '@/components/EmptyState';
 import Modal from '@/components/Modal';
@@ -8,23 +8,35 @@ import PageLoading from '@/components/PageLoading';
 import TopBar from '@/components/TopBar';
 import { ORDER_DETAIL_COPY, ORDER_HISTORY_COPY, PREPARING_MODAL_COPY } from '@/constants/orders';
 import { ROUTES } from '@/constants/routes';
-import { queryKeys } from '@/lib';
+import { toApiError } from '@/lib';
 import { formatPrice } from '@/pages/cart/cartSelection';
-import { getOrderDetail } from '@/services/orderService';
+import { orderDetailQueryOptions } from '@/services/orderService';
 import * as S from './OrderDetail.styles';
 import { formatOrderDate } from './orderDate';
 
 export default function OrderDetail() {
+  const navigate = useNavigate();
   const { orderId = '' } = useParams();
   const [preparingOpen, setPreparingOpen] = useState(false);
-  const { data, isPending, isError, refetch } = useQuery({
-    queryKey: queryKeys.orders.detail(orderId),
-    queryFn: () => getOrderDetail(orderId),
-    enabled: !!orderId,
-  });
+  const { data, isPending, isError, error, refetch } = useQuery(orderDetailQueryOptions(orderId));
 
   const renderContent = () => {
     if (isPending) return <PageLoading />;
+    if (isError && toApiError(error).status === 404) {
+      return (
+        <S.Centered>
+          <EmptyState
+            pose="surprised"
+            title={ORDER_DETAIL_COPY.notFound}
+            action={{
+              label: ORDER_DETAIL_COPY.goOrders,
+              onClick: () => navigate(ROUTES.MY_ORDERS),
+            }}
+          />
+        </S.Centered>
+      );
+    }
+
     if (isError || !data) {
       return (
         <S.Centered>
@@ -41,7 +53,7 @@ export default function OrderDetail() {
     return (
       <S.Inner>
         <S.Summary>
-          <h1>{ORDER_HISTORY_COPY.status[data.status]}</h1>
+          <h2>{ORDER_HISTORY_COPY.status[data.status]}</h2>
           <p>{ORDER_DETAIL_COPY.orderedOn(formatOrderDate(data.orderedAt))}</p>
         </S.Summary>
 
@@ -51,8 +63,8 @@ export default function OrderDetail() {
             <strong>{data.items.length}</strong>
           </S.Label>
           <S.Items>
-            {data.items.map((item) => (
-              <li key={item.skuId}>
+            {data.items.map((item, index) => (
+              <li key={`${item.skuId}:${index}`}>
                 <S.ItemRow to={generatePath(ROUTES.PRODUCT_DETAIL, { productId: item.productId })}>
                   <S.Thumbnail src={item.imageUrl} />
                   <S.ItemText>

@@ -225,6 +225,43 @@ export const addMockCartCombination = async ({
   };
 };
 
+// TODO: 다시 담기 실API(ORD-003)만 쓰게 되면 지우기
+export const addMockReorderLines = ({
+  items,
+  combo,
+}: {
+  items: Omit<CartProduct, 'id' | 'soldOut'>[];
+  combo?: Omit<CartCombo, 'id' | 'items'> & { items: Omit<CartProduct, 'id' | 'soldOut'>[] };
+}) => {
+  const merged = items.reduce((cart, item) => {
+    const id = `item-${item.productId}`;
+    const quantity = (cart.find((line) => line.id === id)?.quantity ?? 0) + item.quantity;
+    return [
+      { ...item, id, quantity: Math.min(quantity, MAX_QUANTITY), soldOut: false },
+      ...cart.filter((line) => line.id !== id),
+    ];
+  }, mockCart.items);
+  const cartCombinationId = combo && `cc-${combo.comboId}-${Date.now()}`;
+  mockCart = {
+    combos: combo
+      ? [
+          {
+            ...combo,
+            id: cartCombinationId ?? '',
+            items: combo.items.map((item) => ({
+              ...item,
+              id: `${cartCombinationId}-${item.productId}`,
+              soldOut: false,
+            })),
+          },
+          ...mockCart.combos,
+        ]
+      : mockCart.combos,
+    items: merged,
+  };
+  return mockCart.combos.length + mockCart.items.length;
+};
+
 export const addCartItem = (request: AddCartItemRequest) =>
   USE_PRODUCT_MOCK
     ? addMockCartItem(request)

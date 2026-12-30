@@ -1,8 +1,7 @@
 import { infiniteQueryOptions } from '@tanstack/react-query';
 import { ORDER_HISTORY_PAGE_SIZE } from '@/constants/orders';
 import { api, ApiError, queryKeys } from '@/lib';
-import { removeCartLines } from '@/services/cartService';
-import { useCartStore } from '@/stores/useCartStore';
+import { addMockReorderLines, removeCartLines } from '@/services/cartService';
 
 export interface OrderItem {
   cartItemId: string;
@@ -124,6 +123,11 @@ export interface OrderDetail {
   purchasedCombinations: { purchaseCombinationId: string; title: string }[];
 }
 
+export const orderDetailQueryOptions = (orderId: string) => ({
+  queryKey: [...queryKeys.orders.detail(orderId), orderMockScenario()] as const,
+  queryFn: () => getOrderDetail(orderId),
+});
+
 export const getOrderDetail = async (orderId: string): Promise<OrderDetail> => {
   if (!isOrderHistoryMock()) {
     return api.get<OrderDetail>(`/v1/orders/${encodeURIComponent(orderId)}`);
@@ -153,16 +157,42 @@ export const reorder = async (orderId: string): Promise<ReorderResult> => {
   if (orderMockScenario() === 'reorder-error') {
     throw new ApiError('SERVICE_UNAVAILABLE', '장바구니에 담지 못했어요', 503);
   }
-  const { MOCK_ORDER_HISTORY, MOCK_REORDER_SOLD_OUT } = await import('@/mocks/orders');
+  const [
+    { MOCK_ORDER_DETAILS, MOCK_ORDER_HISTORY, MOCK_REORDER_SOLD_OUT },
+    { MOCK_COMBO_DETAILS },
+  ] = await Promise.all([import('@/mocks/orders'), import('@/mocks/comboDetail')]);
   const order = MOCK_ORDER_HISTORY.find((item) => item.orderId === orderId);
   if (!order) throw new ApiError('ORDER_NOT_FOUND', '주문을 찾을 수 없어요', 404);
+  const toLine = ({ productId, name, price, quantity }: OrderDetailItem) => ({
+    productId,
+    name,
+    price,
+    quantity,
+  });
   const combination = order.orderType === 'COMBINATION';
-  const addedItemCount = combination ? 0 : order.itemCount;
-  const addedCombinationCount = combination ? 1 : 0;
+  const comboDetail = combination
+    ? MOCK_COMBO_DETAILS.find(({ id }) => id === order.purchaseCombinationIds[0])
+    : undefined;
+  const items = combination ? [] : (MOCK_ORDER_DETAILS[orderId]?.items ?? []).map(toLine);
+  const cartCount = addMockReorderLines({
+    items,
+    combo: comboDetail && {
+      comboId: comboDetail.id,
+      title: order.representativeName,
+      author: '',
+      items: comboDetail.items.map(({ productId, name, price, quantity, image }) => ({
+        productId,
+        name,
+        price,
+        quantity,
+        image,
+      })),
+    },
+  });
   return {
-    addedItemCount,
-    addedCombinationCount,
+    addedItemCount: items.length,
+    addedCombinationCount: comboDetail ? 1 : 0,
     soldOutCount: MOCK_REORDER_SOLD_OUT[orderId] ?? 0,
-    cartCount: useCartStore.getState().count + addedItemCount + addedCombinationCount,
+    cartCount,
   };
 };

@@ -39,7 +39,7 @@ const detailPath = ({ orderId, orderType, purchaseCombinationIds }: OrderHistory
 export default function MyOrders() {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { mutate: reorderMutate, variables: reordering } = useMutation({
+  const { mutate: reorderMutate, isPending: reordering } = useMutation({
     mutationKey: REORDER_KEY,
     mutationFn: reorder,
     onSuccess: ({ cartCount }) => {
@@ -178,7 +178,7 @@ export default function MyOrders() {
                   <S.ReorderButton
                     type="button"
                     aria-label={REORDER_COPY.label(order.representativeName)}
-                    aria-disabled={reordering === order.orderId || undefined}
+                    aria-disabled={reordering || undefined}
                     onClick={() => onReorder(order.orderId)}
                   >
                     <CartPlusIcon aria-hidden />

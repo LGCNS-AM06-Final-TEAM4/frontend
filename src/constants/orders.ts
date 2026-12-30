@@ -26,6 +26,8 @@ export const ORDER_DETAIL_COPY = {
   delete: '주문 내역 삭제',
   review: '구매 리뷰',
   loadError: '주문 정보를 불러오지 못했어요',
+  notFound: '주문을 찾을 수 없어요',
+  goOrders: '주문 내역 보기',
   retry: '다시 시도',
 } as const;
 
