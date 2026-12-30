@@ -15,17 +15,15 @@ const ICONS = {
 
 interface SaveStatusProps {
   status: AutoSaveStatus;
+  savedToMyCombos: boolean;
   onRetry: () => void;
 }
 
-export default function SaveStatus({ status, onRetry }: SaveStatusProps) {
+export default function SaveStatus({ status, savedToMyCombos, onRetry }: SaveStatusProps) {
   if (status === 'idle') {
     return (
-      <S.Status $status="saved" $settled>
-        <S.Icon $status="saved" aria-hidden>
-          <CheckIcon />
-        </S.Icon>
-        {SAVE_STATUS_COPY.saved}
+      <S.Status $status="idle" $settled>
+        {SAVE_STATUS_COPY.idle}
       </S.Status>
     );
   }
@@ -38,7 +36,9 @@ export default function SaveStatus({ status, onRetry }: SaveStatusProps) {
       <S.Icon $status={status} aria-hidden>
         <Icon />
       </S.Icon>
-      {SAVE_STATUS_COPY[status]}
+      {status === 'saved' && savedToMyCombos
+        ? SAVE_STATUS_COPY.savedToMyCombos
+        : SAVE_STATUS_COPY[status]}
     </>
   );
 

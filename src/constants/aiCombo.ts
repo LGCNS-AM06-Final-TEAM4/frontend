@@ -44,9 +44,14 @@ export const COMBO_SHEET_COPY = {
   retry: '다시 시도',
 } as const;
 
-export const SAVE_STATUS_COPY: Partial<Record<AutoSaveStatus, string>> = {
+export const SAVE_STATUS_COPY: Partial<Record<AutoSaveStatus, string>> & {
+  idle: string;
+  savedToMyCombos: string;
+} = {
+  idle: '고치면 자동으로 저장돼요',
   saving: '저장 중',
-  saved: '임시 저장됨',
+  saved: '자동 저장됨',
+  savedToMyCombos: '내 조합에 반영됨',
   error: '저장 실패, 다시 시도',
   offline: '연결되면 저장돼요',
 };

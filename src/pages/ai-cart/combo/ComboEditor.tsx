@@ -410,7 +410,9 @@ export default function ComboEditor({
         <S.Top>
           <TitleField
             title={draft.title}
-            status={<SaveStatus status={status} onRetry={retry} />}
+            status={
+              <SaveStatus status={status} savedToMyCombos={combo.savedToMyCombos} onRetry={retry} />
+            }
             disabled={locked}
             onChange={(title) => setDraft((prev) => ({ ...prev, title }))}
           />
