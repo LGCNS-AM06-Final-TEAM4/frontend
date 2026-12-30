@@ -121,12 +121,17 @@ export default function ComboEditor({
         setDraft((prev) => withSavedIds(prev, saved));
         return;
       }
+      const previousStep = composedStep;
       setComposedStep(saved.budgetStep);
-      setDraft((prev) =>
-        prev.budgetStep === saved.budgetStep
-          ? { ...prev, sections: saved.sections.map(({ id, items }) => ({ id, items })) }
-          : prev,
-      );
+      setDraft((prev) => {
+        if (prev.budgetStep === saved.budgetStep) {
+          return { ...prev, sections: saved.sections.map(({ id, items }) => ({ id, items })) };
+        }
+        if (prev.budgetStep === previousStep) {
+          return { ...withSavedIds(prev, saved), budgetStep: saved.budgetStep };
+        }
+        return prev;
+      });
     },
     onConflict: () => {
       conflicted.current = true;
@@ -334,7 +339,9 @@ export default function ComboEditor({
     return () => window.removeEventListener('beforeunload', warn);
   }, [hasPending]);
   const composing = draft.budgetStep !== composedStep;
-  const price = composing ? combo.budgetSteps[draft.budgetStep] : sumItems(draft.sections);
+  const price = composing
+    ? (combo.budgetSteps[draft.budgetStep] ?? sumItems(draft.sections))
+    : sumItems(draft.sections);
   const activeIds = activeProductIds(draft.sections);
   const empty = activeIds.length === 0;
   const itemsLocked = locked || composing;

@@ -71,14 +71,14 @@ const TIME_OF_DAYS: TimeOfDay[] = ['MORNING', 'LUNCH', 'DINNER', 'NIGHT', 'ANY']
 const COOKING_TIMES: CookingTime[] = ['ANY', 'WITHIN_30M', 'WITHIN_1H'];
 const BUDGET_TYPES: BudgetType[] = ['UNDER_20000', 'UNDER_30000', 'UNDER_50000', 'ANY'];
 const PLACE_CODES = ['HOME', 'PARK', 'CAMPING', 'OFFICE', 'SCHOOL'];
-const CUSTOM_BUDGET_PATTERN = /^([\d,]+)원 이하$/;
+const CUSTOM_BUDGET_PATTERN = /^([\d,]+)\s*원/;
 
 const toTimeSlot = (value: TimeOfDay = 'ANY'): TimeSlot => TIME_SLOTS[TIME_OF_DAYS.indexOf(value)];
 const toCookTime = (value: CookingTime = 'ANY'): CookTime =>
   COOK_TIMES[COOKING_TIMES.indexOf(value)];
 
 const toBudgetLabel = (budget: ServerConditions['budget']) => {
-  if (!budget?.type) return undefined;
+  if (!budget?.type || budget.type === 'ANY') return undefined;
   if (budget.type === 'CUSTOM') {
     return budget.amountKrw ? `${budget.amountKrw.toLocaleString()}원 이하` : undefined;
   }
@@ -217,7 +217,7 @@ const confirmSituation = async (
     {
       ...toServerConditions(situation, people),
       confirm: true,
-      saveHeadcountAsDefault: saveAsDefault,
+      ...(saveAsDefault && { saveHeadcountAsDefault: true }),
     },
     { headers: { 'Idempotency-Key': generateIdempotencyKey() }, signal },
   );
@@ -236,13 +236,19 @@ export const createSituationCard = async (
 ): Promise<SituationCardRequest & { requestId: string }> => {
   if (!USE_COMBO_MOCK) return { ...request, requestId: await confirmSituation(request, signal) };
   return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(signal.reason);
+    };
     const timer = window.setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
       if (import.meta.env.DEV && mockError) reject(new Error('mock error'));
       else resolve({ ...request, requestId: generateIdempotencyKey() });
     }, SITUATION_CARD_DELAY);
-    signal.addEventListener('abort', () => {
-      window.clearTimeout(timer);
-      reject(signal.reason);
-    });
+    signal.addEventListener('abort', onAbort, { once: true });
   });
 };

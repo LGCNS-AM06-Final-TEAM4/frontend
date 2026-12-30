@@ -59,6 +59,8 @@ interface CandidateDto {
   discountPrice?: number | null;
   rating?: number | null;
   reviewCount?: number | null;
+  warnings?: Warning[];
+  allergyNames?: string[];
 }
 
 const SECTION_ID: Record<SectionCode, string> = { MAIN: 'main', SIDE: 'side' };
@@ -70,7 +72,10 @@ const SORT: Record<AlternativeSort, 'POPULAR' | 'PRICE_ASC'> = {
 const base = (combinationId: string) => `/v1/combinations/${encodeURIComponent(combinationId)}`;
 const ifMatch = (version: number) => ({ 'If-Match': String(version) });
 
-const warningLabel = ({ warnings, allergyNames }: CombinationItem) => {
+const warningLabel = ({
+  warnings = [],
+  allergyNames,
+}: Pick<CombinationItem, 'allergyNames'> & { warnings?: Warning[] }) => {
   if (warnings.includes('ALLERGY')) return allergyNames?.join(', ') || COMBO_WARNING_COPY.allergy;
   if (warnings.includes('CANNOT_EAT')) return COMBO_WARNING_COPY.cannotEat;
   return undefined;
@@ -97,6 +102,7 @@ const toCandidate = (candidate: CandidateDto): ComboCandidate => {
     originalPrice: candidate.price && candidate.price > price ? candidate.price : undefined,
     rating: candidate.rating ?? 0,
     reviewCount: candidate.reviewCount ?? 0,
+    allergen: warningLabel(candidate),
   };
 };
 
@@ -160,17 +166,16 @@ export const updateCombination = async (
   let { version } = server;
   const levels = [...server.sliderLevels].sort((a, b) => a.level - b.level);
   const nextLevel = levels[draft.budgetStep]?.level ?? server.sliderLevel;
-  const patch = {
-    ...(draft.title !== server.title && { title: draft.title }),
-    ...(nextLevel !== server.sliderLevel && { sliderLevel: nextLevel }),
-  };
-  if (Object.keys(patch).length > 0) {
-    ({ version } = await api.patch<{ version: number }>(base(combinationId), patch, {
-      headers: ifMatch(version),
-    }));
+  const levelChanged = nextLevel !== server.sliderLevel;
+  if (draft.title !== server.title) {
+    ({ version } = await api.patch<{ version: number }>(
+      base(combinationId),
+      { title: draft.title },
+      { headers: ifMatch(version) },
+    ));
   }
 
-  if (nextLevel === server.sliderLevel) {
+  {
     const current = new Map(
       [...server.mainItems, ...server.sideItems].map((item) => [item.itemId, item]),
     );
@@ -196,7 +201,7 @@ export const updateCombination = async (
           ));
         }
         const wasRemoved = excluded.has(item.id);
-        if (!!item.removed !== wasRemoved) {
+        if (!levelChanged && !!item.removed !== wasRemoved) {
           ({ version } = await api.patch<{ version: number }>(
             `${base(combinationId)}/items/${encodeURIComponent(item.id)}`,
             { excluded: !!item.removed },
@@ -205,6 +210,13 @@ export const updateCombination = async (
         }
       }
     }
+  }
+  if (levelChanged) {
+    ({ version } = await api.patch<{ version: number }>(
+      base(combinationId),
+      { sliderLevel: nextLevel },
+      { headers: ifMatch(version) },
+    ));
   }
   return getCombination(combinationId);
 };
