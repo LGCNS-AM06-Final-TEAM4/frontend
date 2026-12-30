@@ -1,12 +1,26 @@
 import type { CookMode } from '@/constants/aiCart';
-import { isPeopleInRange } from '@/constants/aiCartConditions';
+import {
+  ANY_OPTION,
+  BUDGET_PRESETS,
+  COOK_TIMES,
+  isPeopleInRange,
+  TIME_SLOTS,
+} from '@/constants/aiCartConditions';
+import { api } from '@/lib';
 import { generateIdempotencyKey } from '@/lib/idempotency';
 import { MOCK_SITUATION_SUMMARY } from '@/mocks/aiCartConditions';
-import type { SituationSummary } from '@/pages/ai-cart/conditions/types';
+import type {
+  CookTime,
+  SituationConditions,
+  SituationSummary,
+  TimeSlot,
+} from '@/pages/ai-cart/conditions/types';
+import { USE_COMBO_MOCK, waitForJob } from '@/services/comboService';
 
 export interface SituationRequest {
   text: string;
   cookMode: CookMode;
+  inputType?: 'TEXT' | 'VOICE';
 }
 
 export interface PopularCombo {
@@ -19,13 +33,115 @@ export interface PopularCombo {
 export interface SituationResult extends SituationSummary {
   sufficient: boolean;
   cookMode: CookMode;
+  requestId?: string;
+  defaultPeople?: number;
 }
+
+type TimeOfDay = 'MORNING' | 'LUNCH' | 'DINNER' | 'NIGHT' | 'ANY';
+type BudgetType = 'UNDER_20000' | 'UNDER_30000' | 'UNDER_50000' | 'CUSTOM' | 'ANY';
+type CookingTime = 'ANY' | 'WITHIN_30M' | 'WITHIN_1H';
+
+interface ServerConditions {
+  headcount?: number | null;
+  date?: string | null;
+  timeOfDay?: TimeOfDay;
+  place?: string | null;
+  budget?: { type?: BudgetType; amountKrw?: number | null };
+  dishes?: string[];
+  excludes?: string[];
+  cookingTime?: CookingTime;
+  situation?: string | null;
+}
+
+interface AiShoppingRequest {
+  requestId: string;
+  utterance: string;
+  conditions: ServerConditions;
+  missingFields: ('SITUATION' | 'HEADCOUNT')[];
+  defaultHeadcount?: number | null;
+}
+
+const COOK_MODE_TO_SERVER: Record<CookMode, 'COOK' | 'PREPARED'> = {
+  COOK: 'COOK',
+  READY: 'PREPARED',
+};
+
+const TIME_OF_DAYS: TimeOfDay[] = ['MORNING', 'LUNCH', 'DINNER', 'NIGHT', 'ANY'];
+const COOKING_TIMES: CookingTime[] = ['ANY', 'WITHIN_30M', 'WITHIN_1H'];
+const BUDGET_TYPES: BudgetType[] = ['UNDER_20000', 'UNDER_30000', 'UNDER_50000', 'ANY'];
+const CUSTOM_BUDGET_PATTERN = /^([\d,]+)원 이하$/;
+
+const toTimeSlot = (value: TimeOfDay = 'ANY'): TimeSlot => TIME_SLOTS[TIME_OF_DAYS.indexOf(value)];
+const toCookTime = (value: CookingTime = 'ANY'): CookTime =>
+  COOK_TIMES[COOKING_TIMES.indexOf(value)];
+
+const toBudgetLabel = (budget: ServerConditions['budget']) => {
+  if (!budget?.type) return undefined;
+  if (budget.type === 'CUSTOM') {
+    return budget.amountKrw ? `${budget.amountKrw.toLocaleString()}원 이하` : undefined;
+  }
+  return BUDGET_PRESETS[BUDGET_TYPES.indexOf(budget.type)];
+};
+
+const toServerBudget = (label?: string): ServerConditions['budget'] => {
+  if (!label || label === ANY_OPTION) return { type: 'ANY', amountKrw: null };
+  const preset = BUDGET_PRESETS.indexOf(label as (typeof BUDGET_PRESETS)[number]);
+  if (preset >= 0) return { type: BUDGET_TYPES[preset], amountKrw: null };
+  const amount = Number(label.match(CUSTOM_BUDGET_PATTERN)?.[1].replaceAll(',', ''));
+  return amount > 0 ? { type: 'CUSTOM', amountKrw: amount } : { type: 'ANY', amountKrw: null };
+};
+
+const toConditions = (server: ServerConditions): SituationConditions => {
+  const cookTime = toCookTime(server.cookingTime);
+  return {
+    date: server.date ? { date: server.date, timeSlot: toTimeSlot(server.timeOfDay) } : undefined,
+    place: server.place ?? undefined,
+    budget: toBudgetLabel(server.budget),
+    dishes: server.dishes?.length ? server.dishes : undefined,
+    exclude:
+      server.excludes?.length || cookTime !== ANY_OPTION
+        ? { ingredients: server.excludes ?? [], cookTime }
+        : undefined,
+  };
+};
+
+const toServerConditions = (conditions: SituationConditions, people?: number) => ({
+  headcount: people ?? null,
+  date: conditions.date?.date ?? null,
+  timeOfDay: TIME_OF_DAYS[TIME_SLOTS.indexOf(conditions.date?.timeSlot ?? ANY_OPTION)],
+  place: conditions.place ?? null,
+  budget: toServerBudget(conditions.budget),
+  dishes: conditions.dishes ?? [],
+  excludes: conditions.exclude?.ingredients ?? [],
+  cookingTime: COOKING_TIMES[COOK_TIMES.indexOf(conditions.exclude?.cookTime ?? ANY_OPTION)],
+});
 
 const MOCK_DELAY = 300;
 const PEOPLE_PATTERN = /(?<![\d.])(\d+(?:\.\d+)?)\s*(명|인)/;
 
-// TODO: combination-service 상황 추출 API(FN-CMB-009) 나오면 api.post로 교체, 요약과 조건은 목업 고정값
-export const extractSituation = async ({ text, cookMode }: SituationRequest) => {
+export const extractSituation = async ({
+  text,
+  cookMode,
+  inputType = 'TEXT',
+}: SituationRequest): Promise<SituationResult> => {
+  if (!USE_COMBO_MOCK) {
+    const request = await api.post<AiShoppingRequest>('/v1/ai-shopping/requests', {
+      inputType,
+      utterance: text.trim(),
+      cookMode: COOK_MODE_TO_SERVER[cookMode],
+    });
+    const { headcount, situation } = request.conditions;
+    return {
+      text: request.utterance,
+      summary: situation ?? request.utterance,
+      people: headcount ?? undefined,
+      conditions: toConditions(request.conditions),
+      sufficient: !request.missingFields.includes('SITUATION'),
+      cookMode,
+      requestId: request.requestId,
+      defaultPeople: request.defaultHeadcount ?? undefined,
+    };
+  }
   await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY));
   const matched = text.match(PEOPLE_PATTERN)?.[1];
   const people = matched === undefined ? undefined : Number(matched);
@@ -69,16 +185,43 @@ export const saveDefaultPeople = (userId: string | null, count: number) => {
 export interface SituationCardRequest {
   text: string;
   conditions: string[];
+  requestId?: string;
+  situation?: SituationConditions;
+  people?: number;
+  saveAsDefault?: boolean;
 }
 
 const SITUATION_CARD_DELAY = 3600;
 
-// TODO: combination-service 상황 카드 생성 API(FN-CMB-011) 나오면 api.post로 교체
-export const createSituationCard = (
+const confirmSituation = async (
+  { requestId, situation = {}, people, saveAsDefault = false }: SituationCardRequest,
+  signal: AbortSignal,
+) => {
+  if (!requestId) throw new Error('requestId is missing');
+  await api.patch(
+    `/v1/ai-shopping/requests/${requestId}/conditions`,
+    {
+      ...toServerConditions(situation, people),
+      confirm: true,
+      saveHeadcountAsDefault: saveAsDefault,
+    },
+    { headers: { 'Idempotency-Key': generateIdempotencyKey() }, signal },
+  );
+  const job = await api.post<{ jobId: string }>(
+    `/v1/ai-shopping/requests/${requestId}/event-cards`,
+    undefined,
+    { headers: { 'Idempotency-Key': generateIdempotencyKey() }, signal },
+  );
+  await waitForJob(job.jobId, { signal, label: '상황 카드를' });
+  return requestId;
+};
+
+export const createSituationCard = async (
   request: SituationCardRequest,
   { signal, mockError = false }: { signal: AbortSignal; mockError?: boolean },
-) =>
-  new Promise<SituationCardRequest & { requestId: string }>((resolve, reject) => {
+): Promise<SituationCardRequest & { requestId: string }> => {
+  if (!USE_COMBO_MOCK) return { ...request, requestId: await confirmSituation(request, signal) };
+  return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => {
       if (import.meta.env.DEV && mockError) reject(new Error('mock error'));
       else resolve({ ...request, requestId: generateIdempotencyKey() });
@@ -88,3 +231,4 @@ export const createSituationCard = (
       reject(signal.reason);
     });
   });
+};

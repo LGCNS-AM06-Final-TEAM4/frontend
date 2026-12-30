@@ -411,16 +411,25 @@ export const getGenerationJob = async (jobId: string): Promise<GenerationJob> =>
 const JOB_POLL_MS = 1000;
 const JOB_TIMEOUT_MS = 60 * 1000;
 
-export const waitForCombination = async (jobId: string, signal?: AbortSignal) => {
+export const waitForJob = async (
+  jobId: string,
+  { signal, label }: { signal?: AbortSignal; label: string },
+) => {
   const startedAt = Date.now();
   while (Date.now() - startedAt < JOB_TIMEOUT_MS) {
     if (signal?.aborted) throw new ApiError('CANCELED', '요청이 취소됐어요');
     const job = await getGenerationJob(jobId);
-    if (job.status === 'SUCCEEDED' && job.resultId) return job.resultId;
+    if (job.status === 'SUCCEEDED') return job;
     if (job.status === 'FAILED' || job.status === 'CANCELED') {
-      throw new ApiError(job.errorCode ?? 'COMBINATION_FAILED', '조합을 만들지 못했어요', 500);
+      throw new ApiError(job.errorCode ?? 'JOB_FAILED', `${label} 만들지 못했어요`, 500);
     }
     await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
   }
-  throw new ApiError('COMBINATION_TIMEOUT', '조합을 만드는 데 시간이 오래 걸리고 있어요', 504);
+  throw new ApiError('JOB_TIMEOUT', `${label} 만드는 데 시간이 오래 걸리고 있어요`, 504);
+};
+
+export const waitForCombination = async (jobId: string, signal?: AbortSignal) => {
+  const { resultId } = await waitForJob(jobId, { signal, label: '조합을' });
+  if (!resultId) throw new ApiError('COMBINATION_FAILED', '조합을 만들지 못했어요', 500);
+  return resultId;
 };
