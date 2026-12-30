@@ -19,7 +19,8 @@ import * as S from '../Home.styles';
 
 export type HomeOverlayKind = 'none' | 'onboarding' | 'tasteUnlocked' | 'tasteCoachmark';
 export type HomeTargetKey = 'wish' | 'undo' | 'dislike' | 'taste';
-export type OverlayAction = 'goToTaste' | 'later' | 'finishOnboarding' | 'closeTaste';
+export type OverlayAction =
+  'goToTaste' | 'later' | 'finishOnboarding' | 'skipOnboarding' | 'closeTaste';
 type StepDef = [HomeTargetKey, string, string, 'above' | 'below', 'start' | 'end', string];
 
 const p = (
@@ -95,12 +96,16 @@ export default function HomeOverlays({
   }
 
   const isOnb = overlay === 'onboarding';
-  const closeOnb = () => {
+  const closeOnb = (skipped = false) => {
     setStep(0);
-    onAction('finishOnboarding');
+    onAction(skipped ? 'skipOnboarding' : 'finishOnboarding');
   };
   const onDismiss = () =>
-    overlay === 'tasteUnlocked' ? onAction('later') : isOnb ? closeOnb() : onAction('closeTaste');
+    overlay === 'tasteUnlocked'
+      ? onAction('later')
+      : isOnb
+        ? closeOnb(true)
+        : onAction('closeTaste');
 
   useBackToClose(overlay !== 'none', onDismiss, onAfterClose);
 
@@ -242,7 +247,7 @@ export default function HomeOverlays({
                 <TourS.Step>{step + 1}/3</TourS.Step>
                 <TourS.Actions>
                   {step < 2 && (
-                    <TextButton tone="onDark" onClick={closeOnb}>
+                    <TextButton tone="onDark" onClick={() => closeOnb(true)}>
                       건너뛰기
                     </TextButton>
                   )}
@@ -250,7 +255,7 @@ export default function HomeOverlays({
                     <Button
                       size="M"
                       fullWidth
-                      onClick={() => (step === 2 ? closeOnb() : setStep((v) => v + 1))}
+                      onClick={() => (step === 2 ? closeOnb(false) : setStep((v) => v + 1))}
                     >
                       {step === 2 ? '시작하기' : '다음'}
                     </Button>
