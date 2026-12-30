@@ -1,4 +1,6 @@
-import { api } from '@/lib';
+import { infiniteQueryOptions } from '@tanstack/react-query';
+import { ORDER_HISTORY_PAGE_SIZE } from '@/constants/orders';
+import { api, ApiError, queryKeys } from '@/lib';
 import { removeCartLines } from '@/services/cartService';
 
 export interface OrderItem {
@@ -42,4 +44,60 @@ export interface DirectCheckoutResponse {
 export const checkoutDirect = (request: DirectCheckoutRequest, idempotencyKey: string) =>
   api.post<DirectCheckoutResponse>('/v1/orders/direct', request, {
     headers: { 'Idempotency-Key': idempotencyKey },
+  });
+
+export type OrderType = 'PRODUCTS' | 'COMBINATION';
+
+export interface OrderHistoryItem {
+  orderId: string;
+  orderedAt: string;
+  status: 'PAID';
+  paidAmount: number;
+  itemCount: number;
+  representativeName: string;
+  thumbnailUrl: string | null;
+  fallbackImageUrl: string | null;
+  orderType: OrderType;
+  purchaseCombinationIds: string[];
+}
+
+export interface OrderHistoryPage {
+  items: OrderHistoryItem[];
+  nextCursor: string | null;
+  hasNext: boolean;
+}
+
+const orderMockScenario = () => {
+  if (!import.meta.env.DEV) return null;
+  return new URLSearchParams(window.location.search).get('mock');
+};
+
+const isOrderHistoryMock = () =>
+  import.meta.env.VITE_USE_REAL_API !== 'true' || orderMockScenario() !== null;
+
+export const getOrderHistory = async (cursor: string | null): Promise<OrderHistoryPage> => {
+  if (!isOrderHistoryMock()) {
+    return api.get<OrderHistoryPage>('/v1/orders', {
+      params: { cursor: cursor ?? undefined, size: ORDER_HISTORY_PAGE_SIZE },
+    });
+  }
+  await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY));
+  const scenario = orderMockScenario();
+  if (scenario === 'error')
+    throw new ApiError('INTERNAL_ERROR', '주문 내역을 불러오지 못했어요', 500);
+  const { MOCK_ORDER_HISTORY } = await import('@/mocks/orders');
+  return {
+    items: scenario === 'empty' ? [] : MOCK_ORDER_HISTORY,
+    nextCursor: null,
+    hasNext: false,
+  };
+};
+
+export const orderHistoryQueryOptions = () =>
+  infiniteQueryOptions({
+    queryKey: [...queryKeys.orders.list(), orderMockScenario()] as const,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => getOrderHistory(pageParam),
+    getNextPageParam: (page) => (page.hasNext && page.nextCursor ? page.nextCursor : undefined),
+    staleTime: 0,
   });

@@ -28,6 +28,7 @@ export const ROUTES = {
   MY_PICKLIST: '/my/picklist',
   MY_WISHLIST: '/my/wishlist',
   MY_ORDERS: '/my/orders',
+  MY_ORDER_DETAIL: '/my/orders/:orderId',
   MY_TASTE: '/my/taste',
   MY_PANTRY: '/my/pantry',
   ORDER_COMPLETE: '/orders/:orderId/complete',

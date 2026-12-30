@@ -33,6 +33,8 @@ export const PANTRY_COPY = {
   retry: '다시 시도',
 } as const;
 
+export const PANTRY_ERROR_CODE = { VERSION_CONFLICT: 'VERSION_CONFLICT' } as const;
+
 export const PANTRY_TOAST_COPY = {
   saved: '저장했어요',
   saveFailed: '저장하지 못했어요',

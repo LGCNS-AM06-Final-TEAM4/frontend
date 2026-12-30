@@ -17,6 +17,8 @@ import LoadingAnswer from '@/pages/loading-answer/LoadingAnswer';
 import Login from '@/pages/login/Login';
 import MyCombos from '@/pages/my-combo/MyCombos';
 import MyPage from '@/pages/mypage/MyPage';
+import MyOrders from '@/pages/orders/MyOrders';
+import OrderDetail from '@/pages/orders/OrderDetail';
 import Onboarding from '@/pages/onboarding/Onboarding';
 import OnboardingAllergy from '@/pages/onboarding/steps/OnboardingAllergy';
 import OnboardingDislike from '@/pages/onboarding/steps/OnboardingDislike';
@@ -28,6 +30,7 @@ import Pantry from '@/pages/pantry/Pantry';
 import ProductDetail from '@/pages/product/ProductDetail';
 import Search from '@/pages/search/Search';
 import SearchResult from '@/pages/search/SearchResult';
+import Taste from '@/pages/taste/Taste';
 import Wishlist from '@/pages/wishlist/Wishlist';
 
 export const router = createBrowserRouter([
@@ -71,7 +74,10 @@ export const router = createBrowserRouter([
       { path: ROUTES.COMBO_DETAIL, element: <ComboDetail /> },
       { path: ROUTES.MY_WISHLIST, element: <Wishlist /> },
       { path: ROUTES.MY_PICKLIST, element: <MyCombos /> },
+      { path: ROUTES.MY_TASTE, element: <Taste /> },
       { path: ROUTES.MY_PANTRY, element: <Pantry /> },
+      { path: ROUTES.MY_ORDERS, element: <MyOrders /> },
+      { path: ROUTES.MY_ORDER_DETAIL, element: <OrderDetail /> },
       {
         path: ROUTES.AI_CART_DONE,
         lazy: async () => ({ Component: (await import('@/pages/ai-cart/AiCartDone')).default }),
