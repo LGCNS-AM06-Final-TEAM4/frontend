@@ -16,6 +16,7 @@ export const CART_EMPTY_COPY = {
 } as const;
 
 export const CART_ERROR_COPY = {
+  quantityUnsaved: '수량을 바꾸지 못해 결제하지 않았어요. 다시 시도해 주세요',
   title: '장바구니를 불러오지 못했어요',
   description: '잠시 후 다시 시도해 주세요',
   action: '다시 시도',

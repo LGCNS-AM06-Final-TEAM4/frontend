@@ -40,6 +40,25 @@ import TitleField from './TitleField';
 
 type SaveMock = 'save-error' | 'conflict' | null;
 
+const withSavedIds = (draft: ComboDraft, saved: Combo): ComboDraft => {
+  let changed = false;
+  const sections = draft.sections.map((section) => {
+    const savedItems = saved.sections.find(({ id }) => id === section.id)?.items ?? [];
+    const draftIds = new Set(section.items.map(({ id }) => id));
+    const unclaimed = savedItems.filter(({ id }) => !draftIds.has(id));
+    const items = section.items.map((item) => {
+      if (savedItems.some(({ id }) => id === item.id)) return item;
+      const match = unclaimed.findIndex(({ productId }) => productId === item.productId);
+      if (match < 0) return item;
+      const [claimed] = unclaimed.splice(match, 1);
+      changed = true;
+      return { ...item, id: claimed.id };
+    });
+    return { ...section, items };
+  });
+  return changed ? { ...draft, sections } : draft;
+};
+
 const toComboProduct = (candidate: ComboCandidate, quantity = 1): ComboProduct => ({
   id: `ci-${candidate.productId}-${Date.now()}`,
   productId: candidate.productId,
@@ -98,7 +117,10 @@ export default function ComboEditor({
       });
       if (saved.savedToMyCombos)
         void queryClient.invalidateQueries({ queryKey: queryKeys.comboDetail.detail(saved.id) });
-      if (saved.budgetStep === composedStep) return;
+      if (saved.budgetStep === composedStep) {
+        setDraft((prev) => withSavedIds(prev, saved));
+        return;
+      }
       setComposedStep(saved.budgetStep);
       setDraft((prev) =>
         prev.budgetStep === saved.budgetStep
@@ -342,7 +364,9 @@ export default function ComboEditor({
     const { sectionId, item } = swapTarget;
     updateItems(sectionId, (items) =>
       items.map((current) =>
-        current.id === item.id ? toComboProduct(candidate, current.quantity) : current,
+        current.id === item.id
+          ? { ...toComboProduct(candidate, current.quantity), id: current.id }
+          : current,
       ),
     );
     setSwapOpen(false);

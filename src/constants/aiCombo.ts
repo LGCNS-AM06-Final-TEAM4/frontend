@@ -22,6 +22,11 @@ export const COMBO_EDIT_COPY = {
   retry: '다시 시도',
 } as const;
 
+export const COMBO_WARNING_COPY = {
+  allergy: '알레르기',
+  cannotEat: '못 먹는 재료',
+} as const;
+
 export const COMBO_SHEET_COPY = {
   swapTitle: '상품 바꾸기',
   current: '지금 담긴 상품',

@@ -1,4 +1,4 @@
-import { COMBO_EDIT_COPY } from '@/constants/aiCombo';
+import { COMBO_EDIT_COPY, COMBO_WARNING_COPY } from '@/constants/aiCombo';
 import { api, ApiError } from '@/lib';
 import { generateIdempotencyKey } from '@/lib/idempotency';
 import type {
@@ -70,6 +70,12 @@ const SORT: Record<AlternativeSort, 'POPULAR' | 'PRICE_ASC'> = {
 const base = (combinationId: string) => `/v1/combinations/${encodeURIComponent(combinationId)}`;
 const ifMatch = (version: number) => ({ 'If-Match': String(version) });
 
+const warningLabel = ({ warnings, allergyNames }: CombinationItem) => {
+  if (warnings.includes('ALLERGY')) return allergyNames?.join(', ') || COMBO_WARNING_COPY.allergy;
+  if (warnings.includes('CANNOT_EAT')) return COMBO_WARNING_COPY.cannotEat;
+  return undefined;
+};
+
 const toProduct = (item: CombinationItem, removed = false): ComboProduct => ({
   id: item.itemId,
   productId: item.productId,
@@ -77,9 +83,7 @@ const toProduct = (item: CombinationItem, removed = false): ComboProduct => ({
   price: item.discountPrice,
   quantity: item.quantity,
   image: item.imageUrl ?? undefined,
-  allergen: item.warnings.includes('ALLERGY')
-    ? item.allergyNames?.join(', ') || undefined
-    : undefined,
+  allergen: warningLabel(item),
   removed,
 });
 

@@ -9,7 +9,7 @@ import TextButton from '@/components/TextButton';
 import { CART_COPY, CART_DELETE_COPY, CART_EMPTY_COPY, CART_ERROR_COPY } from '@/constants/cart';
 import type { OrderKind } from '@/constants/order';
 import { ROUTES } from '@/constants/routes';
-import { queryKeys, toApiError } from '@/lib';
+import { ApiError, queryKeys, toApiError } from '@/lib';
 import { type Cart, getCart, removeItems } from '@/services/cartService';
 import { type CartSelection, createOrder, type OrderItem } from '@/services/orderService';
 import { toast } from '@/stores/useToastStore';
@@ -20,6 +20,9 @@ import ComboRow from './ComboRow';
 import ItemRow from './ItemRow';
 import SummaryBar from './SummaryBar';
 import { useCartMutations } from './useCartMutations';
+import { flushPendingQuantity } from './cartQuantityQueue';
+
+const CART_QUANTITY_UNSAVED = 'CART_QUANTITY_UNSAVED';
 
 const toggleIn = (set: ReadonlySet<string>, id: string, include: boolean) => {
   const next = new Set(set);
@@ -77,14 +80,19 @@ export default function Cart() {
   const ordering = useIsMutating({ mutationKey: queryKeys.orders.create() }) > 0;
   const { mutate: order } = useMutation({
     mutationKey: queryKeys.orders.create(),
-    mutationFn: ({
+    mutationFn: async ({
       items,
       selection,
     }: {
       items: OrderItem[];
       selection: CartSelection;
       kind: OrderKind;
-    }) => createOrder(items, selection),
+    }) => {
+      if (!(await flushPendingQuantity())) {
+        throw new ApiError(CART_QUANTITY_UNSAVED, CART_ERROR_COPY.quantityUnsaved);
+      }
+      return createOrder(items, selection);
+    },
     onSuccess: ({ orderId }, { items, kind }) => {
       const orderedIds = items.map(({ cartItemId }) => cartItemId);
       dropPendingQuantity(orderedIds);
@@ -109,8 +117,12 @@ export default function Cart() {
     const hasCombo = cart.combos.some(({ items }) => items.some(({ id }) => orderedIds.has(id)));
     const selected = new Set(summary.selectedIds);
     const selection = {
-      cartItemIds: cart.items.filter(({ id }) => selected.has(id)).map(({ id }) => id),
-      cartCombinationIds: cart.combos.filter(({ id }) => selected.has(id)).map(({ id }) => id),
+      cartItemIds: cart.items
+        .filter(({ id, soldOut }) => selected.has(id) && !soldOut)
+        .map(({ id }) => id),
+      cartCombinationIds: cart.combos
+        .filter(({ id, items }) => selected.has(id) && items.some(({ soldOut }) => !soldOut))
+        .map(({ id }) => id),
     };
     order({ items: summary.orderItems, selection, kind: hasCombo ? 'combo' : 'general' });
   };
