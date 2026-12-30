@@ -329,7 +329,10 @@ const NUMERIC_REV = /^\d+$/;
 export const syncHomeAuthorityRevision = (qc: QueryClient, rev?: string) => {
   if (isWishlistMock() || !rev || !NUMERIC_REV.test(rev)) return;
   qc.setQueryData<HomeSession>(queryKeys.home.session(), (p) =>
-    !p || (NUMERIC_REV.test(p.authorityRevision) && BigInt(rev) <= BigInt(p.authorityRevision))
+    !p ||
+    p.isMock ||
+    p.sessionId === 'noop' ||
+    (NUMERIC_REV.test(p.authorityRevision) && BigInt(rev) <= BigInt(p.authorityRevision))
       ? p
       : { ...p, authorityRevision: rev },
   );

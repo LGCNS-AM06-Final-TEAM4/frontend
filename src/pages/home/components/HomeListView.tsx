@@ -97,7 +97,7 @@ export default function HomeListView({
                 {p.discountRate != null && p.discountRate > 0 && <em>{p.discountRate}%</em>}
                 {(p.discountPrice ?? p.price).toLocaleString('ko-KR')}원
               </S.Price>
-              {p.rating !== null && (
+              {p.rating != null && (
                 <S.Rating>
                   <StarIcon width={14} height={14} aria-hidden />
                   {p.rating.toFixed(1)} ({p.reviewCount.toLocaleString('ko-KR')})
