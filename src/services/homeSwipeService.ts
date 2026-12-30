@@ -4,6 +4,7 @@ import { generateIdempotencyKey } from '@/lib/idempotency';
 import { queryKeys } from '@/lib/queryKeys';
 import { addCartItem } from '@/services/cartService';
 import { getWishAllCount, getWishStatus, toggleWish } from '@/services/wishService';
+import { useAuthStore } from '@/stores/useAuthStore';
 import type { DislikeReason, SwipeDirection, SwipeFeed } from '@/stores/useSwipeStore';
 
 export interface HomeSwipeIngredient {
@@ -169,6 +170,7 @@ type HomeActionBase = {
   actionStatus?: 'STAGED_SAFETY';
   safetyActionId?: string;
   safetyApplied?: boolean;
+  guideClaims?: HomeGuideClaim[];
 };
 export type HomeSwipeResponse = HomeActionBase & { pendingActionId: string | null };
 export type HomeUndoResponse = HomeActionBase & {
@@ -184,6 +186,89 @@ export type HomeSafetyAdvanceResponse = HomeActionBase & {
 const FALLBACK_CATEGORIES: HomeCategory[] = [{ categoryId: null, name: '전체', order: 0 }];
 const DIR = { like: 'RIGHT', dislike: 'LEFT', skip: 'UP' } as const;
 const NOOP_META = { epoch: '0', authorityRevision: '0', snapshotVersion: '0', stagedSafety: null };
+const HOME_SESSION_KEY = 'yorijori:home-session-meta';
+
+type StoredHomeSessionMeta = {
+  userId: string | null;
+  sessionId: string;
+  scopeGeneration: string;
+  epoch: string;
+  authorityRevision: string;
+  snapshotVersion: string;
+  stagedSafety: { safetyActionId: string } | null;
+};
+
+export const clearHomeSessionMeta = () => {
+  try {
+    sessionStorage.removeItem(HOME_SESSION_KEY);
+  } catch {
+    // 스토리지 접근 불가 환경은 무시
+  }
+};
+
+export const readHomeSessionMeta = (): StoredHomeSessionMeta | null => {
+  try {
+    const raw = sessionStorage.getItem(HOME_SESSION_KEY);
+    if (!raw) return null;
+    const meta = JSON.parse(raw) as Partial<StoredHomeSessionMeta>;
+    if (!meta?.sessionId || !meta.scopeGeneration) return null;
+    const curUserId = useAuthStore.getState().userId;
+    if (curUserId && meta.userId && meta.userId !== curUserId) {
+      clearHomeSessionMeta();
+      return null;
+    }
+    return {
+      userId: meta.userId ?? null,
+      sessionId: meta.sessionId,
+      scopeGeneration: meta.scopeGeneration,
+      epoch: meta.epoch ?? '0',
+      authorityRevision: meta.authorityRevision ?? '0',
+      snapshotVersion: meta.snapshotVersion ?? '0',
+      stagedSafety: meta.stagedSafety ?? null,
+    };
+  } catch {
+    return null;
+  }
+};
+
+export const saveHomeSessionMeta = (
+  meta: Pick<
+    HomeScopeResponse,
+    | 'sessionId'
+    | 'scopeGeneration'
+    | 'epoch'
+    | 'authorityRevision'
+    | 'snapshotVersion'
+    | 'stagedSafety'
+  > & { isMock?: boolean },
+) => {
+  if (meta.isMock || meta.sessionId === 'noop') return;
+  try {
+    const stored: StoredHomeSessionMeta = {
+      userId: useAuthStore.getState().userId ?? readHomeSessionMeta()?.userId ?? null,
+      sessionId: meta.sessionId,
+      scopeGeneration: meta.scopeGeneration,
+      epoch: meta.epoch,
+      authorityRevision: meta.authorityRevision,
+      snapshotVersion: meta.snapshotVersion,
+      stagedSafety: meta.stagedSafety ?? null,
+    };
+    sessionStorage.setItem(HOME_SESSION_KEY, JSON.stringify(stored));
+  } catch {
+    // 스토리지 쓰기 실패는 무시
+  }
+};
+
+useAuthStore.subscribe((state, prev) => {
+  if (prev.userId && state.userId !== prev.userId) {
+    clearHomeSessionMeta();
+    return;
+  }
+  if (state.userId) {
+    const saved = readHomeSessionMeta();
+    if (saved?.userId && saved.userId !== state.userId) clearHomeSessionMeta();
+  }
+});
 
 export const isHomeMock = () =>
   import.meta.env.VITE_USE_REAL_API !== 'true' ||
@@ -258,7 +343,9 @@ export const homeSwipeApi = {
       ? { ...ctx(p), ...base, anchorProductId, snapshotVersion: snap, restart, takeover }
       : base;
     const res = await cmd<RawScope>('put', '/v1/home/sessions/current/scope', body, commandId);
-    return { ...res, cards: (res.cards ?? []).map(mapHomeCardDto), view };
+    const session: HomeSession = { ...res, cards: (res.cards ?? []).map(mapHomeCardDto), view };
+    saveHomeSessionMeta(session);
+    return session;
   },
   fetchCards: async ({
     sessionId,
@@ -273,7 +360,9 @@ export const homeSwipeApi = {
   }): Promise<HomeCardsPage> => {
     const params = omitNullish({ sessionId, scopeGeneration, cursor, size });
     const res = await api.get<RawCards>('/v1/home/cards', { params });
-    return { ...res, cards: (res.cards ?? []).map(mapHomeCardDto) };
+    const page: HomeCardsPage = { ...res, cards: (res.cards ?? []).map(mapHomeCardDto) };
+    saveHomeSessionMeta(page);
+    return page;
   },
   fetchUnlockStatus: (): Promise<HomeUnlockStatus> => api.get('/v1/home/unlock-status'),
   markUnlockModalSeen: async ({ claimToken, commandId }: GuideReq) => {
@@ -337,8 +426,87 @@ export const homeSwipeApi = {
     addCartItem({ productId: id, ...(skuId ? { skuId } : {}), quantity: 1 }),
 };
 
-// 3.8.8-b2 연결 전까지 홈 세션·목록·요약·액션은 목업 유지(카테고리는 실API 유지)
+const recoverStagedSafetyScope = async (p: HomeScopeRequest): Promise<HomeSession | null> => {
+  const saved =
+    p.sessionId && p.scopeGeneration
+      ? { sessionId: p.sessionId, scopeGeneration: p.scopeGeneration }
+      : readHomeSessionMeta();
+  if (!saved) return null;
+  const page = await homeSwipeApi.fetchCards({
+    sessionId: saved.sessionId,
+    scopeGeneration: saved.scopeGeneration,
+    cursor: null,
+  });
+  const sid = page.stagedSafety?.safetyActionId;
+  if (sid) {
+    const toExhausted = (src: HomeCardsPage): HomeSession => {
+      const done: HomeSession = {
+        ...src,
+        mode: p.mode,
+        categoryId: p.categoryId,
+        view: p.view,
+        cards: [],
+        nextCursor: null,
+        exhausted: true,
+        stagedSafety: null,
+      };
+      saveHomeSessionMeta(done);
+      return done;
+    };
+    const runAdv = (src: HomeCardsPage) =>
+      homeSwipeApi.advanceSafety({
+        sessionId: src.sessionId,
+        scopeGeneration: src.scopeGeneration,
+        epoch: src.epoch,
+        expectedAuthorityRevision: src.authorityRevision,
+        safetyActionId: sid,
+      });
+    let exhausted: HomeSession | null = null;
+    const adv = await runAdv(page).catch(async (err) => {
+      const code = toApiError(err).code;
+      if (code === 'NO_NEXT_CARD') return ((exhausted = toExhausted(page)), null);
+      if (code !== 'CARDS_NOT_READY') throw err;
+      const page2 = await homeSwipeApi.fetchCards({
+        sessionId: page.sessionId,
+        scopeGeneration: page.scopeGeneration,
+        cursor: null,
+      });
+      if (page2.exhausted) return ((exhausted = toExhausted(page2)), null);
+      return runAdv(page2).catch((err2) => {
+        if (toApiError(err2).code === 'NO_NEXT_CARD')
+          return ((exhausted = toExhausted(page2)), null);
+        throw err2;
+      });
+    });
+    if (exhausted) return exhausted;
+    if (adv) {
+      saveHomeSessionMeta({
+        ...page,
+        ...adv,
+        authorityRevision: adv.authorityRevision ?? page.authorityRevision,
+        stagedSafety: null,
+      });
+    }
+  }
+  return homeSwipeApi.changeScope({
+    commandId: generateIdempotencyKey(),
+    mode: p.mode,
+    categoryId: p.categoryId,
+    view: p.view,
+    restart: p.restart,
+    takeover: p.takeover,
+  });
+};
+
 export const changeHomeScope = async (p: HomeScopeRequest): Promise<HomeSession> => {
+  if (!isHomeMock()) {
+    return homeSwipeApi.changeScope(p).catch(async (err) => {
+      if (toApiError(err).code !== 'SAFETY_ADVANCE_REQUIRED') throw err;
+      const recovered = await recoverStagedSafetyScope(p);
+      if (recovered) return recovered;
+      throw err;
+    });
+  }
   const res: HomeScopeResponse = (await (await loadMock())?.changeScope(p)) ?? {
     sessionId: 'noop',
     scopeGeneration: '0',
@@ -401,6 +569,7 @@ export const homeSwipeQueries = {
           : anchorProductId
             ? { anchorProductId }
             : { restart: true as const };
+        if (!isHomeMock()) return homeSwipeApi.fetchProducts({ ...base, ...paging });
         return (
           (await loadMock())?.fetchProducts({ ...base, ...paging }) ?? {
             snapshotVersion,
@@ -419,13 +588,17 @@ export const homeSwipeQueries = {
   summary: (preview?: HomeEndPreview) =>
     queryOptions({
       queryKey: queryKeys.home.summary(preview),
-      queryFn: async (): Promise<HomeDailySummary> =>
-        (await loadMock())?.fetchDailySummary(preview) ?? {
-          date: '',
-          viewedCount: 0,
-          cartAddedCount: null,
-          currentCartCount: null,
-        },
+      queryFn: async (): Promise<HomeDailySummary> => {
+        if (!isHomeMock() && !preview) return homeSwipeApi.fetchDailySummary();
+        return (
+          (await loadMock())?.fetchDailySummary(preview) ?? {
+            date: '',
+            viewedCount: 0,
+            cartAddedCount: null,
+            currentCartCount: null,
+          }
+        );
+      },
       staleTime: 0,
       gcTime: 0,
     }),
@@ -497,22 +670,30 @@ export const recordHomeGuide = async (
 export const submitHomeSwipe = async (
   p: ProductCmd & { direction: SwipeDirection; slotType?: HomeSlotType },
 ): Promise<HomeSwipeResponse> =>
-  (await loadMock())?.submitSwipe(p) ?? { pendingActionId: `noop-${p.productId}` };
+  isHomeMock()
+    ? ((await loadMock())?.submitSwipe(p) ?? { pendingActionId: `noop-${p.productId}` })
+    : homeSwipeApi.submitSwipe(p);
 export const submitHomeDislikeFeedback = async (
   p: ProductCmd & { reason: DislikeReason; semanticIds?: string[] },
 ): Promise<HomeDislikeFeedbackResponse> =>
-  (await loadMock())?.submitDislikeFeedback(p) ?? { accepted: true };
+  isHomeMock()
+    ? ((await loadMock())?.submitDislikeFeedback(p) ?? { accepted: true })
+    : homeSwipeApi.submitDislikeFeedback(p);
 export const undoHomeSwipe = async (
   p: HomeCmd & { pendingActionId: string; productId?: string; cardToken?: string },
 ): Promise<HomeUndoResponse | void> => {
+  if (!isHomeMock()) return homeSwipeApi.undoSwipe(p);
   const { pendingActionId, productId = '' } = p;
   return void (await (await loadMock())?.undoSwipe({ pendingActionId, productId }));
 };
 export const toggleHomeWishlist = async (id: string, next: boolean, epoch?: string) => {
-  void epoch;
+  if (!isHomeMock()) return homeSwipeApi.toggleWishlist(id, next, epoch);
   return void (await (await loadMock())?.toggleWishlist(id, next));
 };
 export const addHomeProductToCart = async (
   id: string,
   skuId?: string,
-): Promise<{ cartCount?: number }> => (await loadMock())?.addToCart(id, skuId) ?? {};
+): Promise<{ cartCount?: number }> =>
+  isHomeMock()
+    ? ((await loadMock())?.addToCart(id, skuId) ?? {})
+    : homeSwipeApi.addToCart(id, skuId);
