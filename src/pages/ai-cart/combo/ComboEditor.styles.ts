@@ -31,36 +31,10 @@ export const Scrim = styled.div`
   background: linear-gradient(to bottom, rgb(0 0 0 / 45%), rgb(0 0 0 / 0%));
 `;
 
-export const SaveButton = styled.button<{ $saved: boolean }>`
-  display: inline-flex;
-  align-items: center;
-  height: 3rem;
-  padding: 0 ${({ theme }) => theme.spacing.s4};
-  cursor: ${({ $saved }) => ($saved ? 'default' : 'pointer')};
-  touch-action: manipulation;
-`;
-
-export const SavePill = styled.span<{ $saved: boolean }>`
-  ${({ theme }) => theme.typography.body.m600};
-  display: inline-flex;
-  gap: ${({ theme }) => theme.spacing.s4};
-  align-items: center;
-  height: 2.25rem;
-  padding: 0 0.75rem;
-  color: ${({ theme, $saved }) =>
-    $saved ? theme.colors.grayScale.gy600 : theme.colors.primary.pp500};
-  background-color: ${({ theme, $saved }) =>
-    $saved ? theme.colors.grayScale.white : theme.colors.primary.pp100};
-  border-radius: ${({ theme }) => theme.radius.full};
-
-  svg {
-    width: 1rem;
-    height: 1rem;
-  }
-
-  path {
-    stroke-width: 2.25;
-  }
+export const Top = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.spacing.s8};
 `;
 
 export const Sheet = styled.div`

@@ -1,6 +1,5 @@
 import styled from 'styled-components';
 import Badge from '@/components/Badge';
-import IconButton from '@/components/IconButton';
 import MoleSticker from '@/components/MoleSticker';
 
 const CARD_GRADIENT = `linear-gradient(
@@ -23,52 +22,6 @@ export const Content = styled.div`
   flex-direction: column;
   gap: ${({ theme }) => theme.spacing.s24};
   padding: ${({ theme }) => theme.spacing.s16} 0;
-`;
-
-export const ResumeBanner = styled.section`
-  display: flex;
-  flex-direction: column;
-  gap: ${({ theme }) => theme.spacing.s16};
-  margin: 0 ${({ theme }) => theme.spacing.s24};
-  padding: ${({ theme }) => theme.spacing.s16};
-  background-color: ${({ theme }) => theme.colors.primary.pp100};
-  border-radius: ${({ theme }) => theme.radius.r24};
-`;
-
-export const ResumeTop = styled.div`
-  display: flex;
-  gap: ${({ theme }) => theme.spacing.s8};
-  align-items: flex-start;
-`;
-
-export const ResumeText = styled.div`
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: ${({ theme }) => theme.spacing.s4};
-`;
-
-export const ResumeTitle = styled.h2`
-  ${({ theme }) => theme.typography.body.l600};
-  color: ${({ theme }) => theme.colors.grayScale.gy800};
-`;
-
-export const ResumeName = styled.p`
-  ${({ theme }) => theme.typography.body.m500};
-  color: ${({ theme }) => theme.colors.grayScale.gy600};
-`;
-
-export const ResumeClose = styled(IconButton)`
-  color: ${({ theme }) => theme.colors.grayScale.gy400};
-`;
-
-export const ResumeActions = styled.div`
-  display: flex;
-  gap: ${({ theme }) => theme.spacing.s8};
-
-  & > * {
-    flex: 1;
-  }
 `;
 
 export const SectionHeader = styled.div`

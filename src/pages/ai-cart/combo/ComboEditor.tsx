@@ -10,7 +10,9 @@ import { COMBO_EDIT_COPY, COMBO_LEAVE_COPY, COMBO_TOAST_COPY } from '@/constants
 import { ROUTES } from '@/constants/routes';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useToastAbove } from '@/hooks/useToastAbove';
-import { queryKeys, toApiError } from '@/lib';
+import { ApiError, CLIENT_ERROR_CODE, queryKeys, toApiError } from '@/lib';
+import { DEFAULT_MESSAGE } from '@/lib/apiError';
+import { generateIdempotencyKey } from '@/lib/idempotency';
 import {
   addComboToCart,
   buyCombo,
@@ -23,6 +25,8 @@ import {
   sumItems,
   updateCombo,
 } from '@/services/comboService';
+import { useCartStore } from '@/stores/useCartStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 import { waitForHistorySettle } from '@/utils/history';
 import { pickFallbackImage } from '@/utils/comboImage';
@@ -135,19 +139,50 @@ export default function ComboEditor({
   const saveMineKey = [...detailKey, 'save-mine'];
   const { mutate: saveMine, isPending: savingMine } = useMutation({
     mutationKey: saveMineKey,
-    mutationFn: () => saveToMyCombos(combo.id),
-    onSuccess: () => {
+    mutationFn: async () => {
+      if (!(await saveBeforeLeave())) return null;
+      return saveToMyCombos(combo.id);
+    },
+    onSuccess: (saved) => {
+      if (!saved) return;
       queryClient.setQueryData<Combo>(detailKey, (cached) =>
-        cached ? { ...cached, savedToMyCombos: true } : cached,
+        cached ? { ...cached, savedToMyCombos: true, savedVersion: saved.savedVersion } : cached,
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.all });
     },
   });
 
+  const syncSavedCombo = async () => {
+    const latest = queryClient.getQueryData<Combo>(detailKey);
+    if (!latest?.savedToMyCombos || latest.version <= (latest.savedVersion ?? latest.version))
+      return;
+    const saved = await saveToMyCombos(latest.id);
+    queryClient.setQueryData<Combo>(detailKey, (cached) =>
+      cached ? { ...cached, savedVersion: saved.savedVersion } : cached,
+    );
+    void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.comboDetail.detail(latest.id) });
+  };
+
+  const syncRef = useRef(syncSavedCombo);
+  syncRef.current = syncSavedCombo;
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  useEffect(
+    () => () => {
+      void flushRef
+        .current()
+        .then(() => syncRef.current())
+        .catch(() => undefined);
+    },
+    [],
+  );
+
   const onSaveMine = () => {
     if (combo.savedToMyCombos || queryClient.isMutating({ mutationKey: saveMineKey }) > 0) return;
     saveMine(undefined, {
-      onSuccess: () =>
+      onSuccess: (saved) =>
+        saved &&
         toast(COMBO_TOAST_COPY.savedToMyCombos, {
           type: 'positive',
           action: {
@@ -160,49 +195,81 @@ export default function ComboEditor({
   };
 
   const saveBeforeLeave = async () => {
+    const session = useAuthStore.getState().sessionGeneration;
     await flush();
     if (conflicted.current) return false;
     if (hasPending()) {
       toast(COMBO_TOAST_COPY.saveBeforeLeave, { type: 'danger' });
       return false;
     }
+    await syncSavedCombo().catch((error: unknown) => {
+      if (toApiError(error).code === CLIENT_ERROR_CODE.SESSION_CHANGED) throw error;
+    });
+    if (useAuthStore.getState().sessionGeneration !== session) {
+      throw new ApiError(
+        CLIENT_ERROR_CODE.SESSION_CHANGED,
+        DEFAULT_MESSAGE[CLIENT_ERROR_CODE.SESSION_CHANGED],
+      );
+    }
     return true;
   };
 
-  const { mutate: putInCart, isPending: addingToCart } = useMutation({
-    networkMode: 'always',
-    mutationFn: async () => {
-      if (empty || !(await saveBeforeLeave())) return false;
-      await addComboToCart(combo.id);
-      return true;
-    },
-    onSuccess: (done) =>
-      done &&
-      mounted.current &&
-      navigate(ROUTES.AI_CART_DONE, {
-        state: {
-          title: draft.title,
-          count: draft.sections.flatMap(({ items }) => items).filter(({ removed }) => !removed)
-            .length,
-        },
-      }),
-    onError: (error) => toast(toApiError(error).message, { type: 'danger' }),
-  });
+  const cartKey = [...detailKey, 'cart'];
+  const buyKey = [...detailKey, 'buy'];
+  const isLeaving = () =>
+    queryClient.isMutating({ mutationKey: cartKey }) +
+      queryClient.isMutating({ mutationKey: buyKey }) >
+    0;
 
-  const { mutate: buyNow, isPending: buying } = useMutation({
+  const { mutate: putInCart, isPending: addingToCart } = useMutation({
+    mutationKey: cartKey,
     networkMode: 'always',
     mutationFn: async () => {
       if (empty || !(await saveBeforeLeave())) return null;
-      return buyCombo(combo.id);
+      return addComboToCart(combo.id);
     },
-    onSuccess: (order) =>
-      order &&
-      mounted.current &&
-      navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId: order.orderId }), {
-        state: { kind: 'combo' },
-      }),
-    onError: (error) => toast(toApiError(error).message, { type: 'danger' }),
+    onSuccess: (added) => {
+      if (!added) return;
+      useCartStore.getState().setCount(added.cartCount);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.cart.all });
+      if (mounted.current) {
+        navigate(ROUTES.AI_CART_DONE, { state: { title: added.title, count: added.itemCount } });
+      }
+    },
   });
+
+  const buyKeyRef = useRef<string | null>(null);
+  const { mutate: buyNow, isPending: buying } = useMutation({
+    mutationKey: buyKey,
+    networkMode: 'always',
+    mutationFn: async () => {
+      if (empty || !(await saveBeforeLeave())) return null;
+      buyKeyRef.current ??= generateIdempotencyKey();
+      return buyCombo(combo.id, { idempotencyKey: buyKeyRef.current });
+    },
+    onSuccess: (order) => {
+      if (!order) return;
+      buyKeyRef.current = null;
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.all });
+      if (mounted.current) {
+        leavingAnyway.current = true;
+        navigate(generatePath(ROUTES.COMBO_DETAIL, { comboId: order.purchaseCombinationId }), {
+          replace: true,
+        });
+        navigate(generatePath(ROUTES.ORDER_COMPLETE, { orderId: order.orderId }), {
+          state: { kind: 'combo' },
+        });
+      }
+    },
+    onError: (error) => {
+      const { status, code } = toApiError(error);
+      if (status !== undefined && status >= 400 && status < 500 && code !== 'COMMAND_IN_PROGRESS') {
+        buyKeyRef.current = null;
+      }
+    },
+  });
+
+  const showError = (error: unknown) => toast(toApiError(error).message, { type: 'danger' });
 
   const leaving = addingToCart || buying;
   const locked = leaving || recovering;
@@ -334,39 +401,43 @@ export default function ComboEditor({
         <S.Scrim aria-hidden />
         <TopBar
           transparent
+          onImage
           right={
-            <S.SaveButton
-              type="button"
-              $saved={combo.savedToMyCombos}
-              disabled={savingMine || combo.savedToMyCombos}
-              onClick={onSaveMine}
-            >
-              <S.SavePill $saved={combo.savedToMyCombos}>
-                {combo.savedToMyCombos && <CheckIcon aria-hidden />}
-                {combo.savedToMyCombos
-                  ? COMBO_EDIT_COPY.savedToMyCombos
-                  : COMBO_EDIT_COPY.saveToMyCombos}
-              </S.SavePill>
-            </S.SaveButton>
+            combo.savedToMyCombos ? (
+              <Button variant="secondary" size="S" icon={<CheckIcon />} aria-disabled>
+                {COMBO_EDIT_COPY.savedToMyCombos}
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                size="S"
+                disabled={savingMine || locked}
+                onClick={onSaveMine}
+              >
+                {COMBO_EDIT_COPY.saveToMyCombos}
+              </Button>
+            )
           }
         />
       </S.Hero>
 
       <S.Sheet>
-        <TitleField
-          title={draft.title}
-          status={<SaveStatus status={status} onRetry={retry} />}
-          disabled={locked}
-          onChange={(title) => setDraft((prev) => ({ ...prev, title }))}
-        />
-        <BudgetStepper
-          price={price}
-          steps={combo.budgetSteps}
-          step={draft.budgetStep}
-          reason={combo.reason}
-          disabled={locked}
-          onStepChange={(budgetStep) => setDraft((prev) => ({ ...prev, budgetStep }))}
-        />
+        <S.Top>
+          <TitleField
+            title={draft.title}
+            status={<SaveStatus status={status} onRetry={retry} />}
+            disabled={locked}
+            onChange={(title) => setDraft((prev) => ({ ...prev, title }))}
+          />
+          <BudgetStepper
+            price={price}
+            steps={combo.budgetSteps}
+            step={draft.budgetStep}
+            reason={combo.reason}
+            disabled={locked}
+            onStepChange={(budgetStep) => setDraft((prev) => ({ ...prev, budgetStep }))}
+          />
+        </S.Top>
 
         {combo.sections.map((section, index) => (
           <Fragment key={section.id}>
@@ -412,11 +483,14 @@ export default function ComboEditor({
           <Button
             variant="secondary"
             disabled={leaving || empty || composing}
-            onClick={() => putInCart()}
+            onClick={() => !isLeaving() && putInCart(undefined, { onError: showError })}
           >
             {COMBO_EDIT_COPY.addToCart}
           </Button>
-          <Button disabled={leaving || empty || composing} onClick={() => buyNow()}>
+          <Button
+            disabled={leaving || empty || composing}
+            onClick={() => !isLeaving() && buyNow(undefined, { onError: showError })}
+          >
             {COMBO_EDIT_COPY.buyNow}
           </Button>
         </S.Footer>

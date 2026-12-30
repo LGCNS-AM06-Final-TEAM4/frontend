@@ -1,3 +1,4 @@
+import { api } from '@/lib';
 import { removeCartLines } from '@/services/cartService';
 
 export interface OrderItem {
@@ -17,3 +18,28 @@ export const createOrder = async (items: OrderItem[]): Promise<OrderResult> => {
   await removeCartLines({ itemIds: items.map(({ cartItemId }) => cartItemId) });
   return { orderId: `mock-${Date.now()}` };
 };
+
+export interface DirectCheckoutRequest {
+  combinationId: string;
+  allergyWarningConfirmed?: boolean;
+}
+
+export interface ExcludedItem {
+  productId: string;
+  skuId: string;
+  quantity: number;
+  reasonCode: string;
+}
+
+export interface DirectCheckoutResponse {
+  orderId: string;
+  orderedAt: string;
+  paidAmount: number;
+  excludedItems: ExcludedItem[];
+  purchaseCombinationId: string;
+}
+
+export const checkoutDirect = (request: DirectCheckoutRequest, idempotencyKey: string) =>
+  api.post<DirectCheckoutResponse>('/v1/orders/direct', request, {
+    headers: { 'Idempotency-Key': idempotencyKey },
+  });

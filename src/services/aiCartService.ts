@@ -1,5 +1,6 @@
 import type { CookMode } from '@/constants/aiCart';
 import { isPeopleInRange } from '@/constants/aiCartConditions';
+import { generateIdempotencyKey } from '@/lib/idempotency';
 import { MOCK_SITUATION_SUMMARY } from '@/mocks/aiCartConditions';
 import type { SituationSummary } from '@/pages/ai-cart/conditions/types';
 
@@ -77,10 +78,10 @@ export const createSituationCard = (
   request: SituationCardRequest,
   { signal, mockError = false }: { signal: AbortSignal; mockError?: boolean },
 ) =>
-  new Promise<SituationCardRequest>((resolve, reject) => {
+  new Promise<SituationCardRequest & { requestId: string }>((resolve, reject) => {
     const timer = window.setTimeout(() => {
       if (import.meta.env.DEV && mockError) reject(new Error('mock error'));
-      else resolve(request);
+      else resolve({ ...request, requestId: generateIdempotencyKey() });
     }, SITUATION_CARD_DELAY);
     signal.addEventListener('abort', () => {
       window.clearTimeout(timer);

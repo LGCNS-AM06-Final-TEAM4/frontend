@@ -1,6 +1,8 @@
-import { api, ApiError } from '@/lib';
+import { api, ApiError, CLIENT_ERROR_CODE } from '@/lib';
+import { DEFAULT_MESSAGE } from '@/lib/apiError';
 import { MOCK_CART } from '@/mocks/cart';
 import { getProductDetail, USE_PRODUCT_MOCK } from '@/services/productService';
+import { useAuthStore } from '@/stores/useAuthStore';
 
 export interface CartProduct {
   id: string;
@@ -28,6 +30,10 @@ export interface Cart {
 const MOCK_DELAY = 300;
 
 let mockCart: Cart = structuredClone(MOCK_CART);
+
+useAuthStore.subscribe((state, prev) => {
+  if (state.sessionGeneration !== prev.sessionGeneration) mockCart = structuredClone(MOCK_CART);
+});
 
 const delay = () => new Promise((resolve) => setTimeout(resolve, MOCK_DELAY));
 
@@ -160,6 +166,63 @@ const addMockCartItem = async ({
   };
   const cartCount = mockCart.combos.length + mockCart.items.length;
   return { cartItemId: id, productId, skuId, quantity: total, cartCount };
+};
+
+export interface AddCartCombinationRequest {
+  sourceType: 'AI_COMBINATION' | 'FEED' | 'SAVED_COMBINATION' | 'PURCHASED_COMBINATION';
+  sourceId: string;
+  allergyWarningConfirmed?: boolean;
+}
+
+export interface AddCartCombinationResponse {
+  cartCombinationId: string;
+  title: string;
+  itemCount: number;
+  cartCount: number;
+}
+
+export const addCartCombination = (request: AddCartCombinationRequest) =>
+  api.post<AddCartCombinationResponse>('/v1/cart/combinations', request);
+
+// TODO: 실API(addCartCombination)만 쓰게 되면 지우기
+export const addMockCartCombination = async ({
+  comboId,
+  title,
+  author,
+  items,
+}: {
+  comboId: string;
+  title: string;
+  author: string;
+  items: Omit<CartProduct, 'id' | 'soldOut'>[];
+}): Promise<AddCartCombinationResponse> => {
+  const session = useAuthStore.getState().sessionGeneration;
+  await delay();
+  if (useAuthStore.getState().sessionGeneration !== session) {
+    throw new ApiError(
+      CLIENT_ERROR_CODE.SESSION_CHANGED,
+      DEFAULT_MESSAGE[CLIENT_ERROR_CODE.SESSION_CHANGED],
+    );
+  }
+  const cartCombinationId = `cc-${comboId}-${Date.now()}`;
+  const combo: CartCombo = {
+    id: cartCombinationId,
+    comboId,
+    title,
+    author,
+    items: items.map((item) => ({
+      ...item,
+      id: `${cartCombinationId}-${item.productId}`,
+      soldOut: false,
+    })),
+  };
+  mockCart = { ...mockCart, combos: [combo, ...mockCart.combos] };
+  return {
+    cartCombinationId,
+    title,
+    itemCount: combo.items.length,
+    cartCount: mockCart.combos.length + mockCart.items.length,
+  };
 };
 
 export const addCartItem = (request: AddCartItemRequest) =>

@@ -22,11 +22,17 @@ export const Empty = styled.span`
   height: 1.25rem;
 `;
 
-export const Status = styled.span<{ $status: AutoSaveStatus }>`
+export const Status = styled.span<{ $status: AutoSaveStatus; $settled?: boolean }>`
   ${base};
   color: ${({ theme }) => theme.colors.grayScale.gy400};
-  ${({ $status }) =>
+  ${({ $settled }) =>
+    $settled &&
+    css`
+      opacity: 0.4;
+    `};
+  ${({ $status, $settled }) =>
     $status === 'saved' &&
+    !$settled &&
     css`
       animation: ${dim} 0.3s ease 2s forwards;
 

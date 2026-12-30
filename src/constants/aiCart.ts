@@ -58,3 +58,9 @@ export const LEAVE_CONFIRM_COPY: Record<LeaveStage, { description: string; stay:
     stay: '기다릴게요',
   },
 };
+
+export const RESUME_COMBO_COPY = {
+  title: '만들던 조합이 있어요',
+  resume: '이어서 하기',
+  close: '닫기',
+} as const;

@@ -15,6 +15,7 @@ import { extractSituation } from '@/services/aiCartService';
 import { useAuthStore } from '@/stores/useAuthStore';
 import * as S from './AiCart.styles';
 import PopularCarousel from './PopularCarousel';
+import ResumeBanner from './ResumeBanner';
 
 const INSUFFICIENT_MESSAGE = '어떤 상황인지 조금 더 알려 주세요';
 const ERROR_MESSAGE = '문제가 생겼어요. 잠시 후 다시 시도해 주세요';
@@ -125,6 +126,7 @@ export default function AiCart() {
   return (
     <S.Page>
       <S.Content>
+        <ResumeBanner />
         <S.Greeting>
           <S.Header>
             <S.TextGroup>
