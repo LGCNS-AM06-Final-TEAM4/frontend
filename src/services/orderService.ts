@@ -1,6 +1,7 @@
 import { infiniteQueryOptions } from '@tanstack/react-query';
 import { ORDER_HISTORY_PAGE_SIZE } from '@/constants/orders';
 import { api, ApiError, queryKeys } from '@/lib';
+import { generateIdempotencyKey } from '@/lib/idempotency';
 import { removeCartLines } from '@/services/cartService';
 
 export interface OrderItem {
@@ -14,8 +15,20 @@ export interface OrderResult {
 
 const MOCK_DELAY = 500;
 
-// TODO: order-service 바로 구매 API(FN-CART-008) 나오면 api.post로 교체, 주문한 상품은 서버가 장바구니에서 뺀다고 가정
-export const createOrder = async (items: OrderItem[]): Promise<OrderResult> => {
+export interface CartSelection {
+  cartItemIds: string[];
+  cartCombinationIds: string[];
+}
+
+export const createOrder = async (
+  items: OrderItem[],
+  selection: CartSelection,
+): Promise<OrderResult> => {
+  if (!isOrderHistoryMock()) {
+    return api.post<OrderResult>('/v1/orders', selection, {
+      headers: { 'Idempotency-Key': generateIdempotencyKey() },
+    });
+  }
   await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY));
   await removeCartLines({ itemIds: items.map(({ cartItemId }) => cartItemId) });
   return { orderId: `mock-${Date.now()}` };

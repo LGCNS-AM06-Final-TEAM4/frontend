@@ -270,8 +270,9 @@ export const saveToMyCombos = async (comboId: string) => {
   upsertSavedMock(combo);
 };
 
-// TODO: #108에서 상황 요청, 조합 조회와 수정, 장바구니 조회 실API를 붙인 뒤 VITE_USE_REAL_API 기준으로 바꾸기
-export const USE_COMBO_MOCK = true;
+export const USE_COMBO_MOCK =
+  import.meta.env.VITE_USE_REAL_API !== 'true' ||
+  (import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock'));
 
 const assertNotEmpty = (combo: Combo) => {
   if (activeProductIds(combo.sections).length === 0) {

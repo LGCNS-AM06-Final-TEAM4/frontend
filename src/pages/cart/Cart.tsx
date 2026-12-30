@@ -11,7 +11,7 @@ import type { OrderKind } from '@/constants/order';
 import { ROUTES } from '@/constants/routes';
 import { queryKeys, toApiError } from '@/lib';
 import { type Cart, getCart, removeItems } from '@/services/cartService';
-import { createOrder, type OrderItem } from '@/services/orderService';
+import { type CartSelection, createOrder, type OrderItem } from '@/services/orderService';
 import { toast } from '@/stores/useToastStore';
 import * as S from './Cart.styles';
 import CartSkeleton from './CartSkeleton';
@@ -77,7 +77,14 @@ export default function Cart() {
   const ordering = useIsMutating({ mutationKey: queryKeys.orders.create() }) > 0;
   const { mutate: order } = useMutation({
     mutationKey: queryKeys.orders.create(),
-    mutationFn: ({ items }: { items: OrderItem[]; kind: OrderKind }) => createOrder(items),
+    mutationFn: ({
+      items,
+      selection,
+    }: {
+      items: OrderItem[];
+      selection: CartSelection;
+      kind: OrderKind;
+    }) => createOrder(items, selection),
     onSuccess: ({ orderId }, { items, kind }) => {
       const orderedIds = items.map(({ cartItemId }) => cartItemId);
       dropPendingQuantity(orderedIds);
@@ -100,7 +107,12 @@ export default function Cart() {
     if (!cart || !summary || ordering) return;
     const orderedIds = new Set(summary.orderItems.map(({ cartItemId }) => cartItemId));
     const hasCombo = cart.combos.some(({ items }) => items.some(({ id }) => orderedIds.has(id)));
-    order({ items: summary.orderItems, kind: hasCombo ? 'combo' : 'general' });
+    const selected = new Set(summary.selectedIds);
+    const selection = {
+      cartItemIds: cart.items.filter(({ id }) => selected.has(id)).map(({ id }) => id),
+      cartCombinationIds: cart.combos.filter(({ id }) => selected.has(id)).map(({ id }) => id),
+    };
+    order({ items: summary.orderItems, selection, kind: hasCombo ? 'combo' : 'general' });
   };
 
   const removeWithToast = (lines: CartLines, message: string) =>
