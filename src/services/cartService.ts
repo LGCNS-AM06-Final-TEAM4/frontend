@@ -17,6 +17,7 @@ export interface CartProduct {
 export interface CartCombo {
   id: string;
   comboId: string;
+  detailRef?: { type: 'SAVED' | 'PURCHASED' | 'FEED'; id: string };
   title: string;
   author: string;
   items: CartProduct[];
@@ -118,6 +119,7 @@ interface CartDto {
   combinations: {
     cartCombinationId: string;
     sourceId: string;
+    detailRef: { type: 'SAVED' | 'PURCHASED' | 'FEED'; id: string } | null;
     title: string;
     authorNickname: string | null;
     items: CartItemDto[];
@@ -142,6 +144,7 @@ export const getCart = async ({ empty = false } = {}): Promise<Cart> => {
       combos: cart.combinations.map((combo) => ({
         id: combo.cartCombinationId,
         comboId: combo.sourceId,
+        detailRef: combo.detailRef ?? undefined,
         title: combo.title,
         author: combo.authorNickname ?? '',
         items: combo.items.map(toCartProduct),

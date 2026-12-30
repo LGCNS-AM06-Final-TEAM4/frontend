@@ -31,6 +31,7 @@ export interface ComboDetail {
   title: string;
   image?: string;
   isMine: boolean;
+  saved?: boolean;
   shared: boolean;
   paidAt?: string;
   author?: ComboDetailAuthor;
@@ -71,6 +72,7 @@ interface DetailItemDto {
 
 interface MyComboDetailDto {
   title: string;
+  saved: boolean;
   imageUrl: string | null;
   purchasedAt: string | null;
   shared: boolean;
@@ -135,12 +137,15 @@ const getRealComboDetail = async (id: string, type: ComboSourceType): Promise<Co
   const mine = await api.get<MyComboDetailDto>(`/v1/my-combinations/${encodeURIComponent(id)}`, {
     params: { type },
   });
-  const feed = mine.feedId ? await api.get<FeedDetailDto>(feedPath(mine.feedId)) : null;
+  const feed = mine.feedId
+    ? await api.get<FeedDetailDto>(feedPath(mine.feedId)).catch(() => null)
+    : null;
   return {
     id,
     title: mine.title,
     image: mine.imageUrl ?? undefined,
     isMine: true,
+    saved: mine.saved,
     shared: mine.shared,
     paidAt: mine.purchasedAt ?? undefined,
     hashtags: [],

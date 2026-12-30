@@ -94,7 +94,9 @@ export default function ComboDetail() {
     onMutate: async (liked) => {
       await qc.cancelQueries({ queryKey });
       const prev = qc.getQueryData<ComboDetailData>(queryKey);
-      if (prev) patch({ liked, likeCount: prev.likeCount + (liked ? 1 : -1) });
+      if (prev && prev.liked !== liked) {
+        patch({ liked, likeCount: prev.likeCount + (liked ? 1 : -1) });
+      }
       return prev;
     },
     onSuccess: (result) => patch(result),
@@ -185,7 +187,7 @@ export default function ComboDetail() {
     );
   }
 
-  const { title, image, isMine, shared, paidAt, author, intro, hashtags, items } = combo;
+  const { title, image, isMine, saved, shared, paidAt, author, intro, hashtags, items } = combo;
   const { likeCount, liked, bookmarked } = combo;
   const canShare = isMine && !!paidAt && !shared;
   const soldOutCount = items.filter(({ soldOut }) => soldOut).length;
@@ -198,9 +200,11 @@ export default function ComboDetail() {
         onBack={onBack}
         right={
           isMine ? (
-            <S.Remove aria-label={COMBO_DETAIL_COPY.remove} onClick={() => setDeleteOpen(true)}>
-              <TrashIcon aria-hidden />
-            </S.Remove>
+            saved !== false && (
+              <S.Remove aria-label={COMBO_DETAIL_COPY.remove} onClick={() => setDeleteOpen(true)}>
+                <TrashIcon aria-hidden />
+              </S.Remove>
+            )
           ) : (
             <S.Bookmark
               $on={bookmarked}
