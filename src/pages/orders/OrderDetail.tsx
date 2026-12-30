@@ -39,7 +39,7 @@ export default function OrderDetail() {
 
     const itemsAmount = data.items.reduce((sum, { amount }) => sum + amount, 0);
     return (
-      <>
+      <S.Inner>
         <S.Summary>
           <h1>{ORDER_HISTORY_COPY.status[data.status]}</h1>
           <p>{ORDER_DETAIL_COPY.orderedOn(formatOrderDate(data.orderedAt))}</p>
@@ -97,7 +97,7 @@ export default function OrderDetail() {
             {ORDER_DETAIL_COPY.review}
           </Button>
         </S.Footer>
-      </>
+      </S.Inner>
     );
   };
 

@@ -13,15 +13,20 @@ export const Content = styled.main`
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: ${({ theme }) => theme.spacing.s24};
   padding: ${({ theme }) => theme.spacing.s4} ${({ theme }) => theme.spacing.s24} 7.5rem;
+`;
+
+export const Inner = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.spacing.s24};
+  padding: 0 ${({ theme }) => theme.spacing.s4};
 `;
 
 export const Summary = styled.header`
   display: flex;
   flex-direction: column;
   gap: ${({ theme }) => theme.spacing.s8};
-  padding: 0 ${({ theme }) => theme.spacing.s4};
 
   h1 {
     ${({ theme }) => theme.typography.header.h2};
@@ -45,7 +50,7 @@ export const Label = styled.h2`
   ${({ theme }) => theme.typography.body.s500};
   display: flex;
   gap: ${({ theme }) => theme.spacing.s8};
-  padding: 0 ${({ theme }) => theme.spacing.s4} ${({ theme }) => theme.spacing.s8};
+  padding-bottom: ${({ theme }) => theme.spacing.s8};
   color: ${({ theme }) => theme.colors.grayScale.gy600};
 
   strong {
