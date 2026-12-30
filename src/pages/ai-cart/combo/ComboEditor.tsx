@@ -483,6 +483,7 @@ export default function ComboEditor({
 
       <SwapSheet
         key={swapTarget?.item.id}
+        comboId={combo.id}
         open={swapOpen}
         item={swapTarget?.item ?? null}
         takenIds={activeIds}
@@ -491,6 +492,8 @@ export default function ComboEditor({
       />
       <AddSheet
         key={addSectionId}
+        comboId={combo.id}
+        sectionId={addSectionId ?? ''}
         open={addOpen}
         title={
           addSection?.addLabel === 'product'

@@ -20,6 +20,7 @@ import * as S from './ComboSheet.styles';
 const SORTS: AlternativeSort[] = ['popular', 'price'];
 
 interface SwapSheetProps {
+  comboId: string;
   open: boolean;
   item: ComboProduct | null;
   takenIds: string[];
@@ -27,14 +28,22 @@ interface SwapSheetProps {
   onSwap: (candidate: ComboCandidate) => void;
 }
 
-export default function SwapSheet({ open, item, takenIds, onOpenChange, onSwap }: SwapSheetProps) {
+export default function SwapSheet({
+  comboId,
+  open,
+  item,
+  takenIds,
+  onOpenChange,
+  onSwap,
+}: SwapSheetProps) {
   const [sort, setSort] = useState<AlternativeSort>('popular');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const productId = item?.productId ?? '';
+  const itemId = item?.id ?? '';
 
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: queryKeys.combos.alternatives(productId, sort),
-    queryFn: () => getAlternatives(productId, sort),
+    queryKey: queryKeys.combos.alternatives(comboId, itemId, sort),
+    queryFn: () => getAlternatives({ comboId, itemId, productId }, sort),
     enabled: !!item,
   });
 

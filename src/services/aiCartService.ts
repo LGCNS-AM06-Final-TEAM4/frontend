@@ -4,6 +4,7 @@ import {
   BUDGET_PRESETS,
   COOK_TIMES,
   isPeopleInRange,
+  PLACE_PRESETS,
   TIME_SLOTS,
 } from '@/constants/aiCartConditions';
 import { api } from '@/lib';
@@ -69,6 +70,7 @@ const COOK_MODE_TO_SERVER: Record<CookMode, 'COOK' | 'PREPARED'> = {
 const TIME_OF_DAYS: TimeOfDay[] = ['MORNING', 'LUNCH', 'DINNER', 'NIGHT', 'ANY'];
 const COOKING_TIMES: CookingTime[] = ['ANY', 'WITHIN_30M', 'WITHIN_1H'];
 const BUDGET_TYPES: BudgetType[] = ['UNDER_20000', 'UNDER_30000', 'UNDER_50000', 'ANY'];
+const PLACE_CODES = ['HOME', 'PARK', 'CAMPING', 'OFFICE', 'SCHOOL'];
 const CUSTOM_BUDGET_PATTERN = /^([\d,]+)원 이하$/;
 
 const toTimeSlot = (value: TimeOfDay = 'ANY'): TimeSlot => TIME_SLOTS[TIME_OF_DAYS.indexOf(value)];
@@ -83,6 +85,18 @@ const toBudgetLabel = (budget: ServerConditions['budget']) => {
   return BUDGET_PRESETS[BUDGET_TYPES.indexOf(budget.type)];
 };
 
+const toPlaceLabel = (place?: string | null) => {
+  if (!place) return undefined;
+  const index = PLACE_CODES.indexOf(place);
+  return index >= 0 ? PLACE_PRESETS[index] : place;
+};
+
+const toPlaceCode = (place?: string) => {
+  if (!place) return null;
+  const index = PLACE_PRESETS.indexOf(place as (typeof PLACE_PRESETS)[number]);
+  return index >= 0 ? PLACE_CODES[index] : place;
+};
+
 const toServerBudget = (label?: string): ServerConditions['budget'] => {
   if (!label || label === ANY_OPTION) return { type: 'ANY', amountKrw: null };
   const preset = BUDGET_PRESETS.indexOf(label as (typeof BUDGET_PRESETS)[number]);
@@ -95,7 +109,7 @@ const toConditions = (server: ServerConditions): SituationConditions => {
   const cookTime = toCookTime(server.cookingTime);
   return {
     date: server.date ? { date: server.date, timeSlot: toTimeSlot(server.timeOfDay) } : undefined,
-    place: server.place ?? undefined,
+    place: toPlaceLabel(server.place),
     budget: toBudgetLabel(server.budget),
     dishes: server.dishes?.length ? server.dishes : undefined,
     exclude:
@@ -109,7 +123,7 @@ const toServerConditions = (conditions: SituationConditions, people?: number) =>
   headcount: people ?? null,
   date: conditions.date?.date ?? null,
   timeOfDay: TIME_OF_DAYS[TIME_SLOTS.indexOf(conditions.date?.timeSlot ?? ANY_OPTION)],
-  place: conditions.place ?? null,
+  place: toPlaceCode(conditions.place),
   budget: toServerBudget(conditions.budget),
   dishes: conditions.dishes ?? [],
   excludes: conditions.exclude?.ingredients ?? [],
