@@ -40,7 +40,6 @@ export interface Combo {
   image?: string;
   version: number;
   savedToMyCombos: boolean;
-  savedVersion?: number | null;
   totalPrice: number;
   budgetSteps: number[];
   budgetStep: number;
@@ -130,16 +129,18 @@ export const getCombo = async (comboId: string): Promise<Combo> => {
   await delay();
   const combo = findCombo(comboId);
   combo.savedToMyCombos = combo.savedToMyCombos && isMockMyCombo(comboId);
-  if (!combo.savedToMyCombos) combo.savedVersion = null;
   return structuredClone(combo);
 };
 
-// TODO: 임시 저장 목록 API(ORD-023) 나오면 api.get과 커서 페이지네이션으로 교체
+// TODO: ORD-023 GET /v1/my-combinations?tab=DRAFT(cursor 페이지)로 교체, 응답은 savedCombinationId, combinationId, imageUrl, totalAmount로 옴
 export const getDraftCombos = async ({
+  size,
   empty = false,
   fail = false,
   imageFallback = false,
-} = {}): Promise<DraftCombo[]> => {
+}: { size?: number; empty?: boolean; fail?: boolean; imageFallback?: boolean } = {}): Promise<
+  DraftCombo[]
+> => {
   await delay();
   if (fail) throw new ApiError('DRAFT_COMBOS_FAILED', '임시 저장한 조합을 불러오지 못했어요', 500);
   if (empty) return [];
@@ -161,7 +162,8 @@ export const getDraftCombos = async ({
       totalPrice: sumItems(sections),
       updatedAt,
       expiresAt,
-    }));
+    }))
+    .slice(0, size);
   return imageFallback ? withMockImageFallbacks(drafts) : drafts;
 };
 
@@ -199,6 +201,7 @@ export const updateCombo = async (
   combo.totalPrice = sumItems(combo.sections);
   combo.version += 1;
   combo.updatedAt = new Date().toISOString();
+  if (combo.savedToMyCombos && isMockMyCombo(comboId)) upsertSavedMock(combo);
   return structuredClone(combo);
 };
 
@@ -225,12 +228,10 @@ export const searchProducts = async (query: string): Promise<ComboCandidate[]> =
   return MOCK_SEARCH_POOL.filter(({ name }) => name.includes(keyword));
 };
 
-// TODO: combination-service 내 조합 저장 API(FN-CMB-027) 나오면 api.post로 교체
-export const saveToMyCombos = async (comboId: string) => {
-  await delayInSession();
-  const combo = findCombo(comboId);
-  combo.savedToMyCombos = true;
-  combo.savedVersion = combo.version;
+const activeItems = (combo: Combo) =>
+  combo.sections.flatMap(({ items }) => items).filter(({ removed }) => !removed);
+
+const upsertSavedMock = (combo: Combo) =>
   upsertMockMyCombo({
     id: combo.id,
     title: combo.title,
@@ -241,19 +242,22 @@ export const saveToMyCombos = async (comboId: string) => {
     likeCount: 0,
     liked: false,
     bookmarked: false,
-    items: combo.sections
-      .flatMap(({ items }) => items)
-      .filter(({ removed }) => !removed)
-      .map(({ id, productId, name, price, quantity, image }) => ({
-        id,
-        productId,
-        name,
-        price,
-        quantity,
-        image,
-      })),
+    items: activeItems(combo).map(({ id, productId, name, price, quantity, image }) => ({
+      id,
+      productId,
+      name,
+      price,
+      quantity,
+      image,
+    })),
   });
-  return { savedVersion: combo.version };
+
+// TODO: combination-service 내 조합 저장 API(FN-CMB-027) 나오면 api.post로 교체
+export const saveToMyCombos = async (comboId: string) => {
+  await delayInSession();
+  const combo = findCombo(comboId);
+  combo.savedToMyCombos = true;
+  upsertSavedMock(combo);
 };
 
 // TODO: #108에서 상황 요청, 조합 조회와 수정, 장바구니 조회 실API를 붙인 뒤 VITE_USE_REAL_API 기준으로 바꾸기
@@ -264,9 +268,6 @@ const assertNotEmpty = (combo: Combo) => {
     throw new ApiError('COMBO_EMPTY', '담긴 상품이 없어요', 400);
   }
 };
-
-const activeItems = (combo: Combo) =>
-  combo.sections.flatMap(({ items }) => items).filter(({ removed }) => !removed);
 
 export const addComboToCart = async (comboId: string, { allergyWarningConfirmed = false } = {}) => {
   if (!USE_COMBO_MOCK) {

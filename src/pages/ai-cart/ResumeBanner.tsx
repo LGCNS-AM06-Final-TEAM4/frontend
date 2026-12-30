@@ -14,7 +14,7 @@ export default function ResumeBanner() {
   const [dismissed, setDismissed] = useState(false);
   const { data: drafts } = useQuery({
     queryKey: queryKeys.myCombos.drafts(),
-    queryFn: () => getDraftCombos(),
+    queryFn: () => getDraftCombos({ size: 1 }),
   });
   const latest = drafts?.[0];
 

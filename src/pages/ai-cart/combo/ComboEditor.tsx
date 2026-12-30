@@ -93,7 +93,11 @@ export default function ComboEditor({
     onSaved: (saved) => {
       version.current = saved.version;
       queryClient.setQueryData(detailKey, saved);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.drafts() });
+      void queryClient.invalidateQueries({
+        queryKey: saved.savedToMyCombos ? queryKeys.myCombos.all : queryKeys.myCombos.drafts(),
+      });
+      if (saved.savedToMyCombos)
+        void queryClient.invalidateQueries({ queryKey: queryKeys.comboDetail.detail(saved.id) });
       if (saved.budgetStep === composedStep) return;
       setComposedStep(saved.budgetStep);
       setDraft((prev) =>
@@ -140,40 +144,24 @@ export default function ComboEditor({
   const { mutate: saveMine, isPending: savingMine } = useMutation({
     mutationKey: saveMineKey,
     mutationFn: async () => {
-      if (!(await saveBeforeLeave())) return null;
-      return saveToMyCombos(combo.id);
+      if (!(await saveBeforeLeave())) return false;
+      await saveToMyCombos(combo.id);
+      return true;
     },
     onSuccess: (saved) => {
       if (!saved) return;
       queryClient.setQueryData<Combo>(detailKey, (cached) =>
-        cached ? { ...cached, savedToMyCombos: true, savedVersion: saved.savedVersion } : cached,
+        cached ? { ...cached, savedToMyCombos: true } : cached,
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.all });
     },
   });
 
-  const syncSavedCombo = async () => {
-    const latest = queryClient.getQueryData<Combo>(detailKey);
-    if (!latest?.savedToMyCombos || latest.version <= (latest.savedVersion ?? latest.version))
-      return;
-    const saved = await saveToMyCombos(latest.id);
-    queryClient.setQueryData<Combo>(detailKey, (cached) =>
-      cached ? { ...cached, savedVersion: saved.savedVersion } : cached,
-    );
-    void queryClient.invalidateQueries({ queryKey: queryKeys.myCombos.all });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.comboDetail.detail(latest.id) });
-  };
-
-  const syncRef = useRef(syncSavedCombo);
-  syncRef.current = syncSavedCombo;
   const flushRef = useRef(flush);
   flushRef.current = flush;
   useEffect(
     () => () => {
-      void flushRef
-        .current()
-        .then(() => syncRef.current())
-        .catch(() => undefined);
+      void flushRef.current().catch(() => undefined);
     },
     [],
   );
@@ -202,9 +190,6 @@ export default function ComboEditor({
       toast(COMBO_TOAST_COPY.saveBeforeLeave, { type: 'danger' });
       return false;
     }
-    await syncSavedCombo().catch((error: unknown) => {
-      if (toApiError(error).code === CLIENT_ERROR_CODE.SESSION_CHANGED) throw error;
-    });
     if (useAuthStore.getState().sessionGeneration !== session) {
       throw new ApiError(
         CLIENT_ERROR_CODE.SESSION_CHANGED,
