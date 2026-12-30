@@ -43,11 +43,19 @@ const detailPath = ({ orderId, orderType, purchaseCombinationIds }: OrderHistory
 
 export default function MyOrders() {
   const navigate = useNavigate();
-  const { data, isPending, isError, refetch, hasNextPage, isFetching, fetchNextPage } =
-    useInfiniteQuery(orderHistoryQueryOptions());
+  const {
+    data,
+    isPending,
+    isError,
+    refetch,
+    hasNextPage,
+    isFetching,
+    isFetchNextPageError,
+    fetchNextPage,
+  } = useInfiniteQuery(orderHistoryQueryOptions());
   const orders = data?.pages.flatMap(({ items }) => items) ?? [];
   const endRef = useRef<HTMLDivElement>(null);
-  const canLoadMore = hasNextPage && !isFetching;
+  const canLoadMore = hasNextPage && !isFetching && !isFetchNextPageError;
 
   useEffect(() => {
     const end = endRef.current;
@@ -88,7 +96,7 @@ export default function MyOrders() {
   const renderContent = () => {
     if (isPending) return renderSkeleton();
 
-    if (isError) {
+    if (isError && !data) {
       return (
         <S.Centered>
           <EmptyState
@@ -142,7 +150,16 @@ export default function MyOrders() {
             ))}
           </S.Section>
         ))}
-        <S.End ref={endRef} />
+        {isFetchNextPageError ? (
+          <EmptyState
+            size="inline"
+            pose={null}
+            title={ORDER_HISTORY_COPY.loadError}
+            action={{ label: ORDER_HISTORY_COPY.retry, onClick: () => void fetchNextPage() }}
+          />
+        ) : (
+          <S.End ref={endRef} />
+        )}
       </>
     );
   };

@@ -99,4 +99,5 @@ export const orderHistoryQueryOptions = () =>
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => getOrderHistory(pageParam),
     getNextPageParam: (page) => (page.hasNext && page.nextCursor ? page.nextCursor : undefined),
+    staleTime: 0,
   });
