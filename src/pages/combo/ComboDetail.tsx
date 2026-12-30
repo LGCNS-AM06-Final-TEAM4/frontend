@@ -26,11 +26,13 @@ import {
   addComboDetailToCart,
   deleteComboDetail,
   getComboDetail,
+  toComboSourceType,
   setComboBookmark,
   setComboLike,
   sumComboDetail,
   type ComboDetail as ComboDetailData,
 } from '@/services/comboDetailService';
+import { useCartStore } from '@/stores/useCartStore';
 import { toast } from '@/stores/useToastStore';
 import { hasPreviousHistory } from '@/utils/history';
 import { pickFallbackImage } from '@/utils/comboImage';
@@ -58,10 +60,11 @@ export default function ComboDetail() {
   const fromMyCombos = (location.state as { fromMyCombos?: boolean } | null)?.fromMyCombos === true;
   const [searchParams] = useSearchParams();
   const deleteFails = import.meta.env.DEV && searchParams.get('mock') === 'delete-error';
+  const sourceType = toComboSourceType(searchParams.get('type'));
   const qc = useQueryClient();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const deletedRef = useRef(false);
-  const queryKey = queryKeys.comboDetail.detail(comboId);
+  const queryKey = [...queryKeys.comboDetail.detail(comboId), sourceType];
   const {
     data: combo,
     error,
@@ -70,7 +73,7 @@ export default function ComboDetail() {
     refetch,
   } = useQuery({
     queryKey,
-    queryFn: () => getComboDetail(comboId),
+    queryFn: () => getComboDetail(comboId, sourceType),
   });
   const footerRef = useRef<HTMLDivElement>(null);
   const cartButtonRef = useRef<HTMLButtonElement>(null);
@@ -119,14 +122,17 @@ export default function ComboDetail() {
 
   const addToCart = useMutation({
     mutationKey: cartKey,
-    mutationFn: () => addComboDetailToCart(comboId),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.cart.all }),
+    mutationFn: () => addComboDetailToCart(comboId, sourceType),
+    onSuccess: (result) => {
+      if (result) useCartStore.getState().setCount(result.cartCount);
+      void qc.invalidateQueries({ queryKey: queryKeys.cart.all });
+    },
     onError: () => toast(COMBO_DETAIL_TOAST_COPY.addToCartFailed, { type: 'danger' }),
   });
 
   const remove = useMutation({
     mutationKey: removeKey,
-    mutationFn: (id: string) => deleteComboDetail(id, { fail: deleteFails }),
+    mutationFn: (id: string) => deleteComboDetail(id, { fail: deleteFails, type: sourceType }),
     onSuccess: (_result, id) => {
       void qc.invalidateQueries({
         queryKey: queryKeys.comboDetail.detail(id),

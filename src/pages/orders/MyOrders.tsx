@@ -33,7 +33,7 @@ const orderKey = ({ orderId, orderType, purchaseCombinationIds }: OrderHistoryIt
 
 const detailPath = ({ orderId, orderType, purchaseCombinationIds }: OrderHistoryItem) =>
   orderType === 'COMBINATION' && purchaseCombinationIds[0]
-    ? generatePath(ROUTES.COMBO_DETAIL, { comboId: purchaseCombinationIds[0] })
+    ? `${generatePath(ROUTES.COMBO_DETAIL, { comboId: purchaseCombinationIds[0] })}?type=PURCHASED`
     : generatePath(ROUTES.MY_ORDER_DETAIL, { orderId });
 
 export default function MyOrders() {

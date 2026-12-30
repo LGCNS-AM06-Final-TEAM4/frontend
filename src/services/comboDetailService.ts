@@ -1,4 +1,6 @@
+import { COMBO_DETAIL_TOAST_COPY } from '@/constants/comboDetail';
 import { api, ApiError } from '@/lib';
+import { addCartCombination, type AddCartCombinationRequest } from '@/services/cartService';
 import { MOCK_COMBO_DETAILS } from '@/mocks/comboDetail';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { pickFallbackImage } from '@/utils/comboImage';
@@ -18,6 +20,11 @@ export interface ComboDetailAuthor {
   avatar?: string;
   sharedAt: string;
 }
+
+export type ComboSourceType = 'SAVED' | 'PURCHASED' | 'FEED';
+
+export const toComboSourceType = (value: string | null): ComboSourceType =>
+  value === 'SAVED' || value === 'PURCHASED' ? value : 'FEED';
 
 export interface ComboDetail {
   id: string;
@@ -52,14 +59,113 @@ const findDetail = (comboId: string) => {
   return detail;
 };
 
-// TODO: community-service 조합 상세 조회 API(FN-COMM-008) 나오면 api.get으로 교체
-export const getComboDetail = async (comboId: string): Promise<ComboDetail> => {
+interface DetailItemDto {
+  productId: string;
+  name: string;
+  imageUrl: string | null;
+  price: number | null;
+  discountPrice: number | null;
+  quantity: number;
+  soldOut: boolean;
+}
+
+interface MyComboDetailDto {
+  title: string;
+  imageUrl: string | null;
+  purchasedAt: string | null;
+  shared: boolean;
+  feedId: string | null;
+  items: DetailItemDto[];
+}
+
+interface FeedDetailDto {
+  feedId: string;
+  imageUrls: string[];
+  title: string;
+  intro: string | null;
+  sharedAt: string;
+  author: { nickname: string; profileImageUrl: string | null };
+  hashtags: string[];
+  likeCount: number;
+  likedByMe: boolean;
+  bookmarkedByMe: boolean;
+  isMine: boolean;
+  items: DetailItemDto[];
+}
+
+const toDetailItems = (items: DetailItemDto[]): ComboDetailItem[] =>
+  items.map((item, index) => ({
+    id: `${item.productId}:${index}`,
+    productId: item.productId,
+    name: item.name,
+    price: item.discountPrice ?? item.price ?? 0,
+    quantity: item.quantity,
+    image: item.imageUrl ?? undefined,
+    soldOut: item.soldOut,
+  }));
+
+const feedPath = (feedId: string) => `/v1/feeds/${encodeURIComponent(feedId)}`;
+
+const fromFeed = (feed: FeedDetailDto) => ({
+  author: {
+    name: feed.author.nickname,
+    avatar: feed.author.profileImageUrl ?? undefined,
+    sharedAt: feed.sharedAt,
+  },
+  intro: feed.intro ?? undefined,
+  hashtags: feed.hashtags,
+  likeCount: feed.likeCount,
+  liked: feed.likedByMe,
+  bookmarked: feed.bookmarkedByMe,
+});
+
+const getRealComboDetail = async (id: string, type: ComboSourceType): Promise<ComboDetail> => {
+  if (type === 'FEED') {
+    const feed = await api.get<FeedDetailDto>(feedPath(id));
+    return {
+      id,
+      title: feed.title,
+      image: feed.imageUrls[0],
+      isMine: feed.isMine,
+      shared: true,
+      ...fromFeed(feed),
+      items: toDetailItems(feed.items),
+    };
+  }
+  const mine = await api.get<MyComboDetailDto>(`/v1/my-combinations/${encodeURIComponent(id)}`, {
+    params: { type },
+  });
+  const feed = mine.feedId ? await api.get<FeedDetailDto>(feedPath(mine.feedId)) : null;
+  return {
+    id,
+    title: mine.title,
+    image: mine.imageUrl ?? undefined,
+    isMine: true,
+    shared: mine.shared,
+    paidAt: mine.purchasedAt ?? undefined,
+    hashtags: [],
+    likeCount: 0,
+    liked: false,
+    bookmarked: false,
+    ...(feed && fromFeed(feed)),
+    items: toDetailItems(mine.items),
+  };
+};
+
+export const getComboDetail = async (
+  comboId: string,
+  type: ComboSourceType = 'FEED',
+): Promise<ComboDetail> => {
+  if (!isMyComboMock()) return getRealComboDetail(comboId, type);
   await delay();
   return structuredClone(findDetail(comboId));
 };
 
-// TODO: community-service 좋아요 API(FN-COMM-009) 나오면 api.put, api.delete로 교체
+// TODO: community-service 좋아요 API가 나오면 api.put, api.delete로 연결
 export const setComboLike = async (comboId: string, liked: boolean) => {
+  if (!isMyComboMock()) {
+    throw new ApiError('LIKE_NOT_READY', COMBO_DETAIL_TOAST_COPY.likeFailed, 503);
+  }
   await delay();
   const detail = findDetail(comboId);
   if (detail.liked !== liked) detail.likeCount += liked ? 1 : -1;
@@ -67,15 +173,27 @@ export const setComboLike = async (comboId: string, liked: boolean) => {
   return { liked, likeCount: detail.likeCount };
 };
 
-// TODO: combination-service 피드 저장 API(FN-CMB-003) 나오면 api.put, api.delete로 교체
 export const setComboBookmark = async (comboId: string, bookmarked: boolean) => {
+  if (!isMyComboMock()) {
+    const path = `${feedPath(comboId)}/bookmark`;
+    await (bookmarked ? api.put(path) : api.delete(path));
+    return { bookmarked };
+  }
   await delay();
   findDetail(comboId).bookmarked = bookmarked;
   return { bookmarked };
 };
 
-// TODO: cart-service 조합 담기 API 나오면 api.post로 교체
-export const addComboDetailToCart = async (comboId: string) => {
+const CART_SOURCE: Record<ComboSourceType, AddCartCombinationRequest['sourceType']> = {
+  SAVED: 'SAVED_COMBINATION',
+  PURCHASED: 'PURCHASED_COMBINATION',
+  FEED: 'FEED',
+};
+
+export const addComboDetailToCart = async (comboId: string, type: ComboSourceType = 'FEED') => {
+  if (!isMyComboMock()) {
+    return addCartCombination({ sourceType: CART_SOURCE[type], sourceId: comboId });
+  }
   await delay();
   findDetail(comboId);
 };
@@ -219,8 +337,18 @@ export const deleteMyCombos = async (comboIds: string[], { fail = false } = {}) 
   comboIds.forEach(removeFromMyCombos);
 };
 
-// TODO: combination-service 조합 삭제 API 나오면 api.delete로 교체
-export const deleteComboDetail = async (comboId: string, { fail = false } = {}) => {
+export const deleteComboDetail = async (
+  comboId: string,
+  { fail = false, type = 'SAVED' }: { fail?: boolean; type?: ComboSourceType } = {},
+) => {
+  if (!isMyComboMock()) {
+    await api.put(
+      `/v1/my-combinations/${encodeURIComponent(comboId)}/saved`,
+      { saved: false },
+      { params: { type } },
+    );
+    return;
+  }
   await delay();
   findDetail(comboId);
   if (fail) throw new ApiError('COMBO_DELETE_FAILED', '조합을 삭제하지 못했어요', 500);
