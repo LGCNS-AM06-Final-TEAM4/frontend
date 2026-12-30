@@ -1,7 +1,9 @@
 import { infiniteQueryOptions } from '@tanstack/react-query';
 import { ORDER_HISTORY_PAGE_SIZE } from '@/constants/orders';
-import { api, ApiError, queryKeys } from '@/lib';
+import { api, ApiError, CLIENT_ERROR_CODE, queryKeys } from '@/lib';
+import { DEFAULT_MESSAGE } from '@/lib/apiError';
 import { addMockReorderLines, removeCartLines } from '@/services/cartService';
+import { useAuthStore } from '@/stores/useAuthStore';
 
 export interface OrderItem {
   cartItemId: string;
@@ -153,6 +155,7 @@ export const reorder = async (orderId: string): Promise<ReorderResult> => {
   if (!isOrderHistoryMock()) {
     return api.post<ReorderResult>(`/v1/orders/${encodeURIComponent(orderId)}/reorder`);
   }
+  const session = useAuthStore.getState().sessionGeneration;
   await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY));
   if (orderMockScenario() === 'reorder-error') {
     throw new ApiError('SERVICE_UNAVAILABLE', '장바구니에 담지 못했어요', 503);
@@ -174,6 +177,12 @@ export const reorder = async (orderId: string): Promise<ReorderResult> => {
     ? MOCK_COMBO_DETAILS.find(({ id }) => id === order.purchaseCombinationIds[0])
     : undefined;
   const items = combination ? [] : (MOCK_ORDER_DETAILS[orderId]?.items ?? []).map(toLine);
+  if (useAuthStore.getState().sessionGeneration !== session) {
+    throw new ApiError(
+      CLIENT_ERROR_CODE.SESSION_CHANGED,
+      DEFAULT_MESSAGE[CLIENT_ERROR_CODE.SESSION_CHANGED],
+    );
+  }
   const cartCount = addMockReorderLines({
     items,
     combo: comboDetail && {
