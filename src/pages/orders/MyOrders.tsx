@@ -36,6 +36,9 @@ const groupByDate = (orders: OrderHistoryItem[]) =>
     return groups;
   }, []);
 
+const orderKey = ({ orderId, orderType, purchaseCombinationIds }: OrderHistoryItem) =>
+  `${orderId}:${orderType}:${purchaseCombinationIds[0] ?? ''}`;
+
 const detailPath = ({ orderId, orderType, purchaseCombinationIds }: OrderHistoryItem) =>
   orderType === 'COMBINATION' && purchaseCombinationIds[0]
     ? generatePath(ROUTES.COMBO_DETAIL, { comboId: purchaseCombinationIds[0] })
@@ -51,6 +54,7 @@ export default function MyOrders() {
     hasNextPage,
     isFetching,
     isFetchNextPageError,
+    isFetchingNextPage,
     isRefetchError,
     fetchNextPage,
   } = useInfiniteQuery(orderHistoryQueryOptions());
@@ -71,8 +75,8 @@ export default function MyOrders() {
     return () => observer.disconnect();
   }, [canLoadMore, fetchNextPage]);
 
-  const renderSkeleton = () =>
-    Array.from({ length: SKELETON_COUNT }, (_, index) => (
+  const renderSkeleton = (count = SKELETON_COUNT) =>
+    Array.from({ length: count }, (_, index) => (
       <S.Section key={index} aria-hidden>
         <S.DateHeader as="div">
           <Skeleton width="6.1875rem" height="0.875rem" />
@@ -135,7 +139,7 @@ export default function MyOrders() {
           <S.Section key={date} aria-label={date}>
             <S.DateHeader>{date}</S.DateHeader>
             {sameDay.map((order) => (
-              <S.Card key={order.orderId}>
+              <S.Card key={orderKey(order)}>
                 <S.Status>{ORDER_HISTORY_COPY.status[order.status]}</S.Status>
                 <S.Body>
                   <S.Thumbnail src={order.thumbnailUrl} fallbackSrc={order.fallbackImageUrl} />
@@ -159,7 +163,9 @@ export default function MyOrders() {
             ))}
           </S.Section>
         ))}
-        {isFetchNextPageError ? (
+        {isFetchingNextPage ? (
+          renderSkeleton(1)
+        ) : isFetchNextPageError ? (
           <EmptyState
             size="inline"
             pose={null}
