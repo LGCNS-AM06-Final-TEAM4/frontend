@@ -26,6 +26,7 @@ import {
 } from '@/services/productService';
 import {
   patchHomeWishlistCache,
+  syncHomeAuthorityRevision,
   toggleWish,
   wishStatusQuery,
   type WishState,
@@ -60,6 +61,10 @@ function useWish(productId: string) {
     onSuccess: (next) => {
       queryClient.setQueryData(query.queryKey, next);
       patchHomeWishlistCache(queryClient, productId, next.wished);
+      syncHomeAuthorityRevision(queryClient, next.authorityRevision);
+      if (typeof next.wishCount === 'number') {
+        queryClient.setQueryData<number>(queryKeys.home.wishCount(), next.wishCount);
+      }
     },
     onError: (error, current) => {
       queryClient.setQueryData(query.queryKey, current);

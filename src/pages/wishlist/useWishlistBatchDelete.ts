@@ -11,6 +11,7 @@ import {
   BatchDeletePartialError,
   batchDeleteWishes,
   patchHomeWishlistCache,
+  syncHomeAuthorityRevision,
   type BatchDeleteWishesRequest,
   type WishListPage,
   type WishState,
@@ -36,6 +37,8 @@ export function useWishlistBatchDelete() {
           prev ? { ...prev, epoch: response.epoch, wished: false, wishTag: null } : prev,
         );
       });
+      syncHomeAuthorityRevision(qc, response.authorityRevision);
+      qc.setQueryData<number>(queryKeys.home.wishCount(), response.wishCount);
       qc.setQueriesData<InfiniteData<HomeFeedPage>>(
         { queryKey: [...queryKeys.products.all, 'list'] },
         (cached) => {
@@ -100,6 +103,8 @@ export function useWishlistBatchDelete() {
       }
       if (hasPartialDelete) {
         void qc.invalidateQueries({ queryKey: [...queryKeys.products.all, 'list'] });
+        void qc.invalidateQueries({ queryKey: [...queryKeys.home.all, 'cards'] });
+        void qc.invalidateQueries({ queryKey: queryKeys.home.wishCount() });
       }
     },
   });
