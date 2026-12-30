@@ -2,6 +2,7 @@ import { DISLIKED_INGREDIENT_OPTIONS } from '@/constants/onboarding';
 import { api, ApiError, axiosInstance } from '@/lib';
 import { generateIdempotencyKey } from '@/lib/idempotency';
 import type { MyTastePreview } from '@/services/mypageService';
+import { apiOnboardingService } from '@/services/onboardingService';
 import type { ApiResponse } from '@/types/api';
 
 export type CannotEatSource = 'DIRECT' | 'SWIPE';
@@ -44,7 +45,7 @@ type ProfileDto = Pick<TasteProfile, 'householdSize' | 'cookingFrequency'> & {
   cannotEatEntries?: { semanticId: string; name: string; sources?: string[] }[] | null;
 };
 
-// 백엔드 OnboardingCatalog.java 기준 22종 알레르겐 카탈로그 (상위 9종 isMajor)
+// 목업 전용 알레르겐 카탈로그 (백엔드 OnboardingCatalog.java 22종 기준, 상위 9종 isMajor)
 const ALLERGEN_RAW =
   'EGG:달걀,MILK:우유,WHEAT:밀,BUCKWHEAT:메밀,SOY:대두,PEANUT:땅콩,WALNUT:호두,PINE_NUT:잣,SHRIMP:새우,CRAB:게,MACKEREL:고등어,PEACH:복숭아,TOMATO:토마토,SESAME:참깨,ALMOND:아몬드,CASHEW:캐슈너트,CHICKEN:닭고기,PORK:돼지고기,BEEF:쇠고기,SQUID:오징어,SHELLFISH:조개류 전체,SULFITE:아황산류';
 export const ALLERGEN_CATALOG: readonly AllergenOption[] = ALLERGEN_RAW.split(',').map((p, i) => {
@@ -147,10 +148,7 @@ export const searchAllergens = async (keyword = ''): Promise<AllergenOption[]> =
     await delay();
     return q ? ALLERGEN_CATALOG.filter((i) => i.name.includes(q)) : [...ALLERGEN_CATALOG];
   }
-  const res = await api.get<{ items: AllergenOption[] }>('/v1/allergens', {
-    params: q ? { keyword: q } : undefined,
-  });
-  return res.items ?? [];
+  return apiOnboardingService.getAllergens(q);
 };
 
 export const getCannotEatOptions = async (): Promise<{ semanticId: string; name: string }[]> => {
@@ -158,10 +156,8 @@ export const getCannotEatOptions = async (): Promise<{ semanticId: string; name:
     await delay();
     return DISLIKED_INGREDIENT_OPTIONS.map((i) => ({ ...i }));
   }
-  const res = await api.get<{ cannotEatIngredients?: { semanticId: string; name: string }[] }>(
-    '/v1/onboarding/options',
-  );
-  return res.cannotEatIngredients ?? [];
+  const { cannotEatIngredients } = await apiOnboardingService.getOptions();
+  return [...cannotEatIngredients];
 };
 
 const mergeEntries = (directIds: string[], prev: CannotEatEntry[]): CannotEatEntry[] => {
@@ -239,7 +235,7 @@ export const updateMyTaste = async ({
   ensure(Boolean(data.data), 'INVALID_RESPONSE', '저장 결과를 확인하지 못했어요', 500);
   return toProfile(
     data.data!,
-    hdr(headers['preference-profile-version']) || version,
+    hdr(headers['preference-profile-version']),
     hdr(headers['preference-epoch']) || prevEpoch,
   );
 };

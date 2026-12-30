@@ -8,12 +8,14 @@ export const COOKING_LABELS = Object.fromEntries(
 export const TASTE_ERR = {
   CONFLICT: 'VERSION_CONFLICT',
   STALE: 'STALE_EPOCH',
+  PRECONDITION: 'PRECONDITION_REQUIRED',
   IN_PROGRESS: 'COMMAND_IN_PROGRESS',
   UNKNOWN_RESULT: 'SAVE_RESULT_UNKNOWN',
   BLOCKED: 'ACCOUNT_BLOCKED',
 } as const;
 
 export const TASTE_ERR_MSG: Record<string, string> = {
+  [TASTE_ERR.PRECONDITION]: '최신 취향 정보를 다시 불러오고 있어요. 잠시 후 다시 시도해 주세요',
   [TASTE_ERR.IN_PROGRESS]: '이전 요청을 처리하고 있어요. 잠시 후 다시 시도해 주세요',
   [TASTE_ERR.UNKNOWN_RESULT]: '요청 결과를 확인하지 못했어요. 다시 시도해 주세요',
   [TASTE_ERR.BLOCKED]: '이용이 제한된 계정이에요',
@@ -35,6 +37,9 @@ export const TASTE_COPY = {
   cannotEatEmpty: '선택한 재료가 없어요',
   swipeTag: '스와이프',
   editAria: (s: string) => `${s} 수정`,
+  editRowAria: (label: string, value: string) => `${label} ${value}, 수정`,
+  selectedAllergiesAria: '선택한 알레르기',
+  removeAria: (name: string) => `${name} 제거`,
   note: '바꾼 취향은 다음 추천부터 반영돼요',
   resetBtn: '내 취향 초기화',
   resetHelper: '스와이프로 쌓인 취향만 삭제돼요',

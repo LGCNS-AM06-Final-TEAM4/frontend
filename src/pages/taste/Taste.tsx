@@ -74,6 +74,7 @@ export default function Taste() {
       patchKeyRef.current = null;
       qc.setQueryData(tasteKey, updated);
       invalidate(false);
+      if (!updated.version) return qc.invalidateQueries({ queryKey: tasteKey });
     },
     onError: (e) => {
       if (isDefinitive4xx(toApiError(e))) patchKeyRef.current = null;
@@ -105,11 +106,15 @@ export default function Taste() {
   });
 
   const onErr = (err: unknown, fallback: string, close: () => void) => {
-    const { code } = toApiError(err);
+    const { code, status } = toApiError(err);
     if (code === TASTE_ERR.CONFLICT || code === TASTE_ERR.STALE) {
       void tasteQ.refetch();
       close();
       return void toast(C.conflictToast, { type: 'danger' });
+    }
+    if (code === TASTE_ERR.PRECONDITION || status === 428) {
+      void tasteQ.refetch({ cancelRefetch: false });
+      return void toast(TASTE_ERR_MSG[TASTE_ERR.PRECONDITION], { type: 'danger' });
     }
     toast(TASTE_ERR_MSG[code] ?? fallback, { type: 'danger' });
   };
@@ -229,7 +234,7 @@ export default function Taste() {
               <S.SettingRow
                 key={key}
                 type="button"
-                aria-label={`${label} ${value}, 수정`}
+                aria-label={C.editRowAria(label, value)}
                 onClick={() => setSheet(key)}
               >
                 <strong>{label}</strong>

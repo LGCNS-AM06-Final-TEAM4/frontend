@@ -34,8 +34,7 @@ export const queryKeys = {
     all: ['user'] as const,
     me: () => [...queryKeys.user.all, 'me'] as const,
     taste: () => [...queryKeys.user.all, 'taste'] as const,
-    tasteAllergens: (keyword = '') =>
-      [...queryKeys.user.all, 'taste', 'allergens', keyword] as const,
+    allergens: (keyword = '') => [...queryKeys.user.all, 'allergens', keyword] as const,
     summary: (section: MyPageSummarySection, mock?: string | null) =>
       mock
         ? ([...queryKeys.user.all, 'summary', section, mock] as const)
