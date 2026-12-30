@@ -27,6 +27,7 @@ import HomeOverlays, {
   type OverlayAction,
 } from './components/HomeOverlays';
 import SwipeCardDeck, { SwipeCardSkeleton } from './components/SwipeCardDeck';
+import { useHomeRealSession } from './hooks/useHomeRealSession';
 import { Page } from './Home.styles';
 
 type PendingSwipe = { seq: number; productId: string; feed: SwipeFeed; promise: Promise<string> };
@@ -119,17 +120,40 @@ export default function Home() {
     [],
   );
 
+  const isMock = svc.isHomeMock();
   const feedOptions = svc.homeSwipeQueries.feed({
     feed,
     categoryId,
     anchorProductId: anchors.card,
   });
-  const q = useInfiniteQuery(feedOptions);
+  const q = useInfiniteQuery({ ...feedOptions, enabled: isMock });
   const categories = useQuery(svc.homeSwipeQueries.categories());
   const sessionOptions = svc.homeSwipeQueries.session(scope);
   const session = useQuery(sessionOptions);
   const { fetchNextPage } = q;
-  const isLoading = mock === 'loading' || q.isPending;
+
+  const openUnlockOverlay = useCallback(() => {
+    if (ovRef.current.current === 'onboarding') {
+      useSwipeStore.getState().markCoachmarkSeen('swipe');
+      closeOverlay('tasteUnlocked');
+    } else if (ovRef.current.closing) ovRef.current.queued = 'tasteUnlocked';
+    else setOverlay('tasteUnlocked');
+  }, []);
+
+  const real = useHomeRealSession({
+    enabled: !isMock,
+    isList,
+    session: session.data,
+    onUnlockPrompt: openUnlockOverlay,
+  });
+  const isLoading = mock === 'loading' || (isMock ? q.isPending : session.isPending);
+
+  // DEV에서 ?mock ↔ 실API URL 전환 시 이전 모드 세션 캐시를 제거해 다시 조회
+  useEffect(() => {
+    if (session.data && Boolean(session.data.isMock) !== isMock) {
+      qc.removeQueries({ queryKey: queryKeys.home.session() });
+    }
+  }, [isMock, qc, session.data]);
 
   useLayoutEffect(() => {
     ovRef.current.current = overlay;
@@ -157,24 +181,28 @@ export default function Home() {
 
   useLayoutEffect(() => void window.scrollTo(0, 0), [isList, categoryId]);
 
-  const all = [
-    ...new Map((q.data?.pages ?? []).flatMap((p) => p.items).map((i) => [i.id, i])).values(),
-  ];
+  const all = isMock
+    ? [...new Map((q.data?.pages ?? []).flatMap((p) => p.items).map((i) => [i.id, i])).values()]
+    : real.cards;
   const dis = dismissed.length ? new Set(dismissed) : null;
-  const allowed = all.filter(
-    (i) =>
-      dislikedReasonsByProduct[i.id]?.reason !== 'CANNOT_EAT' &&
-      !i.ingredients?.some((v) => excludedSemanticIds.includes(v.semanticId)),
-  );
-  const cards = dis ? allowed.filter((i) => !dis.has(i.id)) : allowed;
+  const allowed = isMock
+    ? all.filter(
+        (i) =>
+          dislikedReasonsByProduct[i.id]?.reason !== 'CANNOT_EAT' &&
+          !i.ingredients?.some((v) => excludedSemanticIds.includes(v.semanticId)),
+      )
+    : all;
+  const cards = isMock && dis ? allowed.filter((i) => !dis.has(i.id)) : allowed;
   const cur = cards[0] ?? null;
   // 피드를 새로 받는 동안 찜 배지가 사라지지 않게 직전 값을 씀
-  const wishCount = q.data?.pages.at(-1)?.wishlistCount ?? wishRef.current;
+  const wishCount =
+    (isMock ? q.data?.pages.at(-1)?.wishlistCount : real.wishCount) ?? wishRef.current;
   useEffect(() => {
     wishRef.current = wishCount;
   }, [wishCount]);
 
   const needMore =
+    isMock &&
     !isLoading &&
     q.fetchStatus === 'idle' &&
     !q.isFetchNextPageError &&
@@ -184,6 +212,7 @@ export default function Home() {
     if (needMore) void fetchNextPage();
   }, [fetchNextPage, needMore]);
 
+  const showIntro = isMock ? !coachmarkSeen.swipe : real.hasClaim('HOME_INTRO');
   useEffect(() => {
     if (
       !isLoading &&
@@ -191,14 +220,31 @@ export default function Home() {
       !isList &&
       !endPreview &&
       !categoryOpen &&
-      !coachmarkSeen.swipe &&
+      showIntro &&
       overlay === 'none' &&
       !dislikeOpen &&
       !ovRef.current.closing &&
       !ovRef.current.queued
     )
       setOverlay('onboarding');
-  }, [categoryOpen, coachmarkSeen.swipe, cur, dislikeOpen, endPreview, isList, isLoading, overlay]);
+  }, [
+    categoryOpen,
+    cur,
+    dislikeOpen,
+    endPreview,
+    isList,
+    isLoading,
+    overlay,
+    session.data,
+    showIntro,
+  ]);
+
+  const { markGuideShown } = real;
+  useEffect(() => {
+    if (isMock) return;
+    if (overlay === 'onboarding') markGuideShown('HOME_INTRO');
+    else if (overlay === 'tasteCoachmark') markGuideShown('TASTE_TAB_COACHMARK');
+  }, [isMock, markGuideShown, overlay]);
 
   const resetPending = () => {
     swRef.current.seq += 1;
@@ -225,7 +271,7 @@ export default function Home() {
       const prev = await qc.ensureQueryData(sessionOptions);
       const same = isSameScope(prev, target);
       const leavesList = same && prev.view === 'LIST' && target.view === 'CARD';
-      const data = await svc.changeHomeScope({
+      const req: svc.HomeScopeRequest = {
         commandId: generateIdempotencyKey(),
         sessionId: prev.sessionId,
         scopeGeneration: prev.scopeGeneration,
@@ -235,8 +281,11 @@ export default function Home() {
         ...(anchorProductId
           ? { anchorProductId, snapshotVersion: prev.snapshotVersion }
           : (next.restart || leavesList) && { restart: true }),
-      });
+      };
+      const data = isMock ? await svc.changeHomeScope(req) : await real.changeScope(req, target);
       qc.setQueryData(sessionOptions.queryKey, data);
+      if (!isMock)
+        real.syncSession(data, !same || Boolean(next.restart || anchorProductId || leavesList));
       if (!sc.mounted) return false;
       if (!same) {
         resetPending();
@@ -349,27 +398,45 @@ export default function Home() {
     if (!cur) return;
     setTipOpen(false);
     if (ovRef.current.queued === 'onboarding') ovRef.current.queued = null;
+    const targetCard = cur;
     const seq = ++swRef.current.seq;
-    const productId = cur.id;
+    const productId = targetCard.id;
     const ownerUserId = useSwipeStore.getState().ownerUserId;
-    const { unlockedNow, showSkipNotice } = s.swipe({ productId, direction, feed, seq });
-    s.dismissCard(feed, productId);
-    const promise = svc
-      .submitHomeSwipe({ productId, direction, cardToken: cur.cardToken })
-      .then((r) => {
-        if (!r.pendingActionId) throw new Error('missing');
-        return r.pendingActionId;
-      });
+    const { unlockedNow, showSkipNotice } = s.swipe({ productId, direction, feed, seq }, !isMock);
+    if (isMock) s.dismissCard(feed, productId);
+    else real.popCard(productId);
+    const promise = isMock
+      ? svc.submitHomeSwipe({ productId, direction, cardToken: targetCard.cardToken }).then((r) => {
+          if (!r.pendingActionId) throw new Error('missing');
+          return r.pendingActionId;
+        })
+      : real.submitSwipe(targetCard, direction);
     swRef.current.pending = { seq, productId, feed, promise };
-    setUndoTarget({ product: cur, scopeKey });
-    void promise.catch(() => {
+    setUndoTarget({ product: targetCard, scopeKey });
+    void promise.catch(async (err) => {
       const store = useSwipeStore.getState();
       if (swRef.current.pending?.seq === seq) {
         swRef.current.pending = null;
         setUndoTarget(null);
       }
+      if (!isMock) {
+        const outcome = await real.handleConflict(err);
+        if (outcome === 'exhausted') return;
+        if (outcome === 'error') real.prependCard(targetCard);
+      }
       const wasUnlocked = store.tasteUnlocked;
-      if (!store.revertFailedSwipe(feed, productId, direction, unlockedNow, ownerUserId, seq))
+      if (
+        !store.revertFailedSwipe(
+          feed,
+          productId,
+          direction,
+          unlockedNow,
+          ownerUserId,
+          seq,
+          undefined,
+          !isMock,
+        )
+      )
         return;
       if (wasUnlocked && !useSwipeStore.getState().tasteUnlocked) {
         if (ovRef.current.queued === 'tasteUnlocked' || ovRef.current.queued === 'tasteCoachmark') {
@@ -387,15 +454,11 @@ export default function Home() {
           store.setFeed('popular');
         }
       }
-      toast('반영에 실패했어요. 다시 시도해 주세요', { type: 'danger' });
+      if (scopeRef.current.mounted)
+        toast('반영에 실패했어요. 다시 시도해 주세요', { type: 'danger' });
     });
     if (showSkipNotice) toast('넘긴 카드는 취향에 반영되지 않아요');
-    if (!unlockedNow) return;
-    if (ovRef.current.current === 'onboarding') {
-      s.markCoachmarkSeen('swipe');
-      closeOverlay('tasteUnlocked');
-    } else if (ovRef.current.closing) ovRef.current.queued = 'tasteUnlocked';
-    else setOverlay('tasteUnlocked');
+    if (isMock && unlockedNow) openUnlockOverlay();
   };
 
   const onUndo = async () => {
@@ -413,29 +476,33 @@ export default function Home() {
     try {
       const pendingActionId = await p.promise;
       if (sw.seq !== p.seq) return;
-      await svc.undoHomeSwipe({ pendingActionId, productId: p.productId });
-      if (sw.seq !== p.seq) return;
+      if (isMock) await svc.undoHomeSwipe({ pendingActionId, productId: p.productId });
+      else await real.undoSwipe(pendingActionId);
+      if (sw.seq !== p.seq || !scopeRef.current.mounted) return;
       const undone = useSwipeStore.getState().undo();
       if (!undone) return;
       sw.pending = null;
       setUndoTarget(null);
-      // 리스트에서 고른 상품부터 이어 보던 중이면 피드에 없을 수 있어 맨 앞에 다시 넣음
-      const product = undoTarget?.product;
-      if (product?.id === undone.productId)
-        qc.setQueryData(
-          feedOptions.queryKey,
-          (c) =>
-            c && {
-              ...c,
-              pages: c.pages.map((page, i) =>
-                i ? page : { ...page, items: [product, ...page.items] },
-              ),
-            },
-        );
-      useSwipeStore.getState().restoreCard(p.feed, undone.productId);
+      if (isMock) {
+        // 리스트에서 고른 상품부터 이어 보던 중이면 피드에 없을 수 있어 맨 앞에 다시 넣음
+        const product = undoTarget?.product;
+        if (product?.id === undone.productId)
+          qc.setQueryData(
+            feedOptions.queryKey,
+            (c) =>
+              c && {
+                ...c,
+                pages: c.pages.map((page, i) =>
+                  i ? page : { ...page, items: [product, ...page.items] },
+                ),
+              },
+          );
+        useSwipeStore.getState().restoreCard(p.feed, undone.productId);
+      }
       toast('직전 카드를 되돌렸어요');
-    } catch {
-      if (sw.seq === p.seq && sw.pending?.seq === p.seq)
+    } catch (err) {
+      if (!isMock) await real.handleConflict(err);
+      if (sw.seq === p.seq && sw.pending?.seq === p.seq && scopeRef.current.mounted)
         toast('되돌리기에 실패했어요', { type: 'danger' });
     } finally {
       if (sw.undoing === p.seq) sw.undoing = -1;
@@ -448,7 +515,7 @@ export default function Home() {
       overlay !== 'none' ||
       scopeRef.current.busy ||
       ovRef.current.closing ||
-      useSwipeStore.getState().dismissedIdsByFeed[feed].includes(cur.id)
+      (isMock && useSwipeStore.getState().dismissedIdsByFeed[feed].includes(cur.id))
     )
       return;
     setTipOpen(false);
@@ -460,19 +527,41 @@ export default function Home() {
 
   const onDislikeSubmit = (reason: DislikeReason, semanticIds?: string[]) => {
     if (!dislikeTarget) return;
+    const targetCard = dislikeTarget;
     setDislikeOpen(false);
-    const { id: productId, cardToken } = dislikeTarget;
+    const { id: productId, cardToken } = targetCard;
     const { dismissedIdsByFeed, ownerUserId, skipStreak } = useSwipeStore.getState();
-    if (dismissedIdsByFeed[feed].includes(productId)) return;
+    if (isMock && dismissedIdsByFeed[feed].includes(productId)) return;
     resetPending();
     const { seq } = swRef.current;
-    s.swipe({ productId, direction: 'dislike', feed, seq, reason, semanticIds });
-    s.dismissCard(feed, productId);
+    s.swipe({ productId, direction: 'dislike', feed, seq, reason, semanticIds }, !isMock);
+    if (isMock) s.dismissCard(feed, productId);
+    else real.popCard(productId);
     toast(`${DISLIKE_REASON_LABEL[reason]}를 반영했어요`, { duration: DISLIKE_TOAST_MS });
-    svc.submitHomeDislikeFeedback({ productId, cardToken, reason, semanticIds }).catch(() => {
+    const req = isMock
+      ? svc.submitHomeDislikeFeedback({ productId, cardToken, reason, semanticIds })
+      : real.submitDislike(targetCard, reason, semanticIds);
+    void req.catch(async (err) => {
+      if (!isMock) {
+        const outcome = await real.handleConflict(err);
+        if (outcome === 'exhausted') return;
+        if (outcome === 'error') real.prependCard(targetCard);
+      }
       // 그 사이 다른 스와이프가 있었으면 이어진 넘기기 횟수를 덮어쓰지 않음
       const prevSkip = swRef.current.seq === seq ? skipStreak : undefined;
-      if (s.revertFailedSwipe(feed, productId, 'dislike', false, ownerUserId, seq, prevSkip))
+      if (
+        s.revertFailedSwipe(
+          feed,
+          productId,
+          'dislike',
+          false,
+          ownerUserId,
+          seq,
+          prevSkip,
+          !isMock,
+        ) &&
+        scopeRef.current.mounted
+      )
         toast('반영에 실패했어요. 다시 시도해 주세요', { type: 'danger' });
     });
   };
@@ -485,15 +574,18 @@ export default function Home() {
     const seq = ++e.seq;
     wishMap.current.set(id, e);
     patchHomeWishlistCache(qc, id, next);
+    if (!isMock) real.patchDeckWish(id, next);
     toast(next ? '찜한 상품에 담았어요' : '찜을 해제했어요');
     e.chain = e.chain.then(async () => {
       try {
-        await svc.toggleHomeWishlist(id, next);
+        if (isMock) await svc.toggleHomeWishlist(id, next);
+        else await real.toggleWish(id, next);
         e.ok = next;
       } catch {
         if (e.seq !== seq) return;
         patchHomeWishlistCache(qc, id, e.ok);
-        toast('찜 상태를 바꾸지 못했어요', { type: 'danger' });
+        if (!isMock) real.patchDeckWish(id, e.ok);
+        if (scopeRef.current.mounted) toast('찜 상태를 바꾸지 못했어요', { type: 'danger' });
       }
     });
   };
@@ -513,13 +605,28 @@ export default function Home() {
 
   const onOverlayAction = (action: OverlayAction) => {
     if (action === 'goToTaste') {
-      void changeScope({ feed: 'taste', categoryId: null }).then((ok) => {
-        if (ok && ovRef.current.current === 'tasteUnlocked')
-          closeOverlay(coachmarkSeen.taste ? null : 'tasteCoachmark');
-      });
+      const go = () =>
+        changeScope({ feed: 'taste', categoryId: null }).then((ok) => {
+          if (ok && ovRef.current.current === 'tasteUnlocked') {
+            const needCoach = isMock
+              ? !coachmarkSeen.taste
+              : real.hasClaim('TASTE_TAB_COACHMARK') || !coachmarkSeen.taste;
+            closeOverlay(needCoach ? 'tasteCoachmark' : null);
+          }
+        });
+      void (isMock ? go() : real.finishGuide('FIRST_UNLOCK_MODAL', 'COMPLETED').then(go));
+    } else if (action === 'later') {
+      if (!isMock) void real.finishGuide('FIRST_UNLOCK_MODAL', 'LATER');
+      closeOverlay();
     } else {
-      if (action !== 'later')
-        s.markCoachmarkSeen(action === 'finishOnboarding' ? 'swipe' : 'taste');
+      const isOnb = action === 'finishOnboarding' || action === 'skipOnboarding';
+      s.markCoachmarkSeen(isOnb ? 'swipe' : 'taste');
+      if (!isMock) {
+        void real.finishGuide(
+          isOnb ? 'HOME_INTRO' : 'TASTE_TAB_COACHMARK',
+          action === 'skipOnboarding' ? 'SKIPPED' : 'COMPLETED',
+        );
+      }
       closeOverlay();
     }
   };
@@ -536,34 +643,48 @@ export default function Home() {
     lastSwipe !== null &&
     undoTarget?.product.id === lastSwipe.productId &&
     undoTarget.scopeKey === scopeKey &&
-    dismissed.includes(lastSwipe.productId);
-  const showErr = !cur && (q.isError || q.isFetchNextPageError);
-  const emptyKind = !all.length ? 'idle' : allowed.length ? 'done' : 'excluded';
+    (isMock ? dismissed.includes(lastSwipe.productId) : true);
+  const showErr =
+    !cur && (isMock ? q.isError || q.isFetchNextPageError : session.isError || real.error);
+  const emptyKind = isMock
+    ? !all.length
+      ? 'idle'
+      : allowed.length
+        ? 'done'
+        : 'excluded'
+    : real.exhausted
+      ? 'done'
+      : 'idle';
   const [pose, title, desc, label] = EMPTY[showErr ? 'error' : emptyKind];
+  const retryErr = () => {
+    if (isMock) return void (q.isFetchNextPageError ? fetchNextPage() : q.refetch());
+    void (session.isError ? session.refetch() : real.retry());
+  };
   const emptyAct = label
     ? {
         label,
         onClick: () =>
           showErr
-            ? void (q.isFetchNextPageError ? fetchNextPage() : q.refetch())
+            ? retryErr()
             : void changeScope({ restart: true }).then((ok) => {
                 if (!ok) return;
                 resetPending();
                 s.clearDismissed(feed);
                 setAnchors(NO_ANCHOR);
-                void qc.invalidateQueries({ queryKey: queryKeys.products.all });
+                if (isMock) void qc.invalidateQueries({ queryKey: queryKeys.products.all });
               }),
       }
     : undefined;
 
-  const showCardSkeleton = isLoading || (!cur && (q.isFetchingNextPage || needMore));
+  const showCardSkeleton =
+    isLoading || (!cur && (isMock ? q.isFetchingNextPage || needMore : real.loading));
   const isExhausted =
     feed === 'taste' &&
     !cur &&
     !showErr &&
     !showCardSkeleton &&
     emptyKind !== 'excluded' &&
-    q.data?.pages.at(-1)?.exhausted === true &&
+    (isMock ? q.data?.pages.at(-1)?.exhausted === true : real.exhausted) &&
     session.data?.mode === 'PERSONAL' &&
     !session.data.stagedSafety;
   if (endPreview || isExhausted) {
@@ -636,7 +757,7 @@ export default function Home() {
           <SwipeCardDeck
             key={`${feed}:${deckReset}`}
             product={cur}
-            hasNextCard={cards.length > 1 || q.hasNextPage}
+            hasNextCard={cards.length > 1 || (isMock ? q.hasNextPage : real.hasMore)}
             canUndo={canUndo}
             highlightActions={overlay === 'onboarding'}
             gestureDisabled={overlay !== 'none' || dislikeOpen || categoryOpen || switching}
