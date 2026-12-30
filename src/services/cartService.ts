@@ -1,7 +1,7 @@
 import { api, ApiError, CLIENT_ERROR_CODE } from '@/lib';
 import { DEFAULT_MESSAGE } from '@/lib/apiError';
 import { MOCK_CART } from '@/mocks/cart';
-import { getProductDetail, USE_PRODUCT_MOCK } from '@/services/productService';
+import { getProductDetail, isProductMock } from '@/services/productService';
 import { useAuthStore } from '@/stores/useAuthStore';
 
 export interface CartProduct {
@@ -263,6 +263,6 @@ export const addMockReorderLines = ({
 };
 
 export const addCartItem = (request: AddCartItemRequest) =>
-  USE_PRODUCT_MOCK
+  isProductMock()
     ? addMockCartItem(request)
     : api.post<AddCartItemResponse>('/v1/cart/items', request);
