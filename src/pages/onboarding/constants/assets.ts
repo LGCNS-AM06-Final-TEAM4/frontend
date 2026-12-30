@@ -15,11 +15,11 @@ import tasteLunchbox from '@/assets/onboarding/taste-lunchbox.webp';
 import tasteParty from '@/assets/onboarding/taste-party.webp';
 
 export const PERSONA_IMAGES: Record<string, string | undefined> = {
-  STUDENT_SNACK: personaStudentSnack,
-  FAMILY_MEAL: personaFamilyMeal,
+  STUDENT: personaStudentSnack,
+  FAMILY: personaFamilyMeal,
   PARTY: personaParty,
-  SOLO: personaSolo,
-  DIET: personaDiet,
+  SINGLE: personaSolo,
+  HEALTH: personaDiet,
 };
 
 export const DISLIKE_ICONS: Record<string, string | undefined> = {
@@ -34,8 +34,8 @@ export const DISLIKE_ICONS: Record<string, string | undefined> = {
 export const TASTE_IMAGES: Record<string, string | undefined> = {
   KOREAN: tasteKorean,
   BUNSIK: personaFamilyMeal,
-  DUMPLING_EASY: personaSolo,
+  CONVENIENCE: personaSolo,
   PARTY: tasteParty,
-  SNACK_DESSERT: personaStudentSnack,
-  LUNCHBOX: tasteLunchbox,
+  DESSERT: personaStudentSnack,
+  LUNCH_BOX: tasteLunchbox,
 };
