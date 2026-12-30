@@ -1,7 +1,7 @@
 import { MY_COMBO_DRAFT_POLICY } from '@/constants/myCombo';
 import { api, ApiError, CLIENT_ERROR_CODE } from '@/lib';
 import { DEFAULT_MESSAGE } from '@/lib/apiError';
-import { generateIdempotencyKey } from '@/lib/idempotency';
+import { deriveIdempotencyKey } from '@/lib/idempotency';
 import { addCartCombination, addMockCartCombination } from '@/services/cartService';
 import { checkoutDirect, type DirectCheckoutResponse } from '@/services/orderService';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -424,7 +424,11 @@ export const requestCombination = async ({
     return api.post<Pick<GenerationJob, 'jobId' | 'status'>>(
       '/v1/combinations',
       { requestId, eventCardId },
-      { headers: { 'Idempotency-Key': generateIdempotencyKey() } },
+      {
+        headers: {
+          'Idempotency-Key': await deriveIdempotencyKey(`combination:${requestId}:${eventCardId}`),
+        },
+      },
     );
   }
   await delayInSession();
