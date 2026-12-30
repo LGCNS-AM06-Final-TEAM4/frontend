@@ -4,8 +4,7 @@ export interface AuthSession {
   accessToken: string;
   userId: string;
   nickname?: string;
-  // TODO: 프로필 이미지 API 확정 후 로그인 응답 값으로 채우기
-  profileImageUrl?: string;
+  profileImageUrl?: string | null;
 }
 
 interface AuthState {

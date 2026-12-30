@@ -16,6 +16,7 @@ export interface GoogleLoginResult {
   accessToken: string;
   userId: string;
   nickname: string;
+  profileImageUrl: string | null;
   isNewUser: boolean;
   onboardingCompleted: boolean;
 }
@@ -43,7 +44,7 @@ const parseGoogleLoginResult = (raw: unknown): GoogleLoginResult => {
   if (!isRecord(raw) || !isRecord(raw.user))
     throw new AuthApiError('INVALID_RESPONSE', '응답 형식이 올바르지 않아요.');
   const { accessToken, isNewUser, onboardingCompleted } = raw;
-  const { userId, nickname } = raw.user;
+  const { userId, nickname, profileImageUrl } = raw.user;
   if (
     typeof accessToken !== 'string' ||
     !accessToken.trim() ||
@@ -51,12 +52,26 @@ const parseGoogleLoginResult = (raw: unknown): GoogleLoginResult => {
     !userId.trim() ||
     typeof nickname !== 'string' ||
     !nickname.trim() ||
+    (profileImageUrl !== undefined &&
+      profileImageUrl !== null &&
+      typeof profileImageUrl !== 'string') ||
     typeof isNewUser !== 'boolean' ||
     typeof onboardingCompleted !== 'boolean'
   ) {
     throw new AuthApiError('INVALID_RESPONSE', '로그인 응답 필드가 누락되었어요.');
   }
-  return { accessToken, userId, nickname, isNewUser, onboardingCompleted };
+  const normalizedProfileImageUrl =
+    typeof profileImageUrl === 'string' && profileImageUrl.trim().length > 0
+      ? profileImageUrl.trim()
+      : null;
+  return {
+    accessToken,
+    userId,
+    nickname,
+    profileImageUrl: normalizedProfileImageUrl,
+    isNewUser,
+    onboardingCompleted,
+  };
 };
 
 const getGoogleClientId = () => import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() ?? '';
@@ -119,6 +134,7 @@ export const loginWithGoogleCode = async (
         accessToken: 'dev-mock-access-token',
         userId,
         nickname,
+        profileImageUrl: null,
         isNewUser,
         onboardingCompleted,
       };

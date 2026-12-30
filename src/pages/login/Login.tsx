@@ -46,6 +46,7 @@ export default function Login() {
         accessToken: result.accessToken,
         userId: result.userId,
         nickname: result.nickname,
+        profileImageUrl: result.profileImageUrl,
       });
       // 탈퇴 후 재가입 포함 신규 회원은 남아 있을 수 있는 이전 온보딩 초안을 비운다.
       if (result.isNewUser) useOnboardingStore.getState().reset();
