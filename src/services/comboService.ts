@@ -16,6 +16,8 @@ import {
 } from './combinationApi';
 import {
   addMockMyCombo,
+  isMyComboMock,
+  MY_COMBO_PAGE_SIZE,
   isDeletedMockMyCombo,
   isMockMyCombo,
   upsertMockMyCombo,
@@ -139,7 +141,17 @@ export const getCombo = async (comboId: string): Promise<Combo> => {
   return structuredClone(combo);
 };
 
-// TODO: ORD-023 GET /v1/my-combinations?tab=DRAFT(cursor 페이지)로 교체, 응답은 savedCombinationId, combinationId, imageUrl, totalAmount로 옴
+interface DraftComboDto {
+  combinationId: string | null;
+  title: string;
+  imageUrl: string | null;
+  fallbackImageUrl: string | null;
+  itemCount: number;
+  totalAmount: number;
+  updatedAt: string;
+  expiresAt: string;
+}
+
 export const getDraftCombos = async ({
   size,
   empty = false,
@@ -148,6 +160,16 @@ export const getDraftCombos = async ({
 }: { size?: number; empty?: boolean; fail?: boolean; imageFallback?: boolean } = {}): Promise<
   DraftCombo[]
 > => {
+  if (!isMyComboMock()) {
+    const { items } = await api.get<{ items: DraftComboDto[] }>('/v1/my-combinations', {
+      params: { tab: 'DRAFT', size: size ?? MY_COMBO_PAGE_SIZE },
+    });
+    return items.flatMap(({ combinationId, imageUrl, totalAmount, ...item }) =>
+      combinationId
+        ? [{ ...item, id: combinationId, image: imageUrl, totalPrice: totalAmount }]
+        : [],
+    );
+  }
   await delay();
   if (fail) throw new ApiError('DRAFT_COMBOS_FAILED', '임시 저장한 조합을 불러오지 못했어요', 500);
   if (empty) return [];
