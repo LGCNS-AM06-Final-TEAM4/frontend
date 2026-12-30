@@ -108,7 +108,10 @@ const toServerBudget = (label?: string): ServerConditions['budget'] => {
 const toConditions = (server: ServerConditions): SituationConditions => {
   const cookTime = toCookTime(server.cookingTime);
   return {
-    date: server.date ? { date: server.date, timeSlot: toTimeSlot(server.timeOfDay) } : undefined,
+    date:
+      server.date || (server.timeOfDay && server.timeOfDay !== 'ANY')
+        ? { date: server.date ?? undefined, timeSlot: toTimeSlot(server.timeOfDay) }
+        : undefined,
     place: toPlaceLabel(server.place),
     budget: toBudgetLabel(server.budget),
     dishes: server.dishes?.length ? server.dishes : undefined,

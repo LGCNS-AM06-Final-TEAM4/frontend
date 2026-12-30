@@ -10,6 +10,7 @@ import {
   TIME_SLOTS,
 } from '@/constants/aiCartConditions';
 import Calendar from './Calendar';
+import { toDateValue } from './conditionLabel';
 import * as S from './ConditionSheet.styles';
 import type { SituationConditions } from './types';
 
@@ -57,7 +58,10 @@ function PresetChips({
 export function DateEditor({ value, onChange }: EditorProps<'date'>) {
   return (
     <>
-      <Calendar value={value.date} onChange={(date) => onChange({ ...value, date })} />
+      <Calendar
+        value={value.date ?? toDateValue(new Date())}
+        onChange={(date) => onChange({ ...value, date })}
+      />
       <S.Section>
         <S.SectionLabel>{LABELS.timeSlot}</S.SectionLabel>
         <PresetChips

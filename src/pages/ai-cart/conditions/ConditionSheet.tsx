@@ -37,7 +37,10 @@ interface ConditionSheetProps {
 const defaultDraft = (kind: ConditionKind, conditions: SituationConditions) => {
   switch (kind) {
     case 'date':
-      return conditions.date ?? { date: toDateValue(new Date()), timeSlot: ANY_OPTION };
+      return {
+        date: conditions.date?.date ?? toDateValue(new Date()),
+        timeSlot: conditions.date?.timeSlot ?? ANY_OPTION,
+      };
     case 'place':
       return conditions.place ?? '';
     case 'budget':
