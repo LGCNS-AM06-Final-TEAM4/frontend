@@ -53,10 +53,12 @@ export default function BudgetStepper({
         <span>{formatPrice(steps[0])}</span>
         <span>{formatPrice(steps[last])}</span>
       </S.Scale>
-      <S.Reason>
-        <MoleSticker pose="basket" width="2.25rem" />
-        <S.Bubble>{reason}</S.Bubble>
-      </S.Reason>
+      {reason && (
+        <S.Reason>
+          <MoleSticker pose="basket" width="2.25rem" />
+          <S.Bubble>{reason}</S.Bubble>
+        </S.Reason>
+      )}
     </S.Card>
   );
 }
