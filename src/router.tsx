@@ -17,6 +17,7 @@ import LoadingAnswer from '@/pages/loading-answer/LoadingAnswer';
 import Login from '@/pages/login/Login';
 import MyCombos from '@/pages/my-combo/MyCombos';
 import MyPage from '@/pages/mypage/MyPage';
+import MyOrders from '@/pages/orders/MyOrders';
 import Onboarding from '@/pages/onboarding/Onboarding';
 import OnboardingAllergy from '@/pages/onboarding/steps/OnboardingAllergy';
 import OnboardingDislike from '@/pages/onboarding/steps/OnboardingDislike';
@@ -72,6 +73,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.MY_WISHLIST, element: <Wishlist /> },
       { path: ROUTES.MY_PICKLIST, element: <MyCombos /> },
       { path: ROUTES.MY_PANTRY, element: <Pantry /> },
+      { path: ROUTES.MY_ORDERS, element: <MyOrders /> },
       {
         path: ROUTES.AI_CART_DONE,
         lazy: async () => ({ Component: (await import('@/pages/ai-cart/AiCartDone')).default }),
