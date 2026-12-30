@@ -11,6 +11,7 @@ import {
 import { HOUSEHOLD_SIZES } from '@/constants/onboarding';
 import { api, ApiError } from '@/lib';
 import { getMyCombos } from '@/services/comboDetailService';
+import { getMockTastePreview } from '@/services/tasteService';
 
 export interface MyProfile {
   userId: string;
@@ -86,11 +87,6 @@ const MOCK_DATA = {
       { productId: 'mock-w3', name: '밀키트 파스타', imageUrl: sampleKit },
     ],
   } satisfies MyWishesPreview,
-  taste: {
-    householdSize: 'THREE_FOUR',
-    allergyCount: 2,
-    cannotEatCount: 3,
-  } satisfies MyTastePreview,
   pantry: {
     totalCount: 8,
     names: ['간장', '참기름', '고추장', '소금', '설탕', '후추', '식용유', '다진마늘'],
@@ -280,7 +276,7 @@ export const getMyTastePreview = async (): Promise<MyTastePreview> => {
     await mockDelay();
     return getMockScenario() === MYPAGE_MOCK_SCENARIO.EMPTY
       ? { householdSize: null, allergyCount: 0, cannotEatCount: 0 }
-      : MOCK_DATA.taste;
+      : getMockTastePreview();
   }
   const data = await api.get<{
     householdSize: string | null;
