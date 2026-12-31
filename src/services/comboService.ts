@@ -410,6 +410,8 @@ const createMockCombination = (eventCardId: string, title: string) => {
   return id;
 };
 
+const MAX_COMBINATION_ATTEMPTS = 5;
+
 // TODO: 실API만 쓰게 되면 목업 분기(draft-1 구성 복사) 지우기
 export const requestCombination = async ({
   requestId,
@@ -421,15 +423,22 @@ export const requestCombination = async ({
   title: string;
 }): Promise<Pick<GenerationJob, 'jobId' | 'status'>> => {
   if (!USE_COMBO_MOCK) {
-    return api.post<Pick<GenerationJob, 'jobId' | 'status'>>(
-      '/v1/combinations',
-      { requestId, eventCardId },
-      {
-        headers: {
-          'Idempotency-Key': await deriveIdempotencyKey(`combination:${requestId}:${eventCardId}`),
+    let job: Pick<GenerationJob, 'jobId' | 'status'> | undefined;
+    for (let attempt = 0; attempt < MAX_COMBINATION_ATTEMPTS; attempt += 1) {
+      job = await api.post<Pick<GenerationJob, 'jobId' | 'status'>>(
+        '/v1/combinations',
+        { requestId, eventCardId },
+        {
+          headers: {
+            'Idempotency-Key': await deriveIdempotencyKey(
+              `combination:${requestId}:${eventCardId}:${attempt}`,
+            ),
+          },
         },
-      },
-    );
+      );
+      if (job.status !== 'FAILED' && job.status !== 'CANCELED') return job;
+    }
+    return job!;
   }
   await delayInSession();
   const jobId = `job-${Date.now()}`;
