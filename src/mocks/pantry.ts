@@ -16,30 +16,27 @@ export const MOCK_PANTRY: PantryItem[] = [
   item('sesame-oil', '참기름', 'basic', true),
   item('pepper', '후추', 'basic', false),
   item('vinegar', '식초', 'basic', false),
+  item('perilla-oil', '들기름', 'basic', false),
+  item('soup-soy-sauce', '국간장', 'basic', false),
+  item('mirin', '맛술', 'basic', false),
+  item('starch-syrup', '물엿', 'basic', false),
+  item('oligosaccharide', '올리고당', 'basic', false),
   item('gochujang', '고추장', 'paste', true),
   item('doenjang', '된장', 'paste', true),
   item('ssamjang', '쌈장', 'paste', false),
+  item('chunjang', '춘장', 'paste', false),
   item('red-pepper-powder', '고춧가루', 'powder', true),
   item('sesame', '참깨', 'powder', false),
   item('ketchup', '케첩', 'powder', false),
   item('mayonnaise', '마요네즈', 'powder', false),
   item('oyster-sauce', '굴소스', 'powder', false),
+  item('perilla-powder', '들깨가루', 'powder', false),
+  item('curry-powder', '카레가루', 'powder', false),
+  item('starch', '전분', 'powder', false),
+  item('mustard', '머스타드', 'powder', false),
 ];
 
 // TODO: 조미료 검색 API 확정 후 서버 데이터로 교체
-export const MOCK_PANTRY_CATALOG: Omit<PantryItem, 'owned'>[] = [
-  ...MOCK_PANTRY.map(({ id, name, category }) => ({ id, name, category })),
-  { id: 'perilla-oil', name: '들기름', category: 'basic' },
-  { id: 'brewed-soy-sauce', name: '양조간장', category: 'basic' },
-  { id: 'soup-soy-sauce', name: '국간장', category: 'basic' },
-  { id: 'mirin', name: '맛술', category: 'basic' },
-  { id: 'starch-syrup', name: '물엿', category: 'basic' },
-  { id: 'oligosaccharide', name: '올리고당', category: 'basic' },
-  { id: 'chunjang', name: '춘장', category: 'paste' },
-  { id: 'cho-gochujang', name: '초고추장', category: 'paste' },
-  { id: 'perilla-powder', name: '들깨가루', category: 'powder' },
-  { id: 'roasted-perilla', name: '볶음 들깨', category: 'powder' },
-  { id: 'curry-powder', name: '카레가루', category: 'powder' },
-  { id: 'starch', name: '전분', category: 'powder' },
-  { id: 'mustard', name: '머스타드', category: 'powder' },
-];
+export const MOCK_PANTRY_CATALOG: Omit<PantryItem, 'owned'>[] = MOCK_PANTRY.map(
+  ({ id, name, category }) => ({ id, name, category }),
+);

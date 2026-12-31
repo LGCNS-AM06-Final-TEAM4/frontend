@@ -44,6 +44,8 @@ const STANDARDS = '/v1/seasonings';
 const MINE = '/v1/preferences/me/seasonings';
 const CUSTOM_PREFIX = 'custom:';
 
+export const normalizePantryName = (raw: string) =>
+  raw.normalize('NFC').replace(/\s+/gu, ' ').trim();
 export const customPantryId = (name: string) => `${CUSTOM_PREFIX}${name}`;
 const isPantryMock = () =>
   import.meta.env.VITE_USE_REAL_API !== 'true' ||
@@ -100,7 +102,6 @@ const getStandards = async (keyword?: string) =>
   );
 
 const MOCK_DELAY = 400;
-const COMMON_IDS = new Set(MOCK_PANTRY.map(({ id }) => id));
 
 let mockPantry: PantryItem[] = structuredClone(MOCK_PANTRY);
 
@@ -125,15 +126,17 @@ export const getPantry = async ({ empty = false } = {}): Promise<Pantry> => {
 
 export const searchPantry = async (query: string, { fail = false } = {}): Promise<PantryItem[]> => {
   if (!isPantryMock()) {
-    return getStandards(query.trim());
+    return getStandards(normalizePantryName(query));
   }
   await delay();
   if (fail) throw new ApiError('PANTRY_SEARCH_FAILED', '검색하지 못했어요', 500);
-  const keyword = query.trim();
-  return MOCK_PANTRY_CATALOG.filter(({ name }) => name.includes(keyword)).map((item) => ({
-    ...item,
-    owned: false,
-  }));
+  const keyword = normalizePantryName(query);
+  return MOCK_PANTRY_CATALOG.filter(({ name }) => normalizePantryName(name).includes(keyword)).map(
+    (item) => ({
+      ...item,
+      owned: false,
+    }),
+  );
 };
 
 export const savePantry = async (
@@ -164,7 +167,9 @@ export const savePantry = async (
   const ownedIds = new Set(owned.map(({ id }) => id));
   mockPantry = [
     ...MOCK_PANTRY.map((item) => ({ ...item, owned: ownedIds.has(item.id) })),
-    ...owned.filter(({ id }) => !COMMON_IDS.has(id)).map((item) => ({ ...item, owned: true })),
+    ...owned
+      .filter(({ category }) => category === 'custom')
+      .map((item) => ({ ...item, owned: true })),
   ];
   return { items: structuredClone(mockPantry), etag: null };
 };
