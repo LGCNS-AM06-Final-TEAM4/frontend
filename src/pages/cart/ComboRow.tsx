@@ -51,8 +51,12 @@ export default function ComboRow({
           <S.TextGroup>
             <S.Title>{title}</S.Title>
             <S.MetaLine>
-              <S.Author>by {author}</S.Author>
-              <S.Slash aria-hidden>/</S.Slash>
+              {author && (
+                <>
+                  <S.Author>by {author}</S.Author>
+                  <S.Slash aria-hidden>/</S.Slash>
+                </>
+              )}
               <S.MetaValue>{items.length}개</S.MetaValue>
               <S.Slash aria-hidden>/</S.Slash>
               <S.MetaValue>{formatPrice(sumPrice(items))}</S.MetaValue>
