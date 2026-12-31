@@ -26,6 +26,7 @@ import { queryKeys, toApiError } from '@/lib';
 import {
   customPantryId,
   getPantry,
+  normalizePantryName,
   savePantry,
   searchPantry,
   type Pantry as PantryData,
@@ -91,11 +92,11 @@ export default function Pantry() {
   const searchRef = useRef<HTMLInputElement>(null);
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
-  const keyword = input.trim();
+  const keyword = normalizePantryName(input);
   const searching = keyword.length > 0;
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setQuery(input.trim()), SEARCH_DELAY_MS);
+    const timer = window.setTimeout(() => setQuery(normalizePantryName(input)), SEARCH_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [input]);
 
